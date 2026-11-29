@@ -5,7 +5,6 @@ package jp.titze.intellij.helix.command
 
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
-import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixConfigWatcher
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
@@ -509,6 +508,16 @@ internal object HelixBuiltinCommands {
             listOf("select_all_occurrences", "select-all-matches", "select_all_matches"),
             "Select all occurrences of selection / word across buffer",
         ) { editor -> HelixActions.selectAllOccurrences(editor) },
+        HelixCommandItem(
+            "add-caret-word",
+            listOf("add_caret_to_word", "add-caret-to-word"),
+            "Add carets across visible words via jump badges (gW)",
+        ) { editor ->
+            jp.titze.intellij.helix.motion.HelixJumpToWord.start(
+                editor,
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET,
+            )
+        },
         HelixCommandItem(
             "yank-diagnostic",
             listOf("yank_diagnostic", "yank-diag", "yank_diag"),
@@ -1241,78 +1250,5 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             HelixActionDelegate.executeAction("ReplaceInPath", editor)
         },
-        HelixCommandItem(
-            "set-option",
-            listOf("set"),
-            "Set runtime or editor option value (:set <key> <val>)",
-        ) { _ -> },
-        HelixCommandItem(
-            "toggle-option",
-            listOf("toggle"),
-            "Toggle runtime or editor option (:toggle <key>)",
-        ) { _ -> },
-        HelixCommandItem(
-            "toggle-soft-wrap",
-            listOf("soft-wrap", "wrap"),
-            "Toggle visual soft-wrapping in active editor",
-        ) { editor ->
-            HelixVisualToggleActions.toggleSoftWrap(editor)
-        },
-        HelixCommandItem(
-            "toggle-inlay-hints",
-            listOf("inlay-hints", "hints"),
-            "Toggle parameter and type hints",
-        ) { editor ->
-            HelixVisualToggleActions.toggleInlayHints(editor)
-        },
-        HelixCommandItem(
-            "toggle-sticky-context",
-            listOf("sticky-context", "sticky-lines"),
-            "Toggle sticky context lines header",
-        ) { editor ->
-            HelixVisualToggleActions.toggleStickyContext(editor)
-        },
-        HelixCommandItem(
-            "toggle-line-numbers",
-            listOf("line-numbers", "numbers"),
-            "Toggle gutter line numbers",
-        ) { editor ->
-            HelixVisualToggleActions.toggleLineNumbers(editor)
-        },
-        HelixCommandItem(
-            "toggle-relative-line-numbers",
-            listOf("relative-line-numbers", "relative-numbers", "rnu"),
-            "Toggle relative / smart line numbers",
-        ) { _ ->
-            HelixVisualToggleActions.toggleRelativeLineNumbers()
-        },
-        HelixCommandItem(
-            "toggle-render-whitespace",
-            listOf("whitespace", "whitespaces", "render-whitespace"),
-            "Toggle whitespace characters rendering",
-        ) { editor ->
-            HelixVisualToggleActions.toggleWhitespace(editor)
-        },
-        HelixCommandItem(
-            "toggle-breadcrumbs",
-            listOf("breadcrumbs"),
-            "Toggle breadcrumbs navigation bar",
-        ) { editor ->
-            HelixVisualToggleActions.toggleBreadcrumbs(editor)
-        },
-        HelixCommandItem(
-            "toggle-color-modes",
-            listOf("color-modes"),
-            "Toggle mode-colored status bar pill",
-        ) { editor ->
-            HelixVisualToggleActions.handleToggleOption("color-modes", editor)
-        },
-        HelixCommandItem(
-            "toggle-cursor-tint",
-            listOf("cursor-tint"),
-            "Toggle editor cursor tint matching mode color",
-        ) { editor ->
-            HelixVisualToggleActions.handleToggleOption("cursor-tint", editor)
-        },
-    )
+    ) + HelixBuiltinToggleCommands.LIST
 }

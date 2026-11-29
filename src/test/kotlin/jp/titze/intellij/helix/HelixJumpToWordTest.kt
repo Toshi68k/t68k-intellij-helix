@@ -3,17 +3,23 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import jp.titze.intellij.helix.command.HelixCommands
+import jp.titze.intellij.helix.editor.HelixEditorActionHandler
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.ui.HelixStatusBarWidget
+import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 
 class HelixJumpToWordTest : BasePlatformTestCase() {
 
@@ -21,11 +27,14 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
         super.setUp()
         jp.titze.intellij.helix.settings.HelixEffectiveSettings.clearAllOverrides()
         jp.titze.intellij.helix.settings.HelixSettings.instance.jumpLabelAlphabet = "jfkdlsaurieowpqnvmcxz"
+        HelixKeymapManager.resetToDefaults()
     }
 
     override fun tearDown() {
+        runCatching { HelixJumpToWord.cancel(myFixture.editor) }
         jp.titze.intellij.helix.settings.HelixEffectiveSettings.clearAllOverrides()
         jp.titze.intellij.helix.settings.HelixSettings.instance.jumpLabelAlphabet = "jfkdlsaurieowpqnvmcxz"
+        HelixKeymapManager.resetToDefaults()
         super.tearDown()
     }
 
@@ -53,7 +62,7 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
     }
 
     fun testJumpToWordTwoLetterMode() {
-        // Create 25 words to exceed alphabet length (22)
+        // Create 25 words to exceed alphabet length (21)
         val words = (1..25).map { "word$it" }
         val text = words.joinToString(" ")
         myFixture.configureByText("test.txt", text)
@@ -295,5 +304,177 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('9', editor).shouldBeTrue()
         HelixJumpToWord.isActive(editor).shouldBeFalse()
         caret.offset shouldBe 0
+    }
+
+    fun testAddCaretStickyModeMultipleWordsAcrossLines() {
+        val text = "alpha beta gamma\ndelta epsilon zeta\neta theta iota\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+
+        primary.moveToOffset(0)
+
+        // Trigger 'gW'
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        HelixJumpToWord.activeMode(editor) shouldBe HelixJumpToWord.JumpMode.ADD_CARET
+
+        // Pick 'f' -> "beta" (index 1), 'l' -> "epsilon" (index 4), 'r' -> "iota" (index 8)
+        HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('r', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        // Esc exits sticky mode while keeping all spawned carets and selections intact
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+
+        val carets = editor.caretModel.allCarets
+        carets.size shouldBe 4
+        primary.offset shouldBe 0
+        primary.hasSelection().shouldBeFalse()
+        carets.drop(1).map { it.selectedText } shouldBe listOf("beta", "epsilon", "iota")
+    }
+
+    fun testAddCaretTwoLetterLabelsMistypedSecondCharResetsPrefix() {
+        val words = (1..25).map { "word$it" }
+        val text = words.joinToString(" ")
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        // Type 'f' then invalid 2nd char 'z' ("fz" does not exist among 25 labels) -> stays active, resets prefix
+        HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('z', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        // Now pick "word3" ("jk") and "word5" ("jl")
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        // Invalid 1st char '9' exits sticky mode while preserving spawned carets
+        HelixKeyHandler.handleKey('9', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+
+        val carets = editor.caretModel.allCarets
+        carets.size shouldBe 3
+        carets.drop(1).map { it.selectedText } shouldBe listOf("word3", "word5")
+    }
+
+    fun testAddCaretTogglesSecondaryCaretAndHandlesPrimaryCaret() {
+        val text = "apple banana cherry date\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+
+        primary.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+
+        // Pick 'k' ("cherry") -> adds secondary caret
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+
+        // Pick 'k' ("cherry") again -> toggles secondary caret off
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+
+        // Pick 'j' ("apple", under primary caret with no selection) -> selects "apple" on primary caret
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+        primary.selectedText shouldBe "apple"
+
+        // Pick 'j' again -> primary caret stays intact
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+        primary.selectedText shouldBe "apple"
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+    }
+
+    fun testAddCaretCancelledByEnterPreservesSelections() {
+        val text = "alpha beta gamma delta\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixEditorActionHandler.install()
+        try {
+            HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+            HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+            HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+            HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+            HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+            myFixture.performEditorAction(IdeActions.ACTION_EDITOR_ENTER)
+
+            HelixJumpToWord.isActive(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 3
+            editor.caretModel.allCarets.drop(1).map { it.selectedText } shouldBe listOf("beta", "gamma")
+        } finally {
+            HelixEditorActionHandler.uninstall()
+        }
+    }
+
+    fun testAddCaretInSelectModePreservesPrimarySelection() {
+        val text = "alpha beta gamma delta\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+
+        val alphaEnd = "alpha".length
+        primary.moveToOffset(alphaEnd)
+        primary.setSelection(0, alphaEnd)
+        state.setMode(HelixMode.SELECT)
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+
+        state.mode shouldBe HelixMode.SELECT
+        editor.caretModel.caretCount shouldBe 2
+        primary.selectedText shouldBe "alpha"
+        editor.caretModel.allCarets[1].selectedText shouldBe "gamma"
+    }
+
+    fun testAddCaretCommandPaletteWhichKeyAndStatusWidget() {
+        val text = "alpha beta gamma\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixWhichKeyMenus.gotoItems.any { it.key == "W" && it.helixCommand == "add_caret_to_word" }.shouldBeTrue()
+
+        val widget = HelixStatusBarWidget(myFixture.project)
+        widget.attachEditor(editor)
+
+        HelixCommands.execute("add-caret-word", editor)
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        HelixJumpToWord.activeMode(editor) shouldBe HelixJumpToWord.JumpMode.ADD_CARET
+        widget.updateComponent()
+        widget.getText().contains("gW (+caret)").shouldBeTrue()
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+        widget.updateComponent()
+        widget.getText().contains("gW (+caret)").shouldBeFalse()
     }
 }

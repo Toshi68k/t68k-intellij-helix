@@ -208,6 +208,7 @@ Helix relies on several `Ctrl` chords for navigation (`Ctrl-d`, `Ctrl-u`, `Ctrl-
 | `gs`                                     | Move to first non-whitespace character of line                                                             |
 | `gl`                                     | Move to line end                                                                                           |
 | `gw`                                     | Jump to visible word with 2-letter badge overlays (`goto_word`; mode-aware selection)                       |
+| `gW`                                     | Sticky multi-caret mode: spawn carets at visible words via jump badges (`add_caret_to_word`, until `Esc`)   |
 | `gg`                                     | Move to the top of the buffer                                                                              |
 | `ge` *(in `g` menu)*                     | Move to the end of the buffer                                                                              |
 | `gt`                                     | Move to top line of visible window viewport (`goto_window_top`)                                            |
@@ -271,6 +272,7 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `Alt+(`      | Rotate text contents backward between multi-carets without moving caret positions (`rotate_selections_contents_backward`) |
 | `C`          | Copy selection to next line (duplicate selection and add caret below)                                                     |
 | `Alt+C`      | Copy selection to previous line (duplicate selection and add caret above)                                                 |
+| `gW`         | Sticky multi-caret mode: drop/toggle carets on visible words via jump badges (`add_caret_to_word`, until `Esc`)           |
 | `;`          | Collapse selection to a single cursor at caret                                                                            |
 | `Alt+;`      | Flip selection anchor and cursor                                                                                          |
 | `,`          | Remove secondary carets, keeping only primary caret                                                                       |
@@ -437,6 +439,7 @@ and [Helix Textobjects](https://docs.helix-editor.com/textobjects.html):
 - `gf` &rarr; `goto_file` (Goto file at caret)
 - `g|` &rarr; `goto_column <count>` (Goto column within line)
 - `gw` &rarr; `goto_word` (Jump to word on screen with overlay badges; mode-aware selection)
+- `gW` &rarr; `add_caret_to_word` (Sticky multi-caret mode: spawn/toggle carets on visible words via jump badges until `Esc`)
 - `ge` &rarr; `goto_last_line` (Goto end of buffer)
 - `gg` &rarr; `goto_line_start_file` (Goto start of buffer)
 - `ga` &rarr; `goto_last_accessed_file` (Last accessed file / alternate buffer)

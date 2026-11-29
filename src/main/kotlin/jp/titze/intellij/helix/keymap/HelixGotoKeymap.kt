@@ -108,6 +108,8 @@ internal object HelixGotoKeymap {
 
         'w' -> HelixJumpToWord.start(editor)
 
+        'W' -> HelixJumpToWord.start(editor, HelixJumpToWord.JumpMode.ADD_CARET)
+
         'g' -> {
             HelixKeyHandler.recordJump(editor)
             HelixMotions.moveFileStart(editor, count)
