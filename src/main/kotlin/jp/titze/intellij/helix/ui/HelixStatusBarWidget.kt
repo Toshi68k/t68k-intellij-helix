@@ -236,10 +236,15 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         val countStr = if (count != null) " $count" else ""
         val seq = state.pendingSequence
         val prefix = if (seq.isNotEmpty()) " $seq-" else ""
+        val jumpStr = when (jp.titze.intellij.helix.motion.HelixJumpToWord.activeMode(editor)) {
+            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD -> " gw"
+            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET -> " gW (+caret)"
+            null -> ""
+        }
 
         val colorModes = jp.titze.intellij.helix.settings.HelixEffectiveSettings.colorModes
         val modeStr = if (colorModes) "" else state.mode.shortCode
-        val rest = "$recStr$selStr$regStr$countStr$prefix"
+        val rest = "$recStr$selStr$regStr$countStr$prefix$jumpStr"
         return if (modeStr.isEmpty()) rest.trimStart() else "$modeStr$rest"
     }
 
@@ -265,6 +270,16 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         }
         if (state.pendingSequence.isNotEmpty()) {
             parts.add("Pending: ${state.pendingSequence}-")
+        }
+        if (editor != null) {
+            when (jp.titze.intellij.helix.motion.HelixJumpToWord.activeMode(editor)) {
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD -> parts.add("Jump to word (gw)")
+
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET ->
+                    parts.add("Add caret to word (gW, Esc to finish)")
+
+                null -> Unit
+            }
         }
         return parts.joinToString(" | ")
     }

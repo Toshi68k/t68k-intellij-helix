@@ -114,6 +114,7 @@ object HelixWhichKeyMenus {
                 WhichKeyItem("f", "Goto file at caret", "goto_file"),
                 WhichKeyItem("|", "Goto column", "goto_column <count>"),
                 WhichKeyItem("w", "Jump to word", "goto_word"),
+                WhichKeyItem("W", "Add caret to word", "add_caret_to_word"),
                 WhichKeyItem("g", "Goto line / file start", "goto_line_start_file"),
                 WhichKeyItem("e", "Goto file end", "goto_last_line"),
                 WhichKeyItem("a", "Last accessed file", "goto_last_accessed_file"),

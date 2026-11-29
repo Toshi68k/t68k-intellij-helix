@@ -60,6 +60,9 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
             }
 
             IdeActions.ACTION_EDITOR_ENTER -> {
+                if (HelixJumpToWord.cancel(editor)) {
+                    return
+                }
                 if (state.pendingSequence in listOf("f", "t", "F", "T", "r")) {
                     HelixKeyHandler.handleKey('\n', editor)
                     return

@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix.motion
 
+import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.editor.colors.EditorFontType
@@ -11,6 +12,7 @@ import com.intellij.ui.JBColor
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.ui.HelixStatusBarWidget
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.Point
@@ -24,6 +26,11 @@ import javax.swing.SwingUtilities
 
 object HelixJumpToWord {
 
+    enum class JumpMode {
+        GOTO_WORD,
+        ADD_CARET,
+    }
+
     private const val ALPHABET = "jfkdlsaurieowpqnvmcxz"
     private const val BADGE_ARC = 4
     private const val BADGE_PADDING_X = 4
@@ -34,6 +41,14 @@ object HelixJumpToWord {
     private val BADGE_ACTIVE_FG = JBColor(0x18181B, 0x18181B)
     private val BADGE_PREFIX_FG = JBColor(0xA16207, 0xA16207)
 
+    // Add-caret mode badge colors: bright sky cyan for available targets, emerald green for already-marked words
+    private val ADD_CARET_BADGE_BG = JBColor(0x38BDF8, 0x38BDF8)
+    private val ADD_CARET_BADGE_BORDER = JBColor(0x0369A1, 0x0369A1)
+    private val ADD_CARET_BADGE_PREFIX_FG = JBColor(0x0C4A6E, 0x0C4A6E)
+    private val MARKED_CARET_BADGE_BG = JBColor(0x4ADE80, 0x4ADE80)
+    private val MARKED_CARET_BADGE_BORDER = JBColor(0x15803D, 0x15803D)
+    private val MARKED_CARET_BADGE_PREFIX_FG = JBColor(0x14532D, 0x14532D)
+
     private val SESSION_KEY = Key.create<JumpSession>("HelixJumpToWordSession")
 
     data class JumpTarget(val offset: Int, val endOffset: Int, val label: String)
@@ -42,12 +57,15 @@ object HelixJumpToWord {
         val editor: Editor,
         val targets: List<JumpTarget>,
         val overlay: JumpOverlay,
+        val mode: JumpMode = JumpMode.GOTO_WORD,
         val typedPrefix: StringBuilder = StringBuilder(),
     )
 
     fun isActive(editor: Editor): Boolean = editor.getUserData(SESSION_KEY) != null
 
-    fun start(editor: Editor): Boolean {
+    fun activeMode(editor: Editor): JumpMode? = editor.getUserData(SESSION_KEY)?.mode
+
+    fun start(editor: Editor, mode: JumpMode = JumpMode.GOTO_WORD): Boolean {
         cancel(editor)
 
         val wordRanges = findVisibleWordRanges(editor)
@@ -63,12 +81,14 @@ object HelixJumpToWord {
             editor = editor,
             targets = targets,
             overlay = overlay,
+            mode = mode,
         )
         editor.putUserData(SESSION_KEY, session)
         editor.contentComponent.add(overlay)
         editor.contentComponent.setComponentZOrder(overlay, 0)
         overlay.updateBounds()
         overlay.repaint()
+        HelixStatusBarWidget.updateAllWidgets()
         return true
     }
 
@@ -80,14 +100,26 @@ object HelixJumpToWord {
         val matches = session.targets.filter { it.label.startsWith(prefix) }
 
         if (matches.isEmpty()) {
-            cancel(editor)
+            if (session.mode == JumpMode.ADD_CARET && prefix.length > 1) {
+                session.typedPrefix.clear()
+                session.overlay.repaint()
+            } else {
+                cancel(editor)
+            }
             return true
         }
 
         if (matches.size == 1 && matches.first().label == prefix) {
             val target = matches.first()
-            cancel(editor)
-            executeJump(editor, target)
+            if (session.mode == JumpMode.ADD_CARET) {
+                session.typedPrefix.clear()
+                executeAddCaret(editor, target)
+                session.overlay.repaint()
+                HelixStatusBarWidget.updateAllWidgets()
+            } else {
+                cancel(editor)
+                executeJump(editor, target)
+            }
             return true
         }
 
@@ -113,8 +145,36 @@ object HelixJumpToWord {
         editor.putUserData(SESSION_KEY, null)
         editor.contentComponent.remove(session.overlay)
         editor.contentComponent.repaint()
+        HelixStatusBarWidget.updateAllWidgets()
         return true
     }
+
+    private fun executeAddCaret(editor: Editor, target: JumpTarget) {
+        val existing = findCaretAtTarget(editor, target)
+        if (existing != null) {
+            if (existing != editor.caretModel.primaryCaret) {
+                editor.caretModel.removeCaret(existing)
+            } else if (!existing.hasSelection()) {
+                existing.moveToOffset(target.endOffset)
+                existing.setSelection(target.offset, target.endOffset)
+            }
+            return
+        }
+        val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(target.endOffset), false)
+        if (newCaret != null) {
+            newCaret.moveToOffset(target.endOffset)
+            newCaret.setSelection(target.offset, target.endOffset)
+        }
+    }
+
+    private fun findCaretAtTarget(editor: Editor, target: JumpTarget): Caret? =
+        editor.caretModel.allCarets.firstOrNull { caret ->
+            if (caret.hasSelection()) {
+                caret.selectionStart < target.endOffset && caret.selectionEnd > target.offset
+            } else {
+                caret.offset in target.offset..target.endOffset
+            }
+        }
 
     private fun executeJump(editor: Editor, target: JumpTarget) {
         HelixKeyHandler.recordJump(editor)
@@ -280,38 +340,51 @@ object HelixJumpToWord {
                 val lineHeight = editor.lineHeight
                 val badgeHeight = (lineHeight - 2).coerceAtLeast(fm.height)
 
-                for ((offset, _, label) in targets) {
-                    val p = editor.offsetToPoint2D(offset)
+                for (target in targets) {
+                    val p = editor.offsetToPoint2D(target.offset)
                     if (!isBadgeInVisibleArea(p, lineHeight, visibleArea)) continue
 
+                    val (bgColor, borderColor, prefixFg) = resolveBadgeColors(session, target)
                     val x = p.x.toInt()
                     val y = p.y.toInt() + 1
-                    val textWidth = fm.stringWidth(label)
+                    val textWidth = fm.stringWidth(target.label)
                     val badgeWidth = textWidth + BADGE_PADDING_X * 2
 
                     // Solid opaque background to completely cover the underlying code characters!
-                    g2d.color = BADGE_BG
+                    g2d.color = bgColor
                     g2d.fillRoundRect(x, y, badgeWidth, badgeHeight, BADGE_ARC, BADGE_ARC)
-                    g2d.color = BADGE_BORDER
+                    g2d.color = borderColor
                     g2d.drawRoundRect(x, y, badgeWidth - 1, badgeHeight - 1, BADGE_ARC, BADGE_ARC)
 
                     val textY = y + (badgeHeight - fm.height) / 2 + fm.ascent
                     val textX = x + BADGE_PADDING_X
 
-                    if (prefix.isNotEmpty() && label.startsWith(prefix)) {
+                    if (prefix.isNotEmpty() && target.label.startsWith(prefix)) {
                         val prefixWidth = fm.stringWidth(prefix)
-                        g2d.color = BADGE_PREFIX_FG
+                        g2d.color = prefixFg
                         g2d.drawString(prefix, textX, textY)
-                        val remaining = label.substring(prefix.length)
+                        val remaining = target.label.substring(prefix.length)
                         g2d.color = BADGE_ACTIVE_FG
                         g2d.drawString(remaining, textX + prefixWidth, textY)
                     } else {
                         g2d.color = BADGE_ACTIVE_FG
-                        g2d.drawString(label, textX, textY)
+                        g2d.drawString(target.label, textX, textY)
                     }
                 }
             } finally {
                 g2d.dispose()
+            }
+        }
+
+        private fun resolveBadgeColors(session: JumpSession, target: JumpTarget): Triple<JBColor, JBColor, JBColor> {
+            if (session.mode != JumpMode.ADD_CARET) {
+                return Triple(BADGE_BG, BADGE_BORDER, BADGE_PREFIX_FG)
+            }
+            val isMarked = findCaretAtTarget(editor, target) != null
+            return if (isMarked) {
+                Triple(MARKED_CARET_BADGE_BG, MARKED_CARET_BADGE_BORDER, MARKED_CARET_BADGE_PREFIX_FG)
+            } else {
+                Triple(ADD_CARET_BADGE_BG, ADD_CARET_BADGE_BORDER, ADD_CARET_BADGE_PREFIX_FG)
             }
         }
 

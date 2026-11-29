@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Add-Caret via Jump Badges (`gW` / `:add-caret-word`)**:
+  - Added sticky multi-caret badge dropping on `gW` (`add_caret_to_word` in `g` Which-Key menu and `:add-caret-word` in the Command Palette), reusing the 1–2 letter visible-word jump badges from `gw`.
+  - **Sticky Multi-Target Drop & Toggle**: Selecting any badge spawns a secondary caret selecting that word without moving the primary caret or scrolling the viewport, and stays active so you can drop carets across arbitrary lines in one pass. Picking an already-marked word toggles its secondary caret back off.
+  - **Distinct Visual & Status Feedback**: Displays cyan badges for available targets, emerald green badges for words already holding a caret, and a `gW (+caret)` indicator in the Helix status bar widget.
+  - **Clean Exit**: Press `Esc` (or `Ctrl+[`, `Enter`, or `Backspace` on an empty prefix) to exit badge mode while keeping every spawned caret and selection intact for immediate editing (`c`, `d`, `y`, `ms`, etc.).
+
 ## [0.10.1] - 2026-11-28
 
 ### Fixed

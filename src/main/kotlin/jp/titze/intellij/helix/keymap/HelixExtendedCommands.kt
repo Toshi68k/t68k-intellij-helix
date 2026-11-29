@@ -471,6 +471,9 @@ internal object HelixExtendedCommands {
         HelixCommandRegistry.register("goto_word", "Jump to word") { ed, _ ->
             HelixJumpToWord.start(ed)
         }
+        HelixCommandRegistry.register("add_caret_to_word", "Add caret to word") { ed, _ ->
+            HelixJumpToWord.start(ed, HelixJumpToWord.JumpMode.ADD_CARET)
+        }
         HelixCommandRegistry.register(
             "goto_last_modification",
             "Jump to last change",
