@@ -610,4 +610,92 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
         widget.updateComponent()
         widget.getText().contains("gW (+caret)").shouldBeFalse()
     }
+
+    fun testJumpToWordCollapsesSecondaryCaretsInNormalMode() {
+        val text = "alpha beta gamma delta epsilon\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+
+        val alphaEnd = "alpha".length
+        primary.moveToOffset(alphaEnd)
+        primary.setSelection(0, alphaEnd)
+
+        val gammaStart = text.indexOf("gamma")
+        val gammaEnd = gammaStart + "gamma".length
+        val secondary = editor.caretModel.addCaret(editor.offsetToVisualPosition(gammaEnd), false)!!
+        secondary.moveToOffset(gammaEnd)
+        secondary.setSelection(gammaStart, gammaEnd)
+        editor.caretModel.caretCount shouldBe 2
+
+        // Trigger 'gw' and jump to "epsilon" (5th word -> label 'l')
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('w', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+
+        editor.caretModel.caretCount shouldBe 1
+        editor.caretModel.primaryCaret.selectedText shouldBe "epsilon"
+    }
+
+    fun testJumpToWordCollapsesSecondaryCaretsInSelectMode() {
+        val text = "alpha beta gamma delta epsilon\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+
+        val alphaEnd = "alpha".length
+        primary.moveToOffset(alphaEnd)
+        primary.setSelection(0, alphaEnd)
+
+        val epsilonStart = text.indexOf("epsilon")
+        val epsilonEnd = epsilonStart + "epsilon".length
+        val secondary = editor.caretModel.addCaret(editor.offsetToVisualPosition(epsilonEnd), false)!!
+        secondary.moveToOffset(epsilonEnd)
+        secondary.setSelection(epsilonStart, epsilonEnd)
+        state.setMode(HelixMode.SELECT)
+        editor.caretModel.caretCount shouldBe 2
+
+        // Trigger 'gw' and jump to "gamma" (3rd word -> label 'k')
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('w', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+
+        editor.caretModel.caretCount shouldBe 1
+        editor.caretModel.primaryCaret.selectedText shouldBe "alpha beta gamma"
+    }
+
+    fun testJumpToWordCancelPreservesMultipleCarets() {
+        val text = "alpha beta gamma delta\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+
+        val alphaEnd = "alpha".length
+        primary.moveToOffset(alphaEnd)
+        primary.setSelection(0, alphaEnd)
+
+        val gammaStart = text.indexOf("gamma")
+        val gammaEnd = gammaStart + "gamma".length
+        val secondary = editor.caretModel.addCaret(editor.offsetToVisualPosition(gammaEnd), false)!!
+        secondary.moveToOffset(gammaEnd)
+        secondary.setSelection(gammaStart, gammaEnd)
+        editor.caretModel.caretCount shouldBe 2
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('w', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+
+        editor.caretModel.caretCount shouldBe 2
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("alpha", "gamma")
+    }
 }

@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Fixed `C` (`copy_selection_on_next_line`) and `Alt+C` (`copy_selection_on_prev_line`) clamping onto column `0` of blank lines or the end of shorter lines—skipping lines that cannot accommodate the cursor column or selection span while preserving column position and backward selection orientation across repeated presses.
 - **`o` (`open_below`) on Multi-Line & Line Selections**:
   - Fixed `o` collapsing active selections to their start instead of their end, which previously opened a new line after the first selected line instead of below the last selected line (including `x` line selections and multi-caret blocks).
+- **`gw` (`goto_word`) Multi-Caret Collapse**:
+  - Fixed `gw` leaving secondary carets behind when jumping to a word in Normal or Select mode; secondary carets now collapse cleanly on jump while remaining preserved if you cancel `gw`.
 
 ## [0.10.1] - 2026-11-28
 
