@@ -33,7 +33,7 @@ object HelixCaretUtils {
         }
     }
 
-    fun restoreCarets(editor: Editor, snapshot: List<HelixCaretSnapshot>) {
+    fun restoreCarets(editor: Editor, snapshot: List<HelixCaretSnapshot>, scrollToCaret: Boolean = true) {
         if (snapshot.isEmpty()) return
         val ordered = orderPrimaryLast(snapshot)
         val caretStates = ordered.map { toCaretState(editor, it) }
@@ -55,7 +55,9 @@ object HelixCaretUtils {
                 }
             }
         }
-        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        if (scrollToCaret) {
+            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        }
     }
 
     private fun orderPrimaryLast(snapshot: List<HelixCaretSnapshot>): List<HelixCaretSnapshot> {
