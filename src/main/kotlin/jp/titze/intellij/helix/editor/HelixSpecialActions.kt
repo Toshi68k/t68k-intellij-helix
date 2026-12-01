@@ -95,7 +95,7 @@ class HelixSelectAllChildrenAction : HelixEditorAction() {
 class HelixSelectNextOccurrenceAction : HelixEditorAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
-        HelixActionDelegate.executeAction("SelectNextOccurrence", editor)
+        HelixActions.addSelectionNext(editor)
     }
 }
 

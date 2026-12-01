@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Sticky Multi-Target Drop & Toggle**: Selecting any badge spawns a secondary caret selecting that word without moving the primary caret or scrolling the viewport (and automatically selects the word under an unselected primary caret so all marked words share consistent word selections). Picking an already-marked word toggles its caret back off, including toggling off the primary caret whenever multiple carets are active.
   - **Distinct Visual & Status Feedback**: Displays purple badges for the primary caret, emerald green badges for secondary carets, cyan badges for available targets, and a `gW (+caret)` indicator in the Helix status bar widget.
   - **Step-by-Step Undo & Clean Exit**: Press `Backspace` to delete a partial badge prefix or undo the last toggled caret step-by-step once the prefix is empty; press `Esc` (or `Ctrl+[`, `Enter`, or `Backspace` with nothing left to undo) to exit badge mode while keeping every spawned caret and selection intact for immediate editing (`c`, `d`, `y`, `ms`, etc.).
+- **Skip Occurrence Selection (`skip_selection_next` / `skip_selection_prev`)**:
+  - Added `skip_selection_next` (`:skip-next-occurrence`, `:skip-next`) and `skip_selection_prev` (`:skip-prev-occurrence`, `:skip-prev`) to drop an unwanted primary occurrence and jump directly to the next or previous unselected occurrence (or advance a single selection without spawning another caret), making occurrence-by-occurrence selection fluid.
+  - Registered both commands in the Command Palette and for custom shortcuts in `intellij.toml` / `config.toml`.
 
 ### Changed
 
@@ -35,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Fixed `o` collapsing active selections to their start instead of their end, which previously opened a new line after the first selected line instead of below the last selected line (including `x` line selections and multi-caret blocks).
 - **`gw` (`goto_word`) Multi-Caret Collapse**:
   - Fixed `gw` leaving secondary carets behind when jumping to a word in Normal or Select mode; secondary carets now collapse cleanly on jump while remaining preserved if you cancel `gw`.
+- **Smart-Case Parity in Occurrence Selection (`add_selection_next`, `add_selection_prev`, `select_all_occurrences`)**:
+  - Fixed occurrence matching ignoring `search.smart-case` (and project-local overrides)—all-lowercase selections now match case-insensitively (consistent with `/` and `n`) while mixed-case selections stay case-sensitive, and the lowercase query is preserved even after a mixed-case match becomes primary.
 
 ## [0.10.1] - 2026-11-28
 

@@ -4,13 +4,16 @@
 package jp.titze.intellij.helix.action
 
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.CaretState
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 
@@ -364,10 +367,7 @@ object HelixSelectionActions {
         }
     }
 
-    private fun extractCaretText(
-        doc: com.intellij.openapi.editor.Document,
-        caret: com.intellij.openapi.editor.Caret,
-    ): String = when {
+    private fun extractCaretText(doc: com.intellij.openapi.editor.Document, caret: Caret): String = when {
         caret.hasSelection() -> doc.getText(TextRange(caret.selectionStart, caret.selectionEnd))
         caret.offset < doc.textLength -> doc.getText(TextRange(caret.offset, caret.offset + 1))
         else -> ""
@@ -439,107 +439,68 @@ object HelixSelectionActions {
         }
     }
 
-    fun addSelectionNext(editor: Editor): Boolean {
-        val doc = editor.document
-        val text = doc.charsSequence
+    fun addSelectionNext(editor: Editor): Boolean = addSelectionOccurrence(editor, forward = true)
+
+    fun addSelectionPrev(editor: Editor): Boolean = addSelectionOccurrence(editor, forward = false)
+
+    fun skipSelectionNext(editor: Editor): Boolean = skipSelectionOccurrence(editor, forward = true)
+
+    fun skipSelectionPrev(editor: Editor): Boolean = skipSelectionOccurrence(editor, forward = false)
+
+    private fun addSelectionOccurrence(editor: Editor, forward: Boolean): Boolean {
+        val text = editor.document.charsSequence
         if (text.isEmpty()) return false
 
         val primary = editor.caretModel.primaryCaret
         if (!primary.hasSelection()) {
-            val wordRange = findWordAtOffset(text, primary.offset) ?: return false
-            primary.setSelection(wordRange.first, wordRange.second)
-            primary.moveToOffset(wordRange.second)
-            val selectedText = text.subSequence(wordRange.first, wordRange.second).toString()
-            HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
-            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
-            return true
+            return selectWordAtCaret(editor, primary, text)
         }
 
-        val selectedText = primary.selectedText ?: return false
-        val regex = createOccurrenceRegex(selectedText)
-        val allMatches = regex.findAll(text).map { Pair(it.range.first, it.range.last + 1) }.toList()
-        if (allMatches.isEmpty()) return false
-
-        val existingSelections = editor.caretModel.allCarets.map {
-            Pair(it.selectionStart, it.selectionEnd)
-        }.toSet()
-
-        val unselectedMatches = allMatches.filter { it !in existingSelections }
+        val query = resolveOccurrenceQuery(editor, primary) ?: return false
+        val unselectedMatches = findUnselectedMatches(editor, text, query)
         if (unselectedMatches.isEmpty()) return false
 
-        val searchFrom = primary.selectionEnd
-        val nextMatch = unselectedMatches.firstOrNull { it.first >= searchFrom } ?: unselectedMatches.first()
+        val targetMatch = pickNextMatch(unselectedMatches, primary, forward)
+        addSelectionMatchAsPrimary(editor, targetMatch)
 
-        val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(nextMatch.second))
-        if (newCaret != null) {
-            newCaret.moveToOffset(nextMatch.second)
-            newCaret.setSelection(nextMatch.first, nextMatch.second)
-        } else {
-            val currentSnapshots = HelixCaretUtils.captureCarets(editor).map { it.copy(isPrimary = false) }
-            val added = HelixCaretSnapshot(
-                offset = nextMatch.second,
-                selectionStart = nextMatch.first,
-                selectionEnd = nextMatch.second,
-                isForward = true,
-                isPrimary = true,
-            )
-            HelixCaretUtils.restoreCarets(editor, currentSnapshots + added)
-        }
-
-        HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
-        editor.scrollingModel.scrollTo(editor.offsetToLogicalPosition(nextMatch.second), ScrollType.MAKE_VISIBLE)
+        HelixRegisterManager.set('/', HelixRegisterEntry(query))
+        editor.scrollingModel.scrollTo(editor.offsetToLogicalPosition(targetMatch.second), ScrollType.MAKE_VISIBLE)
         return true
     }
 
-    fun addSelectionPrev(editor: Editor): Boolean {
-        val doc = editor.document
-        val text = doc.charsSequence
+    private fun skipSelectionOccurrence(editor: Editor, forward: Boolean): Boolean {
+        val text = editor.document.charsSequence
         if (text.isEmpty()) return false
 
         val primary = editor.caretModel.primaryCaret
         if (!primary.hasSelection()) {
-            val wordRange = findWordAtOffset(text, primary.offset) ?: return false
-            primary.setSelection(wordRange.first, wordRange.second)
-            primary.moveToOffset(wordRange.second)
-            val selectedText = text.subSequence(wordRange.first, wordRange.second).toString()
-            HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
-            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
-            return true
+            return selectWordAtCaret(editor, primary, text)
         }
 
-        val selectedText = primary.selectedText ?: return false
-        val regex = createOccurrenceRegex(selectedText)
-        val allMatches = regex.findAll(text).map { Pair(it.range.first, it.range.last + 1) }.toList()
-        if (allMatches.isEmpty()) return false
+        val query = resolveOccurrenceQuery(editor, primary) ?: return false
+        val unselectedMatches = findUnselectedMatches(editor, text, query)
+        val caretCount = editor.caretModel.caretCount
 
-        val existingSelections = editor.caretModel.allCarets.map {
-            Pair(it.selectionStart, it.selectionEnd)
-        }.toSet()
+        if (unselectedMatches.isEmpty()) {
+            if (caretCount > 1) {
+                editor.caretModel.removeCaret(primary)
+                editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+                return true
+            }
+            return false
+        }
 
-        val unselectedMatches = allMatches.filter { it !in existingSelections }
-        if (unselectedMatches.isEmpty()) return false
-
-        val searchBefore = primary.selectionStart
-        val prevMatch = unselectedMatches.lastOrNull { it.second <= searchBefore } ?: unselectedMatches.last()
-
-        val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(prevMatch.second))
-        if (newCaret != null) {
-            newCaret.moveToOffset(prevMatch.second)
-            newCaret.setSelection(prevMatch.first, prevMatch.second)
+        val targetMatch = pickNextMatch(unselectedMatches, primary, forward)
+        if (caretCount == 1) {
+            primary.moveToOffset(targetMatch.second)
+            primary.setSelection(targetMatch.first, targetMatch.second)
         } else {
-            val currentSnapshots = HelixCaretUtils.captureCarets(editor).map { it.copy(isPrimary = false) }
-            val added = HelixCaretSnapshot(
-                offset = prevMatch.second,
-                selectionStart = prevMatch.first,
-                selectionEnd = prevMatch.second,
-                isForward = true,
-                isPrimary = true,
-            )
-            HelixCaretUtils.restoreCarets(editor, currentSnapshots + added)
+            editor.caretModel.removeCaret(primary)
+            addSelectionMatchAsPrimary(editor, targetMatch)
         }
 
-        HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
-        editor.scrollingModel.scrollTo(editor.offsetToLogicalPosition(prevMatch.second), ScrollType.MAKE_VISIBLE)
+        HelixRegisterManager.set('/', HelixRegisterEntry(query))
+        editor.scrollingModel.scrollTo(editor.offsetToLogicalPosition(targetMatch.second), ScrollType.MAKE_VISIBLE)
         return true
     }
 
@@ -550,14 +511,14 @@ object HelixSelectionActions {
 
         val primary = editor.caretModel.primaryCaret
         val selectedText = if (primary.hasSelection()) {
-            primary.selectedText ?: ""
+            resolveOccurrenceQuery(editor, primary) ?: ""
         } else {
             val wordRange = findWordAtOffset(text, primary.offset) ?: return false
             text.subSequence(wordRange.first, wordRange.second).toString()
         }
         if (selectedText.isEmpty()) return false
 
-        val regex = createOccurrenceRegex(selectedText)
+        val regex = createOccurrenceRegex(selectedText, editor.project)
         val allMatches = regex.findAll(text).map { Pair(it.range.first, it.range.last + 1) }.toList()
         if (allMatches.isEmpty()) return false
 
@@ -567,16 +528,94 @@ object HelixSelectionActions {
         return true
     }
 
-    private fun createOccurrenceRegex(selectedText: String): Regex {
+    private fun selectWordAtCaret(editor: Editor, caret: Caret, text: CharSequence): Boolean {
+        val wordRange = findWordAtOffset(text, caret.offset) ?: return false
+        caret.setSelection(wordRange.first, wordRange.second)
+        caret.moveToOffset(wordRange.second)
+        val selectedText = text.subSequence(wordRange.first, wordRange.second).toString()
+        HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
+        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        return true
+    }
+
+    private fun resolveOccurrenceQuery(editor: Editor, primary: Caret): String? {
+        val primaryText = primary.selectedText ?: return null
+        if (primaryText.isEmpty()) return null
+        if (!HelixEffectiveSettings.getEffectiveSearchSmartCase(editor.project) || !hasUpperCase(primaryText)) {
+            return primaryText
+        }
+        val lowercasePeer = editor.caretModel.allCarets.firstNotNullOfOrNull { caret ->
+            val candidate = caret.selectedText ?: return@firstNotNullOfOrNull null
+            if (candidate.equals(primaryText, ignoreCase = true) && !hasUpperCase(candidate)) {
+                candidate
+            } else {
+                null
+            }
+        }
+        return lowercasePeer ?: primaryText
+    }
+
+    private fun findUnselectedMatches(editor: Editor, text: CharSequence, query: String): List<Pair<Int, Int>> {
+        val regex = createOccurrenceRegex(query, editor.project)
+        val allMatches = regex.findAll(text).map { Pair(it.range.first, it.range.last + 1) }.toList()
+        if (allMatches.isEmpty()) return emptyList()
+
+        val existingSelections = editor.caretModel.allCarets.map {
+            Pair(it.selectionStart, it.selectionEnd)
+        }.toSet()
+        return allMatches.filter { it !in existingSelections }
+    }
+
+    private fun pickNextMatch(
+        unselectedMatches: List<Pair<Int, Int>>,
+        primary: Caret,
+        forward: Boolean,
+    ): Pair<Int, Int> = if (forward) {
+        val searchFrom = primary.selectionEnd
+        unselectedMatches.firstOrNull { it.first >= searchFrom } ?: unselectedMatches.first()
+    } else {
+        val searchBefore = primary.selectionStart
+        unselectedMatches.lastOrNull { it.second <= searchBefore } ?: unselectedMatches.last()
+    }
+
+    private fun addSelectionMatchAsPrimary(editor: Editor, match: Pair<Int, Int>) {
+        val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(match.second), true)
+        if (newCaret != null) {
+            newCaret.moveToOffset(match.second)
+            newCaret.setSelection(match.first, match.second)
+        } else {
+            val currentSnapshots = HelixCaretUtils.captureCarets(editor).map { it.copy(isPrimary = false) }
+            val added = HelixCaretSnapshot(
+                offset = match.second,
+                selectionStart = match.first,
+                selectionEnd = match.second,
+                isForward = true,
+                isPrimary = true,
+            )
+            HelixCaretUtils.restoreCarets(editor, currentSnapshots + added)
+        }
+    }
+
+    private fun createOccurrenceRegex(selectedText: String, project: Project? = null): Regex {
         val pattern = if (isWord(selectedText)) {
             """\b${Regex.escape(selectedText)}\b"""
         } else {
             Regex.escape(selectedText)
         }
+        val smartCase = HelixEffectiveSettings.getEffectiveSearchSmartCase(project)
+        val options = if (smartCase && !hasUpperCase(selectedText)) {
+            setOf(RegexOption.IGNORE_CASE)
+        } else {
+            emptySet()
+        }
         return try {
-            Regex(pattern)
+            Regex(pattern, options)
         } catch (_: Exception) {
-            Regex(Regex.escape(selectedText))
+            try {
+                Regex(Regex.escape(selectedText), options)
+            } catch (_: Exception) {
+                Regex(Regex.escape(selectedText))
+            }
         }
     }
 
@@ -594,6 +633,7 @@ object HelixSelectionActions {
         return if (end > start) Pair(start, end) else null
     }
 
+    private fun hasUpperCase(text: CharSequence): Boolean = text.any { it.isUpperCase() }
     private fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
     private fun isWord(s: String): Boolean = s.isNotEmpty() && s.all { isWordChar(it) }
 }

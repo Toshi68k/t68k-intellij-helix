@@ -368,6 +368,18 @@ internal object HelixExtendedCommands {
         HelixCommandRegistry.register("add_selection_prev", "Add selection at previous occurrence") { ed, _ ->
             HelixActions.addSelectionPrev(ed)
         }
+        HelixCommandRegistry.register(
+            "skip_selection_next",
+            "Skip current selection and select next occurrence",
+        ) { ed, _ ->
+            HelixActions.skipSelectionNext(ed)
+        }
+        HelixCommandRegistry.register(
+            "skip_selection_prev",
+            "Skip current selection and select previous occurrence",
+        ) { ed, _ ->
+            HelixActions.skipSelectionPrev(ed)
+        }
         HelixCommandRegistry.register("select_all_occurrences", "Select all occurrences of selection") { ed, _ ->
             HelixActions.selectAllOccurrences(ed)
         }

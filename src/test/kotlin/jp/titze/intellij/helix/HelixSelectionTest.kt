@@ -10,15 +10,35 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixReadAction
+import jp.titze.intellij.helix.command.HelixCommands
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
+import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.motion.HelixMotions
+import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import java.awt.event.KeyEvent
 
 class HelixSelectionTest : BasePlatformTestCase() {
+
+    override fun setUp() {
+        super.setUp()
+        HelixRegisterManager.clear()
+        HelixEffectiveSettings.clearAllOverrides()
+        HelixSettings.instance.searchSmartCase = true
+    }
+
+    override fun tearDown() {
+        HelixRegisterManager.clear()
+        HelixEffectiveSettings.clearAllOverrides()
+        HelixSettings.instance.searchSmartCase = true
+        super.tearDown()
+    }
+
     fun testMultiCaretLineSelection() {
         val text = "line 1\nline 2\nline 3\n"
         myFixture.configureByText("test.txt", text)
@@ -1242,14 +1262,14 @@ class HelixSelectionTest : BasePlatformTestCase() {
         val caret = editor.caretModel.primaryCaret
 
         caret.moveToOffset(text.indexOf("a: Int"))
-        jp.titze.intellij.helix.command.HelixCommands.execute("select_next_sibling", editor)
+        HelixCommands.execute("select_next_sibling", editor)
         caret.selectedText shouldBe "b: String"
 
-        jp.titze.intellij.helix.command.HelixCommands.execute("move_parent_node_start", editor)
+        HelixCommands.execute("move_parent_node_start", editor)
         caret.offset shouldBe text.indexOf('(')
 
         caret.moveToOffset(text.indexOf("b: String"))
-        jp.titze.intellij.helix.command.HelixCommands.execute("move_parent_node_end", editor)
+        HelixCommands.execute("move_parent_node_end", editor)
         caret.offset shouldBe text.indexOf(')')
     }
 
@@ -1454,17 +1474,163 @@ class HelixSelectionTest : BasePlatformTestCase() {
         caretModel.primaryCaret.moveToOffset(0)
 
         // Test command registry execution
-        jp.titze.intellij.helix.keymap.HelixCommandRegistry.execute("add_selection_next", editor).shouldBeTrue()
+        HelixCommandRegistry.execute("add_selection_next", editor).shouldBeTrue()
         caretModel.caretCount shouldBe 1
         caretModel.primaryCaret.selectedText shouldBe "target"
 
         // Test palette execution via :select-next
-        jp.titze.intellij.helix.command.HelixCommands.execute("select-next", editor)
+        HelixCommands.execute("select-next", editor)
+        caretModel.caretCount shouldBe 2
+
+        // Test registry & palette execution for skip_selection_next / skip_selection_prev
+        HelixCommandRegistry.execute("skip_selection_next", editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart } shouldBe listOf(0, 14)
+
+        HelixCommands.execute("skip-prev", editor)
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart } shouldBe listOf(0, 7)
+
+        // Test IntelliJ action wrapper delegates to HelixActions.addSelectionNext
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(0)
+        myFixture.testAction(jp.titze.intellij.helix.editor.HelixSelectNextOccurrenceAction())
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.selectedText shouldBe "target"
+        myFixture.testAction(jp.titze.intellij.helix.editor.HelixSelectNextOccurrenceAction())
         caretModel.caretCount shouldBe 2
 
         // Test palette execution via :select-all-occurrences
-        jp.titze.intellij.helix.command.HelixCommands.execute("select-all-occurrences", editor)
+        HelixCommands.execute("select-all-occurrences", editor)
         caretModel.caretCount shouldBe 3
+    }
+
+    fun testAddSelectionSmartCaseAndExactCase() {
+        val text = "foo Foo FOO foo\nfooBar foobar FOOBAR"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        // With smart-case enabled (default), lowercase "foo" matches "Foo", "FOO", and "foo"
+        HelixSettings.instance.searchSmartCase = true
+        caretModel.primaryCaret.moveToOffset(0)
+
+        HelixActions.addSelectionNext(editor).shouldBeTrue()
+        caretModel.primaryCaret.selectedText shouldBe "foo"
+
+        HelixActions.addSelectionNext(editor).shouldBeTrue()
+        caretModel.primaryCaret.selectedText shouldBe "Foo"
+
+        // Even after "Foo" becomes primary, query remains lowercase "foo" and matches "FOO" & "foo"
+        HelixActions.addSelectionNext(editor).shouldBeTrue()
+        caretModel.primaryCaret.selectedText shouldBe "FOO"
+
+        HelixActions.addSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 4
+        caretModel.allCarets.map { it.selectedText } shouldBe listOf("foo", "Foo", "FOO", "foo")
+
+        // Mixed-case "fooBar" stays case-sensitive even when smart-case is enabled
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        val fooBarOffset = text.indexOf("fooBar")
+        caretModel.primaryCaret.moveToOffset(fooBarOffset)
+        HelixActions.selectAllOccurrences(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.selectedText shouldBe "fooBar"
+
+        // When smart-case is disabled via session override, lowercase "foo" matches exact case only
+        HelixEffectiveSettings.setSessionOption("search.smart-case", false)
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(0)
+        HelixActions.selectAllOccurrences(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectedText } shouldBe listOf("foo", "foo")
+    }
+
+    fun testSkipSelectionNextAndPrevMultiCaret() {
+        val text = "one alpha two alpha three alpha four alpha"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val offsets = Regex("alpha").findAll(text).map { it.range.first }.toList()
+        offsets.size shouldBe 4
+
+        caretModel.primaryCaret.moveToOffset(offsets[0])
+        HelixActions.addSelectionNext(editor).shouldBeTrue() // selects #1
+        HelixActions.addSelectionNext(editor).shouldBeTrue() // adds #2 as primary
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(offsets[0], offsets[1])
+
+        // Skip #2 -> drops #2 and selects #3 as primary
+        HelixActions.skipSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(offsets[0], offsets[2])
+        caretModel.primaryCaret.selectionStart shouldBe offsets[2]
+
+        // Skip #3 -> drops #3 and selects #4 as primary
+        HelixActions.skipSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(offsets[0], offsets[3])
+        caretModel.primaryCaret.selectionStart shouldBe offsets[3]
+
+        // Skip #4 wraps forward around #1 to #2
+        HelixActions.skipSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(offsets[0], offsets[1])
+        caretModel.primaryCaret.selectionStart shouldBe offsets[1]
+
+        // Skip backward from #2 wraps around #1 to #4
+        HelixActions.skipSelectionPrev(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(offsets[0], offsets[3])
+        caretModel.primaryCaret.selectionStart shouldBe offsets[3]
+
+        // Skip backward from #4 selects #3
+        HelixActions.skipSelectionPrev(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(offsets[0], offsets[2])
+        caretModel.primaryCaret.selectionStart shouldBe offsets[2]
+    }
+
+    fun testSkipSelectionSingleCaretAndExhaustedFallback() {
+        val text = "item one item two item"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val offsets = Regex("item").findAll(text).map { it.range.first }.toList()
+
+        // No selection yet: skipSelectionNext selects word under cursor first
+        caretModel.primaryCaret.moveToOffset(0)
+        HelixActions.skipSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.selectionStart shouldBe offsets[0]
+
+        // Single-caret with selection: advances selection without adding a second caret
+        HelixActions.skipSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.selectionStart shouldBe offsets[1]
+
+        // Single-caret skip backward returns to first occurrence
+        HelixActions.skipSelectionPrev(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.selectionStart shouldBe offsets[0]
+
+        // When all occurrences are already selected (caretCount > 1), skip drops current primary
+        HelixActions.selectAllOccurrences(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 3
+        val droppedStart = caretModel.primaryCaret.selectionStart
+        HelixActions.skipSelectionNext(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.allCarets.none { it.selectionStart == droppedStart }.shouldBeTrue()
+
+        // Single-caret with unique word has no other match to skip to
+        val uniqueText = "uniqueWord"
+        myFixture.configureByText("unique.txt", uniqueText)
+        val uniqueEditor = myFixture.editor
+        uniqueEditor.caretModel.primaryCaret.setSelection(0, uniqueText.length)
+        HelixActions.skipSelectionNext(uniqueEditor).shouldBeFalse()
+        uniqueEditor.caretModel.caretCount shouldBe 1
     }
 
     fun testInclusiveSelectionWordEndAndFlipAndSelectMode() {
