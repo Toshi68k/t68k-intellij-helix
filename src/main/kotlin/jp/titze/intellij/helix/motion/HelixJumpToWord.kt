@@ -9,6 +9,9 @@ import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.editor.colors.EditorFontType
 import com.intellij.openapi.util.Key
 import com.intellij.ui.JBColor
+import jp.titze.intellij.helix.action.HelixCaretSnapshot
+import jp.titze.intellij.helix.action.HelixCaretUtils
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -36,18 +39,21 @@ object HelixJumpToWord {
     private const val BADGE_PADDING_X = 4
 
     // High contrast badge colors: solid bright amber with dark border, bold black text
-    private val BADGE_BG = JBColor(0xFACC15, 0xFACC15)
+    internal val BADGE_BG = JBColor(0xFACC15, 0xFACC15)
     private val BADGE_BORDER = JBColor(0xB45309, 0xB45309)
     private val BADGE_ACTIVE_FG = JBColor(0x18181B, 0x18181B)
     private val BADGE_PREFIX_FG = JBColor(0xA16207, 0xA16207)
 
-    // Add-caret mode badge colors: bright sky cyan for available targets, emerald green for already-marked words
-    private val ADD_CARET_BADGE_BG = JBColor(0x38BDF8, 0x38BDF8)
+    // Add-caret mode badge colors: sky cyan (unmarked), emerald green (secondary), purple (primary)
+    internal val ADD_CARET_BADGE_BG = JBColor(0x38BDF8, 0x38BDF8)
     private val ADD_CARET_BADGE_BORDER = JBColor(0x0369A1, 0x0369A1)
     private val ADD_CARET_BADGE_PREFIX_FG = JBColor(0x0C4A6E, 0x0C4A6E)
-    private val MARKED_CARET_BADGE_BG = JBColor(0x4ADE80, 0x4ADE80)
+    internal val MARKED_CARET_BADGE_BG = JBColor(0x4ADE80, 0x4ADE80)
     private val MARKED_CARET_BADGE_BORDER = JBColor(0x15803D, 0x15803D)
     private val MARKED_CARET_BADGE_PREFIX_FG = JBColor(0x14532D, 0x14532D)
+    internal val PRIMARY_CARET_BADGE_BG = JBColor(0xC084FC, 0xC084FC)
+    private val PRIMARY_CARET_BADGE_BORDER = JBColor(0x7E22CE, 0x7E22CE)
+    private val PRIMARY_CARET_BADGE_PREFIX_FG = JBColor(0x581C87, 0x581C87)
 
     private val SESSION_KEY = Key.create<JumpSession>("HelixJumpToWordSession")
 
@@ -59,11 +65,14 @@ object HelixJumpToWord {
         val overlay: JumpOverlay,
         val mode: JumpMode = JumpMode.GOTO_WORD,
         val typedPrefix: StringBuilder = StringBuilder(),
+        val undoStack: ArrayDeque<List<HelixCaretSnapshot>> = ArrayDeque(),
     )
 
     fun isActive(editor: Editor): Boolean = editor.getUserData(SESSION_KEY) != null
 
     fun activeMode(editor: Editor): JumpMode? = editor.getUserData(SESSION_KEY)?.mode
+
+    internal fun activeSession(editor: Editor): JumpSession? = editor.getUserData(SESSION_KEY)
 
     fun start(editor: Editor, mode: JumpMode = JumpMode.GOTO_WORD): Boolean {
         cancel(editor)
@@ -113,7 +122,7 @@ object HelixJumpToWord {
             val target = matches.first()
             if (session.mode == JumpMode.ADD_CARET) {
                 session.typedPrefix.clear()
-                executeAddCaret(editor, target)
+                executeAddCaret(editor, session, target)
                 session.overlay.repaint()
                 HelixStatusBarWidget.updateAllWidgets()
             } else {
@@ -130,13 +139,21 @@ object HelixJumpToWord {
     fun handleBackspace(editor: Editor): Boolean {
         val session = editor.getUserData(SESSION_KEY) ?: return false
 
-        if (session.typedPrefix.isEmpty()) {
-            cancel(editor)
+        if (session.typedPrefix.isNotEmpty()) {
+            session.typedPrefix.setLength(session.typedPrefix.length - 1)
+            session.overlay.repaint()
             return true
         }
 
-        session.typedPrefix.setLength(session.typedPrefix.length - 1)
-        session.overlay.repaint()
+        if (session.mode == JumpMode.ADD_CARET && session.undoStack.isNotEmpty()) {
+            val previous = session.undoStack.removeLast()
+            HelixCaretUtils.restoreCarets(editor, previous, scrollToCaret = false)
+            session.overlay.repaint()
+            HelixStatusBarWidget.updateAllWidgets()
+            return true
+        }
+
+        cancel(editor)
         return true
     }
 
@@ -149,32 +166,49 @@ object HelixJumpToWord {
         return true
     }
 
-    private fun executeAddCaret(editor: Editor, target: JumpTarget) {
+    private fun executeAddCaret(editor: Editor, session: JumpSession, target: JumpTarget) {
+        val primary = editor.caretModel.primaryCaret
         val existing = findCaretAtTarget(editor, target)
         if (existing != null) {
-            if (existing != editor.caretModel.primaryCaret) {
+            if (existing != primary || editor.caretModel.caretCount > 1) {
+                session.undoStack.addLast(HelixCaretUtils.captureCarets(editor))
                 editor.caretModel.removeCaret(existing)
             } else if (!existing.hasSelection()) {
+                session.undoStack.addLast(HelixCaretUtils.captureCarets(editor))
                 existing.moveToOffset(target.endOffset)
                 existing.setSelection(target.offset, target.endOffset)
             }
             return
         }
+
+        val before = HelixCaretUtils.captureCarets(editor)
+        if (!primary.hasSelection()) {
+            val primaryTarget = session.targets.firstOrNull { isCaretOnTarget(editor, primary, it) }
+            if (primaryTarget != null) {
+                primary.moveToOffset(primaryTarget.endOffset)
+                primary.setSelection(primaryTarget.offset, primaryTarget.endOffset)
+            }
+        }
         val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(target.endOffset), false)
         if (newCaret != null) {
             newCaret.moveToOffset(target.endOffset)
             newCaret.setSelection(target.offset, target.endOffset)
+            session.undoStack.addLast(before)
+        } else {
+            HelixCaretUtils.restoreCarets(editor, before, scrollToCaret = false)
         }
     }
 
     private fun findCaretAtTarget(editor: Editor, target: JumpTarget): Caret? =
-        editor.caretModel.allCarets.firstOrNull { caret ->
-            if (caret.hasSelection()) {
-                caret.selectionStart < target.endOffset && caret.selectionEnd > target.offset
-            } else {
-                caret.offset in target.offset..target.endOffset
-            }
+        editor.caretModel.allCarets.firstOrNull { isCaretOnTarget(editor, it, target) }
+
+    private fun isCaretOnTarget(editor: Editor, caret: Caret, target: JumpTarget): Boolean {
+        if (caret.hasSelection()) {
+            return caret.selectionStart < target.endOffset && caret.selectionEnd > target.offset
         }
+        if (caret.offset in target.offset until target.endOffset) return true
+        return target.endOffset == editor.document.textLength && caret.offset == target.endOffset
+    }
 
     private fun executeJump(editor: Editor, target: JumpTarget) {
         HelixKeyHandler.recordJump(editor)
@@ -316,17 +350,24 @@ object HelixJumpToWord {
 
         override fun paintComponent(g: Graphics) {
             super.paintComponent(g)
-            updateBounds()
+            HelixReadAction.run {
+                if (editor.isDisposed) return@run
+                updateBounds()
 
-            val session = editor.getUserData(SESSION_KEY) ?: return
-            val prefix = session.typedPrefix.toString()
-            val targets = if (prefix.isEmpty()) {
-                session.targets
-            } else {
-                session.targets.filter { it.label.startsWith(prefix) }
+                val session = editor.getUserData(SESSION_KEY) ?: return@run
+                val prefix = session.typedPrefix.toString()
+                val targets = if (prefix.isEmpty()) {
+                    session.targets
+                } else {
+                    session.targets.filter { it.label.startsWith(prefix) }
+                }
+                if (targets.isEmpty()) return@run
+
+                paintTargets(g, session, targets, prefix)
             }
-            if (targets.isEmpty()) return
+        }
 
+        private fun paintTargets(g: Graphics, session: JumpSession, targets: List<JumpTarget>, prefix: String) {
             val g2d = g.create() as? Graphics2D ?: return
             try {
                 g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -376,15 +417,20 @@ object HelixJumpToWord {
             }
         }
 
-        private fun resolveBadgeColors(session: JumpSession, target: JumpTarget): Triple<JBColor, JBColor, JBColor> {
+        internal fun resolveBadgeColors(session: JumpSession, target: JumpTarget): Triple<JBColor, JBColor, JBColor> {
             if (session.mode != JumpMode.ADD_CARET) {
                 return Triple(BADGE_BG, BADGE_BORDER, BADGE_PREFIX_FG)
             }
-            val isMarked = findCaretAtTarget(editor, target) != null
-            return if (isMarked) {
-                Triple(MARKED_CARET_BADGE_BG, MARKED_CARET_BADGE_BORDER, MARKED_CARET_BADGE_PREFIX_FG)
-            } else {
-                Triple(ADD_CARET_BADGE_BG, ADD_CARET_BADGE_BORDER, ADD_CARET_BADGE_PREFIX_FG)
+            return HelixReadAction.compute {
+                val existing = findCaretAtTarget(editor, target)
+                when (existing) {
+                    null -> Triple(ADD_CARET_BADGE_BG, ADD_CARET_BADGE_BORDER, ADD_CARET_BADGE_PREFIX_FG)
+
+                    editor.caretModel.primaryCaret ->
+                        Triple(PRIMARY_CARET_BADGE_BG, PRIMARY_CARET_BADGE_BORDER, PRIMARY_CARET_BADGE_PREFIX_FG)
+
+                    else -> Triple(MARKED_CARET_BADGE_BG, MARKED_CARET_BADGE_BORDER, MARKED_CARET_BADGE_PREFIX_FG)
+                }
             }
         }
 

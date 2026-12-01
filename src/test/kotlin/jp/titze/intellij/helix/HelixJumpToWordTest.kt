@@ -330,15 +330,14 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('r', editor).shouldBeTrue()
         HelixJumpToWord.isActive(editor).shouldBeTrue()
 
-        // Esc exits sticky mode while keeping all spawned carets and selections intact
+        // Esc exits sticky mode while keeping primary and spawned word selections intact
         HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
         HelixJumpToWord.isActive(editor).shouldBeFalse()
 
         val carets = editor.caretModel.allCarets
         carets.size shouldBe 4
-        primary.offset shouldBe 0
-        primary.hasSelection().shouldBeFalse()
-        carets.drop(1).map { it.selectedText } shouldBe listOf("beta", "epsilon", "iota")
+        primary.selectedText shouldBe "alpha"
+        carets.map { it.selectedText } shouldBe listOf("alpha", "beta", "epsilon", "iota")
     }
 
     fun testAddCaretTwoLetterLabelsMistypedSecondCharResetsPrefix() {
@@ -373,10 +372,10 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
 
         val carets = editor.caretModel.allCarets
         carets.size shouldBe 3
-        carets.drop(1).map { it.selectedText } shouldBe listOf("word3", "word5")
+        carets.map { it.selectedText } shouldBe listOf("word1", "word3", "word5")
     }
 
-    fun testAddCaretTogglesSecondaryCaretAndHandlesPrimaryCaret() {
+    fun testAddCaretTogglesSecondaryAndPrimaryCaretWhenMultipleExist() {
         val text = "apple banana cherry date\n"
         myFixture.configureByText("test.txt", text)
         val editor = myFixture.editor
@@ -387,25 +386,159 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
         HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
 
+        // Pick 'j' ("apple", sole caret with no selection) -> selects "apple" on primary caret
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+        primary.selectedText shouldBe "apple"
+
+        // Pick 'j' again while sole caret -> primary caret stays intact
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+        primary.selectedText shouldBe "apple"
+
         // Pick 'k' ("cherry") -> adds secondary caret
         HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
         editor.caretModel.caretCount shouldBe 2
 
-        // Pick 'k' ("cherry") again -> toggles secondary caret off
-        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
-        editor.caretModel.caretCount shouldBe 1
-
-        // Pick 'j' ("apple", under primary caret with no selection) -> selects "apple" on primary caret
+        // Pick 'j' ("apple", primary caret) when caretCount > 1 -> toggles primary caret off (parity with Alt+,)
         HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
         editor.caretModel.caretCount shouldBe 1
-        primary.selectedText shouldBe "apple"
+        editor.caretModel.primaryCaret.selectedText shouldBe "cherry"
 
-        // Pick 'j' again -> primary caret stays intact
+        // Pick 'j' again -> adds "apple" back as secondary, then toggles it off again
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
         HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
         editor.caretModel.caretCount shouldBe 1
-        primary.selectedText shouldBe "apple"
+        editor.caretModel.primaryCaret.selectedText shouldBe "cherry"
 
         HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+    }
+
+    fun testAddCaretBadgeColorsDistinguishPrimarySecondaryAndUnmarked() {
+        val text = "apple banana cherry\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+
+        val session = HelixJumpToWord.activeSession(editor)!!
+        val appleTarget = session.targets[0]
+        val bananaTarget = session.targets[1]
+        val cherryTarget = session.targets[2]
+
+        // Before spawning: primary target uses primary color, others use cyan add-caret color
+        session.overlay.resolveBadgeColors(session, appleTarget).first shouldBe HelixJumpToWord.PRIMARY_CARET_BADGE_BG
+        session.overlay.resolveBadgeColors(session, bananaTarget).first shouldBe HelixJumpToWord.ADD_CARET_BADGE_BG
+
+        // Spawn "cherry" ('k') -> primary is purple, secondary is emerald, unmarked is cyan
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        session.overlay.resolveBadgeColors(session, appleTarget).first shouldBe HelixJumpToWord.PRIMARY_CARET_BADGE_BG
+        session.overlay.resolveBadgeColors(session, cherryTarget).first shouldBe HelixJumpToWord.MARKED_CARET_BADGE_BG
+        session.overlay.resolveBadgeColors(session, bananaTarget).first shouldBe HelixJumpToWord.ADD_CARET_BADGE_BG
+
+        // Toggle off "apple" ('j') -> "cherry" becomes primary (purple), "apple" becomes unmarked (cyan)
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        session.overlay.resolveBadgeColors(session, cherryTarget).first shouldBe HelixJumpToWord.PRIMARY_CARET_BADGE_BG
+        session.overlay.resolveBadgeColors(session, appleTarget).first shouldBe HelixJumpToWord.ADD_CARET_BADGE_BG
+
+        val image = java.awt.image.BufferedImage(400, 100, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
+        try {
+            session.overlay.updateBounds()
+            session.overlay.paint(graphics)
+        } finally {
+            graphics.dispose()
+        }
+    }
+
+    fun testAddCaretSpawningFromUnselectedPrimaryCaretOnWordAndWhitespace() {
+        val text = "apple banana cherry\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+
+        // Case 1: primary mid-word (unselected) spawns secondary -> both get full word selections
+        primary.moveToOffset(2)
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("apple", "cherry")
+
+        // Case 2: primary on space right after "apple" (offset 5) does NOT mark "apple" or select it
+        editor.caretModel.removeSecondaryCarets()
+        primary.removeSelection()
+        primary.moveToOffset("apple".length)
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        val session = HelixJumpToWord.activeSession(editor)!!
+        session.overlay.resolveBadgeColors(session, session.targets[0]).first shouldBe
+            HelixJumpToWord.ADD_CARET_BADGE_BG
+
+        HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+        primary.hasSelection().shouldBeFalse()
+        primary.offset shouldBe "apple".length
+        editor.caretModel.allCarets[1].selectedText shouldBe "banana"
+    }
+
+    fun testAddCaretBackspaceUndoesLastToggledCaretBeforeCanceling() {
+        val words = (1..25).map { "word$it" }
+        val text = words.joinToString(" ")
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+        primary.moveToOffset(2) // inside "word1", unselected
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+
+        // Pending prefix Backspace clears prefix without canceling or touching carets
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+
+        // Spawn "word3" ("jk") and "word5" ("jl")
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("word1", "word3", "word5")
+
+        // Toggle off primary caret ("word1" -> "jj")
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("word3", "word5")
+        editor.caretModel.primaryCaret.selectedText shouldBe "word3"
+
+        // Backspace 1: undoes primary removal, restoring "word1" as primary
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("word1", "word3", "word5")
+        editor.caretModel.primaryCaret.selectedText shouldBe "word1"
+
+        // Backspace 2: undoes "word5" spawn
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("word1", "word3")
+
+        // Backspace 3: undoes "word3" spawn and restores unselected primary caret at offset 2
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
+        editor.caretModel.primaryCaret.hasSelection().shouldBeFalse()
+        editor.caretModel.primaryCaret.offset shouldBe 2
+
+        // Backspace 4: undo stack empty -> cancels gW session
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
     }
 
     fun testAddCaretCancelledByEnterPreservesSelections() {
@@ -426,7 +559,7 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
 
             HelixJumpToWord.isActive(editor).shouldBeFalse()
             editor.caretModel.caretCount shouldBe 3
-            editor.caretModel.allCarets.drop(1).map { it.selectedText } shouldBe listOf("beta", "gamma")
+            editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("alpha", "beta", "gamma")
         } finally {
             HelixEditorActionHandler.uninstall()
         }
