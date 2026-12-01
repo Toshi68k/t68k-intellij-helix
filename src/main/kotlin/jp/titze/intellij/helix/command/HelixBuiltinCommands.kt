@@ -25,7 +25,7 @@ import jp.titze.intellij.helix.ui.HelixSearchManager
 
 internal object HelixBuiltinCommands {
 
-    val LIST = listOf(
+    private val BASE_LIST = listOf(
         HelixCommandItem(
             "config-reload",
             listOf("reload-config"),
@@ -610,29 +610,33 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             HelixActionDelegate.executeAction("PlaybackLastMacro", editor)
         },
-        HelixCommandItem("sort", emptyList(), "Sort selected lines alphabetically") { editor ->
-            HelixActions.sortLines(editor, reverse = false, numeric = false)
+        HelixCommandItem(
+            "sort",
+            emptyList(),
+            "Sort selection contents (multi-caret) or lines alphabetically",
+        ) { editor ->
+            HelixActions.sortSelections(editor, reverse = false, numeric = false)
         },
         HelixCommandItem(
             "sort-reverse",
             listOf("sort -r", "sort_reverse"),
-            "Sort selected lines in reverse",
+            "Sort selection contents (multi-caret) or lines in reverse",
         ) { editor ->
-            HelixActions.sortLines(editor, reverse = true, numeric = false)
+            HelixActions.sortSelections(editor, reverse = true, numeric = false)
         },
         HelixCommandItem(
             "sort-numeric",
             listOf("sort -n", "sort_numeric"),
-            "Sort selected lines numerically (by first number in line)",
+            "Sort selection contents (multi-caret) or lines numerically",
         ) { editor ->
-            HelixActions.sortLines(editor, reverse = false, numeric = true)
+            HelixActions.sortSelections(editor, reverse = false, numeric = true)
         },
         HelixCommandItem(
             "sort-numeric-reverse",
             listOf("sort -rn", "sort -nr", "sort_numeric_reverse"),
-            "Sort selected lines numerically in reverse",
+            "Sort selection contents (multi-caret) or lines numerically in reverse",
         ) { editor ->
-            HelixActions.sortLines(editor, reverse = true, numeric = true)
+            HelixActions.sortSelections(editor, reverse = true, numeric = true)
         },
         HelixCommandItem(
             "terminal",
@@ -1250,5 +1254,11 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             HelixActionDelegate.executeAction("ReplaceInPath", editor)
         },
-    ) + HelixBuiltinToggleCommands.LIST
+    )
+
+    val LIST = buildList {
+        addAll(this@HelixBuiltinCommands.BASE_LIST)
+        addAll(HelixBuiltinToggleCommands.LIST)
+        addAll(HelixTransformCommands.LIST)
+    }
 }

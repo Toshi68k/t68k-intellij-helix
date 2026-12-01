@@ -271,4 +271,25 @@ class HelixNumberActionsTest : BasePlatformTestCase() {
         HelixCommands.execute("dec", editor)
         editor.document.text shouldBe "val x = 10"
     }
+
+    fun testBackwardSelectionPreservesLeadSelectionOrientation() {
+        myFixture.configureByText("test.txt", "count=9 end")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.setSelection(7, 0) // backward selection over "count=9"
+        caret.moveToOffset(0)
+
+        HelixActions.increment(editor, 1)
+        editor.document.text shouldBe "count=10 end"
+        caret.selectionStart shouldBe 0
+        caret.selectionEnd shouldBe 8
+        caret.offset shouldBe 0
+        caret.leadSelectionOffset shouldBe 8
+        caret.leadSelectionPosition shouldBe editor.offsetToVisualPosition(8)
+
+        jp.titze.intellij.helix.motion.HelixMotions.flipSelection(editor)
+        caret.leadSelectionOffset shouldBe 0
+        caret.leadSelectionPosition shouldBe editor.offsetToVisualPosition(0)
+        caret.offset shouldBe 7
+    }
 }

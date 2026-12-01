@@ -237,16 +237,7 @@ object HelixActions {
 
     fun enterInsert(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
-        editor.caretModel.runForEachCaret { caret ->
-            if (caret.hasSelection()) {
-                val start = caret.selectionStart
-                caret.removeSelection()
-                caret.moveToOffset(start)
-            } else {
-                caret.removeSelection()
-            }
-        }
-        HelixStateManager.getOrCreate(editor).setMode(HelixMode.INSERT)
+        collapseCaretsForInsert(editor, toSelectionEnd = false)
     }
 
     fun enterInsertAppend(editor: Editor) {
@@ -298,14 +289,35 @@ object HelixActions {
 
     fun openNewLineBelow(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
-        enterInsert(editor)
+        collapseCaretsForInsert(editor, toSelectionEnd = true)
         HelixActionDelegate.executeAction("EditorStartNewLine", editor)
     }
 
     fun openNewLineAbove(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
-        enterInsert(editor)
+        collapseCaretsForInsert(editor, toSelectionEnd = false)
         HelixActionDelegate.executeAction("EditorStartNewLineBefore", editor)
+    }
+
+    private fun collapseCaretsForInsert(editor: Editor, toSelectionEnd: Boolean) {
+        val doc = editor.document
+        editor.caretModel.runForEachCaret { caret ->
+            if (caret.hasSelection()) {
+                val targetOffset = if (toSelectionEnd) {
+                    val start = caret.selectionStart
+                    val end = caret.selectionEnd
+                    val lastSelectedOffset = if (end > start) end - 1 else start
+                    doc.getLineEndOffset(doc.getLineNumber(lastSelectedOffset))
+                } else {
+                    caret.selectionStart
+                }
+                caret.removeSelection()
+                caret.moveToOffset(targetOffset)
+            } else {
+                caret.removeSelection()
+            }
+        }
+        HelixStateManager.getOrCreate(editor).setMode(HelixMode.INSERT)
     }
 
     fun toggleSelectMode(editor: Editor) {
@@ -376,6 +388,38 @@ object HelixActions {
 
     fun toUpperCase(editor: Editor, count: Int = 1) {
         HelixCaseActions.toUpperCase(editor, count)
+    }
+
+    fun toCamelCase(editor: Editor) {
+        HelixCaseActions.toCamelCase(editor)
+    }
+
+    fun toSnakeCase(editor: Editor) {
+        HelixCaseActions.toSnakeCase(editor)
+    }
+
+    fun toKebabCase(editor: Editor) {
+        HelixCaseActions.toKebabCase(editor)
+    }
+
+    fun toPascalCase(editor: Editor) {
+        HelixCaseActions.toPascalCase(editor)
+    }
+
+    fun toScreamingSnakeCase(editor: Editor) {
+        HelixCaseActions.toScreamingSnakeCase(editor)
+    }
+
+    fun insertSequence(editor: Editor, arg: String = "") {
+        HelixGeneratorActions.insertSequence(editor, arg)
+    }
+
+    fun insertAlphaSequence(editor: Editor, arg: String = "") {
+        HelixGeneratorActions.insertAlphaSequence(editor, arg)
+    }
+
+    fun insertUuid(editor: Editor, arg: String = "") {
+        HelixGeneratorActions.insertUuid(editor, arg)
     }
 
     fun increment(editor: Editor, count: Int = 1) {
@@ -450,6 +494,10 @@ object HelixActions {
 
     fun reverseSelectionsContents(editor: Editor) = HelixSelectionActions.reverseSelectionsContents(editor)
 
+    fun reverseSelections(editor: Editor) = HelixSelectionActions.reverseSelections(editor)
+
+    fun uniqueSelections(editor: Editor) = HelixSelectionActions.uniqueSelections(editor)
+
     fun previewFilterSelectionsRegex(
         editor: Editor,
         pattern: String,
@@ -469,8 +517,16 @@ object HelixActions {
         HelixRegexActions.filterSelections(editor, pattern, keepMatching)
 
     @JvmOverloads
+    fun sortSelections(editor: Editor, reverse: Boolean = false, numeric: Boolean = false) =
+        HelixSelectionActions.sortSelections(editor, reverse, numeric)
+
+    @JvmOverloads
     fun sortLines(editor: Editor, reverse: Boolean = false, numeric: Boolean = false) =
         HelixSortActions.sortLines(editor, reverse, numeric)
+
+    fun reverseLines(editor: Editor) = HelixSortActions.reverseLines(editor)
+
+    fun uniqueLines(editor: Editor) = HelixSortActions.uniqueLines(editor)
 
     fun deleteWordBackward(editor: Editor) = HelixInsertActions.deleteWordBackward(editor)
 

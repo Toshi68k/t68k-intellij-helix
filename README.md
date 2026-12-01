@@ -270,8 +270,8 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `Alt+J`      | Join lines inside selection and select the joined space (`join_selections_space`)                                         |
 | `Alt+)`      | Rotate text contents forward between multi-carets without moving caret positions (`rotate_selections_contents_forward`)   |
 | `Alt+(`      | Rotate text contents backward between multi-carets without moving caret positions (`rotate_selections_contents_backward`) |
-| `C`          | Copy selection to next line (duplicate selection and add caret below)                                                     |
-| `Alt+C`      | Copy selection to previous line (duplicate selection and add caret above)                                                 |
+| `C`          | Copy selection to next fitting line, skipping blank or too-short lines (duplicate selection and add caret below)          |
+| `Alt+C`      | Copy selection to previous fitting line, skipping blank or too-short lines (duplicate selection and add caret above)      |
 | `gW`         | Sticky multi-caret mode: drop/toggle carets on visible words via jump badges (`add_caret_to_word`, until `Esc`)           |
 | `;`          | Collapse selection to a single cursor at caret                                                                            |
 | `Alt+;`      | Flip selection anchor and cursor                                                                                          |
@@ -283,6 +283,12 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `s`          | Select all regex matches inside selections                                                                                |
 | `S`          | Split selection into subselections on regex matches                                                                       |
 | `v`          | Toggle between `Normal` and `Select` mode                                                                                 |
+
+> **Known difference from stock Helix**: `C` / `Alt+C` checks line lengths **excluding** the trailing `\n`. In stock 
+> Helix, `\n` counts as a selectable character at the end of a line, so a 5-character selection such as `miw` on `alpha`
+> can copy onto `"beta\n"` with the cursor on the line break—meaning a subsequent `c` or `d` deletes that newline and 
+> joins lines. This plugin intentionally excludes `\n` so shorter lines like `beta` are skipped cleanly without risking
+> accidental line-break deletion.
 
 ### Shell Filtering & Piping
 
@@ -804,7 +810,16 @@ to execute):
 - `:record-macro` / `:macro-record` &rarr; Start or stop recording a keyboard macro (`Q`)
 - `:replay-macro` / `:macro-play` &rarr; Replay the last recorded keyboard macro (`q`)
 - `:macros` / `:macro` &rarr; Open interactive macros picker popup to preview, filter, and run recorded macros
-- `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selected lines alphabetically or numerically (by first number in line), ascending or in reverse (whole buffer if no selection)
+- `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selection contents across carets in multi-caret mode, or sort selected lines / whole buffer alphabetically or numerically
+- `:sort-lines` / `:sort-lines -r` / `:sort-lines -n` / `:sort-lines -rn` &rarr; Sort selected lines or whole buffer alphabetically or numerically (even when multiple carets are active)
+- `:case-camel` / `:case-snake` / `:case-kebab` / `:case-pascal` / `:case-screaming` &rarr; Zero-fork identifier case conversion across all active selections or identifiers under carets (`camelCase`, `snake_case`, `kebab-case`, `PascalCase`, `SCREAMING_SNAKE_CASE`)
+- `:seq [start] [step]` &rarr; Insert or replace an incrementing/decrementing numeric sequence across all carets (supports zero-padding like `:seq 01`, default `1 1`)
+- `:alpha [start] [step]` &rarr; Insert or replace a bijective alphabetic sequence (`a, b, c...` / `A, B, C...`) across all carets
+- `:uuid [--upper|-u] [--compact|-c]` &rarr; Insert or replace a fresh random UUID v4 at every caret
+- `:unique` / `:uniq` &rarr; Keep only the first caret per unique text in multi-caret mode, or deduplicate lines in single-caret / whole-buffer mode
+- `:unique-lines` &rarr; Deduplicate selected lines (or whole buffer) preserving first occurrence order
+- `:reverse` / `:rev` &rarr; Reverse text across carets in multi-caret mode, characters in a single-line selection, or line order in multi-line / whole-buffer mode
+- `:reverse-lines` &rarr; Reverse selected lines (or whole buffer) line order
 - `:pipe [cmd]` &rarr; Pipe each selection into external shell command and replace with stdout (`|`)
 - `:pipe-to [cmd]` &rarr; Pipe each selection into external shell command ignoring stdout (`Alt+|`)
 - `:insert-output [cmd]` &rarr; Execute shell command and insert stdout before selections (`!`)

@@ -584,6 +584,129 @@ class HelixSelectionTest : BasePlatformTestCase() {
         editor.caretModel.primaryCaret shouldBe carets[0]
     }
 
+    fun testCopySelectionOnNextLineSkipsBlankAndShortLines() {
+        val text = "--> Fix...\n-->\n\n--> Fix...\n--> Fix..."
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(4) // 'F' on line 0
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+        val afterFirst = editor.caretModel.allCarets.sortedBy { it.offset }
+        afterFirst[0].offset shouldBe 4
+        afterFirst[1].offset shouldBe editor.document.getLineStartOffset(3) + 4
+        editor.caretModel.primaryCaret shouldBe afterFirst[1]
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 3
+        val afterSecond = editor.caretModel.allCarets.sortedBy { it.offset }
+        afterSecond[2].offset shouldBe editor.document.getLineStartOffset(4) + 4
+        editor.caretModel.primaryCaret shouldBe afterSecond[2]
+    }
+
+    fun testCopySelectionOnNextLineWithCountSkipsShortLines() {
+        val text = "val foo = 1\nval \n\nval bar = 2\nval baz = 3"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(4) // 'f'
+
+        HelixKeyHandler.handleKey('2', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+
+        editor.caretModel.caretCount shouldBe 3
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        carets[0].offset shouldBe 4
+        carets[1].offset shouldBe editor.document.getLineStartOffset(3) + 4
+        carets[2].offset shouldBe editor.document.getLineStartOffset(4) + 4
+        editor.caretModel.primaryCaret shouldBe carets[2]
+    }
+
+    fun testCopySelectionOnPrevLineSkipsBlankAndShortLines() {
+        val text = "val foo = 1\n\nval b\nval bar = 2"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val line3Start = editor.document.getLineStartOffset(3)
+        editor.caretModel.primaryCaret.moveToOffset(line3Start + 8) // '='
+
+        HelixMotions.copySelectionOnPrevLine(editor, 1)
+        editor.caretModel.caretCount shouldBe 2
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        carets[0].offset shouldBe 8 // '=' on line 0
+        carets[1].offset shouldBe line3Start + 8
+        editor.caretModel.primaryCaret shouldBe carets[0]
+    }
+
+    fun testCopySelectionWithActiveSelectionSkipsShortLines() {
+        val text = "val foo = 1\nval b\n\nval baz"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(7)
+        caret.setSelection(4, 7) // "foo"
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        carets[0].selectedText shouldBe "foo"
+        carets[1].selectedText shouldBe "baz"
+        val line3Start = editor.document.getLineStartOffset(3)
+        carets[1].selectionStart shouldBe line3Start + 4
+        carets[1].selectionEnd shouldBe line3Start + 7
+        editor.caretModel.primaryCaret shouldBe carets[1]
+    }
+
+    fun testCopySelectionBackwardSelectionPreservesOrientation() {
+        val text = "val foo = 1\nshort\nval bar = 2"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(4)
+        caret.setSelection(null, 7, null, 4) // backward "foo"
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        val line2Start = editor.document.getLineStartOffset(2)
+        carets[1].selectedText shouldBe "bar"
+        carets[1].offset shouldBe line2Start + 4
+        carets[1].leadSelectionOffset shouldBe line2Start + 7
+        editor.caretModel.primaryCaret shouldBe carets[1]
+
+        // Reset to line 2 only and copy upward with Alt+C
+        editor.caretModel.removeCaret(carets[0])
+        HelixMotions.copySelectionOnPrevLine(editor, 1)
+        editor.caretModel.caretCount shouldBe 2
+        val upCarets = editor.caretModel.allCarets.sortedBy { it.offset }
+        upCarets[0].selectedText shouldBe "foo"
+        upCarets[0].offset shouldBe 4
+        upCarets[0].leadSelectionOffset shouldBe 7
+        editor.caretModel.primaryCaret shouldBe upCarets[0]
+    }
+
+    fun testCopySelectionOnEmptyLineAndNoSuitableTarget() {
+        myFixture.configureByText("test.txt", "\n\nfoo")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+        editor.caretModel.allCarets.sortedBy { it.offset }.map { it.offset } shouldBe listOf(0, 1)
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 3
+        editor.caretModel.allCarets.sortedBy { it.offset }.map { it.offset } shouldBe listOf(0, 1, 2)
+
+        myFixture.configureByText("short.txt", "abcdef\nabc")
+        val shortEditor = myFixture.editor
+        shortEditor.caretModel.primaryCaret.moveToOffset(4) // 'e'
+        HelixKeyHandler.handleKey('C', shortEditor).shouldBeTrue()
+        shortEditor.caretModel.caretCount shouldBe 1
+        shortEditor.caretModel.primaryCaret.offset shouldBe 4
+    }
+
     fun testRemovePrimarySelection() {
         val text = "line 0\nline 1\nline 2"
         myFixture.configureByText("test.txt", text)

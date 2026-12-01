@@ -33,6 +33,7 @@ internal object HelixExtendedCommands {
         registerVisualToggleCommands()
         registerWorkflowCommands()
         registerVcsCommands()
+        registerTransformCommands()
     }
 
     private fun registerUnimpaired() {
@@ -260,34 +261,42 @@ internal object HelixExtendedCommands {
     private fun registerSortCommands() {
         HelixCommandRegistry.register(
             "sort",
-            "Sort selected lines alphabetically",
+            "Sort selection contents (multi-caret) or lines alphabetically",
             requiresWritable = true,
         ) { ed, _ ->
-            HelixActions.sortLines(ed, reverse = false, numeric = false)
+            HelixActions.sortSelections(ed, reverse = false, numeric = false)
             true
         }
         HelixCommandRegistry.register(
             "sort_reverse",
-            "Sort selected lines in reverse",
+            "Sort selection contents (multi-caret) or lines in reverse",
             requiresWritable = true,
         ) { ed, _ ->
-            HelixActions.sortLines(ed, reverse = true, numeric = false)
+            HelixActions.sortSelections(ed, reverse = true, numeric = false)
             true
         }
         HelixCommandRegistry.register(
             "sort_numeric",
-            "Sort selected lines numerically",
+            "Sort selection contents (multi-caret) or lines numerically",
             requiresWritable = true,
         ) { ed, _ ->
-            HelixActions.sortLines(ed, reverse = false, numeric = true)
+            HelixActions.sortSelections(ed, reverse = false, numeric = true)
             true
         }
         HelixCommandRegistry.register(
             "sort_numeric_reverse",
-            "Sort selected lines numerically in reverse",
+            "Sort selection contents (multi-caret) or lines numerically in reverse",
             requiresWritable = true,
         ) { ed, _ ->
-            HelixActions.sortLines(ed, reverse = true, numeric = true)
+            HelixActions.sortSelections(ed, reverse = true, numeric = true)
+            true
+        }
+        HelixCommandRegistry.register(
+            "sort_lines",
+            "Sort selected lines or whole buffer alphabetically",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.sortLines(ed, reverse = false, numeric = false)
             true
         }
     }
@@ -777,5 +786,103 @@ internal object HelixExtendedCommands {
             "VCS operations popup",
             "Vcs.QuickListPopupAction",
         ) { ed, _ -> HelixActionDelegate.executeAction("Vcs.QuickListPopupAction", ed) }
+    }
+
+    private fun registerTransformCommands() {
+        HelixCommandRegistry.register(
+            "case_camel",
+            "Convert identifier/selection to camelCase",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.toCamelCase(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "case_snake",
+            "Convert identifier/selection to snake_case",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.toSnakeCase(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "case_kebab",
+            "Convert identifier/selection to kebab-case",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.toKebabCase(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "case_pascal",
+            "Convert identifier/selection to PascalCase",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.toPascalCase(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "case_screaming",
+            "Convert identifier/selection to SCREAMING_SNAKE_CASE",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.toScreamingSnakeCase(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "seq",
+            "Insert or replace numeric sequence across carets",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.insertSequence(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "alpha",
+            "Insert or replace alphabetic sequence across carets",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.insertAlphaSequence(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "uuid",
+            "Insert or replace UUID v4 across carets",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.insertUuid(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "unique",
+            "Deduplicate carets by text or deduplicate lines",
+        ) { ed, _ ->
+            HelixActions.uniqueSelections(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "unique_lines",
+            "Deduplicate selected lines or whole buffer",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.uniqueLines(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "reverse",
+            "Reverse selections contents, single-line text, or lines",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.reverseSelections(ed)
+            true
+        }
+        HelixCommandRegistry.register(
+            "reverse_lines",
+            "Reverse selected lines or whole buffer",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.reverseLines(ed)
+            true
+        }
     }
 }

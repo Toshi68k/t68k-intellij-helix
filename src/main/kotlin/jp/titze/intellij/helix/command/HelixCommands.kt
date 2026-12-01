@@ -143,37 +143,9 @@ object HelixCommands {
             return
         }
 
-        if (baseCmd == "sort") {
-            val tokens = arg.split(Regex("\\s+")).filter { it.isNotEmpty() }
-            val isReverse = tokens.any { it in listOf("-r", "--reverse", "reverse", "-rn", "-nr") }
-            val isNumeric = tokens.any { it in listOf("-n", "--numeric", "numeric", "-rn", "-nr") }
-            HelixActions.sortLines(editor, reverse = isReverse, numeric = isNumeric)
+        if (executeArgCommand(baseCmd, arg, editor) || executeHarpoonCommand(baseCmd, arg, editor)) {
             return
         }
-        if (baseCmd == "terminal") {
-            HelixActionDelegate.executeAction("ActivateTerminalToolWindow", editor)
-            return
-        }
-        if (baseCmd in listOf("open", "edit", "e", "file-picker", "file_picker")) {
-            if (arg.isEmpty()) {
-                HelixActionDelegate.executeAction("GotoFile", editor) ||
-                    HelixActionDelegate.executeAction("SearchEverywhere", editor)
-            } else {
-                openFile(arg, editor)
-            }
-            return
-        }
-        if (baseCmd == "bn" || baseCmd == "buffer-next") {
-            val count = arg.toIntOrNull() ?: 1
-            HelixFileNavigation.gotoNextBuffer(editor, count)
-            return
-        }
-        if (baseCmd == "bp" || baseCmd == "buffer-previous") {
-            val count = arg.toIntOrNull() ?: 1
-            HelixFileNavigation.gotoPreviousBuffer(editor, count)
-            return
-        }
-        if (executeHarpoonCommand(baseCmd, arg, editor)) return
 
         val matched = COMMANDS.firstOrNull {
             it.name.equals(cleanCmd, ignoreCase = true) || it.aliases.any { a -> a.equals(cleanCmd, ignoreCase = true) }
@@ -195,6 +167,51 @@ object HelixCommands {
 
         // Fallbacks for standard vim/helix commands
         executeFallbackCommand(cleanCmd, editor)
+    }
+
+    private fun executeArgCommand(baseCmd: String, arg: String, editor: Editor): Boolean {
+        when (baseCmd) {
+            "sort" -> {
+                val (isReverse, isNumeric) = parseSortFlags(arg)
+                HelixActions.sortSelections(editor, reverse = isReverse, numeric = isNumeric)
+            }
+
+            "sort-lines", "sort_lines" -> {
+                val (isReverse, isNumeric) = parseSortFlags(arg)
+                HelixActions.sortLines(editor, reverse = isReverse, numeric = isNumeric)
+            }
+
+            "seq", "sequence" -> HelixActions.insertSequence(editor, arg)
+
+            "alpha", "alpha-seq", "alpha_seq" -> HelixActions.insertAlphaSequence(editor, arg)
+
+            "uuid", "uuid4" -> HelixActions.insertUuid(editor, arg)
+
+            "terminal" -> HelixActionDelegate.executeAction("ActivateTerminalToolWindow", editor)
+
+            "open", "edit", "e", "file-picker", "file_picker" -> {
+                if (arg.isEmpty()) {
+                    HelixActionDelegate.executeAction("GotoFile", editor) ||
+                        HelixActionDelegate.executeAction("SearchEverywhere", editor)
+                } else {
+                    openFile(arg, editor)
+                }
+            }
+
+            "bn", "buffer-next" -> HelixFileNavigation.gotoNextBuffer(editor, arg.toIntOrNull() ?: 1)
+
+            "bp", "buffer-previous" -> HelixFileNavigation.gotoPreviousBuffer(editor, arg.toIntOrNull() ?: 1)
+
+            else -> return false
+        }
+        return true
+    }
+
+    private fun parseSortFlags(arg: String): Pair<Boolean, Boolean> {
+        val tokens = arg.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val isReverse = tokens.any { it in listOf("-r", "--reverse", "reverse", "-rn", "-nr") }
+        val isNumeric = tokens.any { it in listOf("-n", "--numeric", "numeric", "-rn", "-nr") }
+        return Pair(isReverse, isNumeric)
     }
 
     private fun executeFallbackCommand(cleanCmd: String, editor: Editor) {

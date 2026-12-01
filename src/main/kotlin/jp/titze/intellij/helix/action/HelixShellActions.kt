@@ -225,7 +225,16 @@ object HelixShellActions {
 
                     doc.replaceString(start, end, newText)
                     val newEnd = start + newText.length
-                    newSnapshots.add(HelixCaretSnapshot(newEnd, start, newEnd))
+                    val cursor = if (snap.isForward) newEnd else start
+                    newSnapshots.add(
+                        HelixCaretSnapshot(
+                            offset = cursor,
+                            selectionStart = start,
+                            selectionEnd = newEnd,
+                            isForward = snap.isForward,
+                            isPrimary = snap.isPrimary,
+                        ),
+                    )
                 }
                 HelixCaretUtils.restoreCarets(editor, newSnapshots.sortedBy { it.offset })
             },
@@ -236,7 +245,7 @@ object HelixShellActions {
         if (delta == 0) return
         for (i in snapshots.indices) {
             val s = snapshots[i]
-            snapshots[i] = HelixCaretSnapshot(
+            snapshots[i] = s.copy(
                 offset = s.offset + delta,
                 selectionStart = s.selectionStart + delta,
                 selectionEnd = s.selectionEnd + delta,

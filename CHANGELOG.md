@@ -7,11 +7,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Zero-Fork Built-in Transforms (`:case-*`, `:seq`, `:alpha`, `:uuid`, `:unique`, `:reverse`, `:sort`)**:
+  - **Identifier Case Transforms**: Added `:case-camel`, `:case-snake`, `:case-kebab`, `:case-pascal`, and `:case-screaming` (also bindable in `intellij.toml` as `case_camel`, `case_snake`, `case_kebab`, `case_pascal`, `case_screaming`) to convert identifiers across all carets—preserving multi-line boundaries, whitespace, and outer quotes/punctuation, and automatically detecting the identifier under an unselected caret.
+  - **Sequence & ID Generators**: Added `:seq [start] [step]` (supports negative values and zero-padding such as `:seq 01` or `:seq -05 2`), `:alpha [start] [step]` (`a, b, c...` or uppercase `A, B, C...`, wrapping cleanly `z` → `aa` and validating negative-step bounds), and `:uuid [--upper|-u] [--compact|-c]` to insert at unselected carets or replace selections across all carets in a single undoable edit.
+  - **Deduplication, Sorting & Ordering**: Updated `:sort` (`-r`, `-n`, `-rn`) to sort selection contents across carets when multiple carets are active and added explicit `:sort-lines` (`-r`, `-n`, `-rn`) for line sorting. Added `:unique` (drops duplicate carets when multiple carets are active without modifying document text, or deduplicates lines with a single caret), `:unique-lines` (always deduplicates lines in selected ranges or the whole buffer), `:reverse` (swaps multi-caret selection contents, reverses characters on a single-line selection, or reverses line order on multi-line selections / the whole buffer), and `:reverse-lines` (always reverses lines).
 - **Add-Caret via Jump Badges (`gW` / `:add-caret-word`)**:
   - Added sticky multi-caret badge dropping on `gW` (`add_caret_to_word` in `g` Which-Key menu and `:add-caret-word` in the Command Palette), reusing the 1–2 letter visible-word jump badges from `gw`.
   - **Sticky Multi-Target Drop & Toggle**: Selecting any badge spawns a secondary caret selecting that word without moving the primary caret or scrolling the viewport, and stays active so you can drop carets across arbitrary lines in one pass. Picking an already-marked word toggles its secondary caret back off.
   - **Distinct Visual & Status Feedback**: Displays cyan badges for available targets, emerald green badges for words already holding a caret, and a `gW (+caret)` indicator in the Helix status bar widget.
   - **Clean Exit**: Press `Esc` (or `Ctrl+[`, `Enter`, or `Backspace` on an empty prefix) to exit badge mode while keeping every spawned caret and selection intact for immediate editing (`c`, `d`, `y`, `ms`, etc.).
+
+### Changed
+
+- **Status Bar Multi-Selection Indicator**:
+  - Updated the Helix status bar widget to show the active primary selection index alongside the total selection count (`sel 2/4` instead of `4 sel`), updating dynamically as you add, move, or rotate carets (`(` / `)`).
+
+### Fixed
+
+- **Backward Selection Orientation & `Alt+;` Anchor Preservation**:
+  - Fixed backward selections losing their anchor orientation after selection-grooming, rotation, trimming, alignment, case switching (`~`, `` ` ``, `Alt+` ``), number increment/decrement (`Ctrl+a` / `Ctrl+x`), shell pipe, and multi-caret transform commands—preserving expected behavior when flipping (`Alt+;`) or extending selections afterward.
+  - Fixed `Alt+;` (`flip_selections`) leaving the internal anchor at the end when flipping a backward selection forward, which previously caused subsequent operations (`_`, `&`, `Alt+(` / `Alt+)`, or IDE `Shift+Arrow` extensions) to snap backward or shrink unexpectedly.
+- **Primary Caret Preservation Across Multi-Caret Operations**:
+  - Fixed multi-caret operations (such as `:seq`, `:alpha`, `:uuid`, `:unique`, `:reverse`, `:sort`, `Alt+(` / `Alt+)`, `_`, `&`, and shell pipe replacements) silently reassigning the primary caret to the last caret in the file instead of preserving the original primary caret when running `,` (`keep_primary_selection`) or scrolling.
+- **`C` / `Alt+C` Line Skipping on Blank & Short Lines**:
+  - Fixed `C` (`copy_selection_on_next_line`) and `Alt+C` (`copy_selection_on_prev_line`) clamping onto column `0` of blank lines or the end of shorter lines—skipping lines that cannot accommodate the cursor column or selection span while preserving column position and backward selection orientation across repeated presses.
+- **`o` (`open_below`) on Multi-Line & Line Selections**:
+  - Fixed `o` collapsing active selections to their start instead of their end, which previously opened a new line after the first selected line instead of below the last selected line (including `x` line selections and multi-caret blocks).
 
 ## [0.10.1] - 2026-11-28
 

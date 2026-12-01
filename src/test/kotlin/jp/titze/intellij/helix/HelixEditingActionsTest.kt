@@ -8,6 +8,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.command.HelixCommands
@@ -1217,6 +1218,166 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testOpenNewLineBelowAndAboveWithLineSelection() {
+        jp.titze.intellij.helix.editor.HelixEditorActionHandler.install()
+        try {
+            // Single-line and multi-line x selections include trailing '\n'; o must still open below the selected lines
+            myFixture.configureByText("test.txt", "line 1\nline 2\nline 3\nline 4")
+            val editor = myFixture.editor
+            val state = HelixStateManager.getOrCreate(editor)
+
+            HelixKeyHandler.handleKey('x', editor)
+            HelixKeyHandler.handleKey('x', editor)
+            editor.caretModel.primaryCaret.selectedText shouldBe "line 1\nline 2\n"
+
+            HelixKeyHandler.handleKey('o', editor)
+            state.mode shouldBe HelixMode.INSERT
+            editor.document.text shouldBe "line 1\nline 2\n\nline 3\nline 4"
+            editor.caretModel.primaryCaret.offset shouldBe 14
+
+            // Reset to Normal mode, select lines 1-2 with 2x, and press O -> opens above line 1
+            HelixActions.enterNormalMode(editor)
+            myFixture.configureByText("test_above.txt", "line 0\nline 1\nline 2\nline 3")
+            val aboveEditor = myFixture.editor
+            val aboveState = HelixStateManager.getOrCreate(aboveEditor)
+            aboveEditor.caretModel.primaryCaret.moveToOffset(aboveEditor.document.getLineStartOffset(1))
+            HelixKeyHandler.handleKey('2', aboveEditor)
+            HelixKeyHandler.handleKey('x', aboveEditor)
+            aboveEditor.caretModel.primaryCaret.selectedText shouldBe "line 1\nline 2\n"
+
+            HelixKeyHandler.handleKey('O', aboveEditor)
+            aboveState.mode shouldBe HelixMode.INSERT
+            aboveEditor.document.text shouldBe "line 0\n\nline 1\nline 2\nline 3"
+            aboveEditor.caretModel.primaryCaret.offset shouldBe 7
+        } finally {
+            jp.titze.intellij.helix.editor.HelixEditorActionHandler.uninstall()
+        }
+    }
+
+    fun testOpenNewLineWithForwardAndBackwardPartialMultiLineSelection() {
+        jp.titze.intellij.helix.editor.HelixEditorActionHandler.install()
+        try {
+            val initial = "alpha\nbeta\ngamma"
+            // Forward partial selection from inside alpha into beta (without trailing '\n')
+            myFixture.configureByText("forward_o.txt", initial)
+            val fwdEditor = myFixture.editor
+            fwdEditor.caretModel.primaryCaret.moveToOffset(9) // in "beta"
+            fwdEditor.caretModel.primaryCaret.setSelection(2, 9) // "pha\nbet"
+
+            HelixKeyHandler.handleKey('o', fwdEditor)
+            HelixStateManager.getOrCreate(fwdEditor).mode shouldBe HelixMode.INSERT
+            fwdEditor.document.text shouldBe "alpha\nbeta\n\ngamma"
+            fwdEditor.caretModel.primaryCaret.offset shouldBe 11
+
+            // Backward partial selection (caret.offset == selectionStart) with o -> still opens below beta
+            myFixture.configureByText("backward_o.txt", initial)
+            val bwdBelowEditor = myFixture.editor
+            bwdBelowEditor.caretModel.primaryCaret.moveToOffset(2)
+            bwdBelowEditor.caretModel.primaryCaret.setSelection(null, 9, null, 2)
+
+            HelixKeyHandler.handleKey('o', bwdBelowEditor)
+            HelixStateManager.getOrCreate(bwdBelowEditor).mode shouldBe HelixMode.INSERT
+            bwdBelowEditor.document.text shouldBe "alpha\nbeta\n\ngamma"
+            bwdBelowEditor.caretModel.primaryCaret.offset shouldBe 11
+
+            // Backward partial selection with O -> opens above alpha
+            myFixture.configureByText("backward_O.txt", initial)
+            val bwdAboveEditor = myFixture.editor
+            bwdAboveEditor.caretModel.primaryCaret.moveToOffset(2)
+            bwdAboveEditor.caretModel.primaryCaret.setSelection(null, 9, null, 2)
+
+            HelixKeyHandler.handleKey('O', bwdAboveEditor)
+            HelixStateManager.getOrCreate(bwdAboveEditor).mode shouldBe HelixMode.INSERT
+            bwdAboveEditor.document.text shouldBe "\nalpha\nbeta\ngamma"
+            bwdAboveEditor.caretModel.primaryCaret.offset shouldBe 0
+        } finally {
+            jp.titze.intellij.helix.editor.HelixEditorActionHandler.uninstall()
+        }
+    }
+
+    fun testOpenNewLineMultiCaretMultiLineBlocksWithAutoIndent() {
+        val blockText = """
+            class Sample {
+                int a = 1;
+                int b = 2;
+
+                int c = 3;
+                int d = 4;
+            }
+        """.trimIndent()
+
+        jp.titze.intellij.helix.editor.HelixEditorActionHandler.install()
+        try {
+            // Multi-caret multi-line o (open below each block)
+            myFixture.configureByText("SampleBelow.java", blockText)
+            val belowEditor = myFixture.editor
+            val belowDoc = belowEditor.document
+            val belowPrimary = belowEditor.caretModel.primaryCaret
+            belowPrimary.moveToOffset(belowDoc.getLineStartOffset(1) + 4)
+            val belowSecond = belowEditor.caretModel.addCaret(
+                belowEditor.offsetToVisualPosition(belowDoc.getLineStartOffset(4) + 4),
+            )
+            belowSecond.shouldNotBeNull()
+
+            HelixKeyHandler.handleKey('2', belowEditor)
+            HelixKeyHandler.handleKey('x', belowEditor)
+            belowEditor.caretModel.caretCount shouldBe 2
+
+            HelixKeyHandler.handleKey('o', belowEditor)
+            HelixStateManager.getOrCreate(belowEditor).mode shouldBe HelixMode.INSERT
+            belowEditor.caretModel.caretCount shouldBe 2
+            belowDoc.text shouldBe """
+                class Sample {
+                    int a = 1;
+                    int b = 2;
+                    
+                
+                    int c = 3;
+                    int d = 4;
+                    
+                }
+            """.trimIndent()
+            val belowCarets = belowEditor.caretModel.allCarets.sortedBy { it.offset }
+            belowCarets[0].offset shouldBe belowDoc.getLineEndOffset(3)
+            belowCarets[1].offset shouldBe belowDoc.getLineEndOffset(7)
+
+            // Multi-caret multi-line O (open above each block)
+            myFixture.configureByText("SampleAbove.java", blockText)
+            val aboveEditor = myFixture.editor
+            val aboveDoc = aboveEditor.document
+            val abovePrimary = aboveEditor.caretModel.primaryCaret
+            abovePrimary.moveToOffset(aboveDoc.getLineStartOffset(1) + 4)
+            val aboveSecond = aboveEditor.caretModel.addCaret(
+                aboveEditor.offsetToVisualPosition(aboveDoc.getLineStartOffset(4) + 4),
+            )
+            aboveSecond.shouldNotBeNull()
+
+            HelixKeyHandler.handleKey('2', aboveEditor)
+            HelixKeyHandler.handleKey('x', aboveEditor)
+            aboveEditor.caretModel.caretCount shouldBe 2
+
+            HelixKeyHandler.handleKey('O', aboveEditor)
+            HelixStateManager.getOrCreate(aboveEditor).mode shouldBe HelixMode.INSERT
+            aboveEditor.caretModel.caretCount shouldBe 2
+            aboveDoc.text shouldBe """
+                class Sample {
+                    
+                    int a = 1;
+                    int b = 2;
+
+                    
+                    int c = 3;
+                    int d = 4;
+                }
+            """.trimIndent()
+            val aboveCarets = aboveEditor.caretModel.allCarets.sortedBy { it.offset }
+            aboveCarets[0].offset shouldBe aboveDoc.getLineEndOffset(1)
+            aboveCarets[1].offset shouldBe aboveDoc.getLineEndOffset(5)
+        } finally {
+            jp.titze.intellij.helix.editor.HelixEditorActionHandler.uninstall()
+        }
+    }
+
     fun testNormalModeEnterCollapsesSelectionWithoutRecursiveException() {
         myFixture.configureByText("test.txt", "line one\nline two\nline three")
         val editor = myFixture.editor
@@ -1653,5 +1814,207 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         assertBlocked("delete_selection command") {
             HelixCommandRegistry.execute("delete_selection", editor)
         }
+    }
+
+    fun testSeqCommandInsertsAndReplacesWithDefaultsStepZeroPaddingAndUndo() {
+        // Default 1, 2, 3 insertion at unselected carets
+        myFixture.configureByText("test.txt", "item-\nitem-\nitem-")
+        val editor = myFixture.editor
+        val doc = editor.document
+        editor.caretModel.primaryCaret.moveToOffset(doc.getLineEndOffset(0))
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineEndOffset(1)))
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineEndOffset(2)))
+
+        HelixCommands.execute("seq", editor)
+        doc.text shouldBe "item-1\nitem-2\nitem-3"
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("1", "2", "3")
+
+        // Single-step undo restores all carets atomically
+        val fileEditor = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project)
+            .getSelectedEditor(myFixture.file.virtualFile)
+        val undoManager = com.intellij.openapi.command.undo.UndoManager.getInstance(project)
+        undoManager.undo(fileEditor)
+        doc.text shouldBe "item-\nitem-\nitem-"
+
+        // Custom start, step, negative step, and zero-padding replacing existing selections
+        myFixture.configureByText("pad.txt", "id=x\nid=y\nid=z")
+        val padEditor = myFixture.editor
+        val padDoc = padEditor.document
+        val state = HelixStateManager.getOrCreate(padEditor)
+        state.setMode(HelixMode.SELECT)
+        padEditor.caretModel.primaryCaret.setSelection(3, 4)
+        padEditor.caretModel.addCaret(padEditor.offsetToVisualPosition(padDoc.getLineStartOffset(1) + 3))
+        padEditor.caretModel.allCarets[1].setSelection(
+            padDoc.getLineStartOffset(1) + 3,
+            padDoc.getLineStartOffset(1) + 4,
+        )
+        padEditor.caretModel.addCaret(padEditor.offsetToVisualPosition(padDoc.getLineStartOffset(2) + 3))
+        padEditor.caretModel.allCarets[2].setSelection(
+            padDoc.getLineStartOffset(2) + 3,
+            padDoc.getLineStartOffset(2) + 4,
+        )
+
+        HelixCommands.execute("seq 05 5", padEditor)
+        padDoc.text shouldBe "id=05\nid=10\nid=15"
+        state.mode shouldBe HelixMode.NORMAL
+
+        HelixCommands.execute("seq -05 2", padEditor)
+        padDoc.text shouldBe "id=-05\nid=-03\nid=-01"
+
+        // Invalid args leave document untouched
+        HelixCommands.execute("seq nope", padEditor)
+        padDoc.text shouldBe "id=-05\nid=-03\nid=-01"
+
+        // Registry dispatch with default args
+        HelixCommandRegistry.execute("seq", padEditor).shouldBeTrue()
+        padDoc.text shouldBe "id=1\nid=2\nid=3"
+    }
+
+    fun testAlphaCommandSupportsLowerUpperWrapAndCustomStep() {
+        myFixture.configureByText("test.txt", "col_\ncol_\ncol_")
+        val editor = myFixture.editor
+        val doc = editor.document
+        editor.caretModel.primaryCaret.moveToOffset(doc.getLineEndOffset(0))
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineEndOffset(1)))
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineEndOffset(2)))
+
+        HelixCommands.execute("alpha", editor)
+        doc.text shouldBe "col_a\ncol_b\ncol_c"
+
+        HelixCommands.execute("alpha A", editor)
+        doc.text shouldBe "col_A\ncol_B\ncol_C"
+
+        HelixCommands.execute("alpha y", editor)
+        doc.text shouldBe "col_y\ncol_z\ncol_aa"
+
+        HelixCommands.execute("alpha x 2", editor)
+        doc.text shouldBe "col_x\ncol_z\ncol_ab"
+
+        // Invalid start leaves document unchanged
+        HelixCommands.execute("alpha 123", editor)
+        doc.text shouldBe "col_x\ncol_z\ncol_ab"
+    }
+
+    fun testAlphaCommandNegativeStepValidatesBoundsWithoutClamping() {
+        myFixture.configureByText("alpha_neg.txt", "k\nk\nk\nk")
+        val editor = myFixture.editor
+        val doc = editor.document
+        editor.caretModel.primaryCaret.setSelection(0, 1)
+        for (line in 1..3) {
+            val start = doc.getLineStartOffset(line)
+            editor.caretModel.addCaret(editor.offsetToVisualPosition(start))
+            editor.caretModel.allCarets[line].setSelection(start, start + 1)
+        }
+
+        HelixCommands.execute("alpha d -1", editor)
+        doc.text shouldBe "d\nc\nb\na"
+
+        HelixCommands.execute("alpha ab -1", editor)
+        doc.text shouldBe "ab\naa\nz\ny"
+
+        // Stepping below 'a' must abort without mutating or clamping to 'a'
+        HelixCommands.execute("alpha b -1", editor)
+        doc.text shouldBe "ab\naa\nz\ny"
+    }
+
+    fun testUuidCommandGeneratesUniqueFormattedUuidsPerCaret() {
+        myFixture.configureByText("test.txt", "id=\nid=\nid=")
+        val editor = myFixture.editor
+        val doc = editor.document
+        editor.caretModel.primaryCaret.moveToOffset(doc.getLineEndOffset(0))
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineEndOffset(1)))
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineEndOffset(2)))
+
+        HelixCommands.execute("uuid", editor)
+        val defaultLines = doc.text.lines().map { it.removePrefix("id=") }
+        val uuidLowerRegex = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+        defaultLines.forEach { assertTrue("Expected UUID v4: $it", uuidLowerRegex.matches(it)) }
+        defaultLines.toSet().size shouldBe 3
+
+        HelixCommands.execute("uuid -uc", editor)
+        val compactUpperLines = doc.text.lines().map { it.removePrefix("id=") }
+        val uuidCompactUpperRegex = Regex("^[0-9A-F]{32}$")
+        compactUpperLines.forEach { assertTrue("Expected compact upper UUID: $it", uuidCompactUpperRegex.matches(it)) }
+        compactUpperLines.toSet().size shouldBe 3
+    }
+
+    fun testUniqueLinesAndSingleCaretReverse() {
+        // Whole-buffer line deduplication preserving first occurrence & trailing newline
+        myFixture.configureByText("lines.txt", "alpha\nbeta\nalpha\ngamma\nbeta\n")
+        val editor = myFixture.editor
+        HelixCommands.execute("unique", editor)
+        editor.document.text shouldBe "alpha\nbeta\ngamma\n"
+
+        // Reverse buffer lines with single caret and no selection
+        HelixCommands.execute("reverse", editor)
+        editor.document.text shouldBe "gamma\nbeta\nalpha\n"
+
+        // Reverse selected multi-line subset only
+        val doc = editor.document
+        val line1Start = doc.getLineStartOffset(1)
+        val line2End = doc.getLineEndOffset(2)
+        editor.caretModel.primaryCaret.setSelection(line1Start, line2End)
+        HelixCommands.execute("reverse", editor)
+        doc.text shouldBe "gamma\nalpha\nbeta\n"
+
+        // Reverse single-line selection reverses characters
+        editor.caretModel.primaryCaret.setSelection(0, 5)
+        HelixCommands.execute("reverse", editor)
+        doc.text shouldBe "ammag\nalpha\nbeta\n"
+    }
+
+    fun testGeneratorsAndLineTransformsBlockedInReadOnlyDocument() {
+        myFixture.configureByText("ro.txt", "b\na\nb\n")
+        val editor = myFixture.editor as EditorEx
+        editor.document.setReadOnly(true)
+        try {
+            for (cmd in listOf("seq", "alpha", "uuid", "unique", "unique-lines", "reverse")) {
+                HelixCommands.execute(cmd, editor)
+                editor.document.text shouldBe "b\na\nb\n"
+            }
+        } finally {
+            editor.document.setReadOnly(false)
+        }
+    }
+
+    fun testGeneratorsPreservePrimaryCaretIdentityAndBackwardOrientation() {
+        myFixture.configureByText("gen_primary.txt", "xx yy zz")
+        val editor = myFixture.editor
+        // Caret at "zz" (6..8, forward) added first; caret at "xx" (0..2, backward) added last so it is primaryCaret
+        editor.caretModel.primaryCaret.setSelection(6, 8)
+        editor.caretModel.primaryCaret.moveToOffset(8)
+        val midCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(5))!!
+        midCaret.setSelection(3, 5)
+        midCaret.moveToOffset(5)
+        val firstPrimary = editor.caretModel.addCaret(editor.offsetToVisualPosition(0))!!
+        firstPrimary.setSelection(2, 0)
+        firstPrimary.moveToOffset(0)
+        editor.caretModel.primaryCaret.selectionStart shouldBe 0
+
+        HelixCommands.execute("seq 10 1", editor)
+        editor.document.text shouldBe "10 11 12"
+        val primaryAfterSeq = editor.caretModel.primaryCaret
+        primaryAfterSeq.selectionStart shouldBe 0
+        primaryAfterSeq.selectionEnd shouldBe 2
+        primaryAfterSeq.offset shouldBe 0
+        primaryAfterSeq.leadSelectionOffset shouldBe 2
+        primaryAfterSeq.leadSelectionPosition shouldBe editor.offsetToVisualPosition(2)
+
+        HelixCommands.execute("alpha a 1", editor)
+        editor.document.text shouldBe "a b c"
+        val primaryAfterAlpha = editor.caretModel.primaryCaret
+        primaryAfterAlpha.selectionStart shouldBe 0
+        primaryAfterAlpha.selectionEnd shouldBe 1
+        primaryAfterAlpha.offset shouldBe 0
+        primaryAfterAlpha.leadSelectionOffset shouldBe 1
+        primaryAfterAlpha.leadSelectionPosition shouldBe editor.offsetToVisualPosition(1)
+
+        HelixCommands.execute("uuid -c", editor)
+        val primaryAfterUuid = editor.caretModel.primaryCaret
+        primaryAfterUuid.selectionStart shouldBe 0
+        primaryAfterUuid.selectionEnd shouldBe 32
+        primaryAfterUuid.offset shouldBe 0
+        primaryAfterUuid.leadSelectionOffset shouldBe 32
+        primaryAfterUuid.leadSelectionPosition shouldBe editor.offsetToVisualPosition(32)
     }
 }

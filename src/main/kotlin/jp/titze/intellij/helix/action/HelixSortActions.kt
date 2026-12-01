@@ -16,33 +16,74 @@ object HelixSortActions {
 
     @JvmOverloads
     fun sortLines(editor: Editor, reverse: Boolean = false, numeric: Boolean = false) {
+        val finalComparator = buildLineComparator(reverse = reverse, numeric = numeric)
+        applyLineRangeTransform(editor, "Sort Lines") { lines ->
+            lines.sortedWith(finalComparator)
+        }
+    }
+
+    internal fun buildLineComparator(reverse: Boolean, numeric: Boolean): Comparator<String> {
+        val comparator = if (numeric) {
+            Comparator<String> { a, b ->
+                val numA = extractFirstNumber(a)
+                val numB = extractFirstNumber(b)
+                when {
+                    numA != null && numB != null -> numA.compareTo(numB)
+                    numA != null -> -1
+                    numB != null -> 1
+                    else -> a.compareTo(b)
+                }
+            }
+        } else {
+            Comparator { a, b -> a.compareTo(b) }
+        }
+        return if (reverse) comparator.reversed() else comparator
+    }
+
+    fun reverseLines(editor: Editor) {
+        applyLineRangeTransform(editor, "Reverse Lines") { lines ->
+            lines.reversed()
+        }
+    }
+
+    fun uniqueLines(editor: Editor) {
+        applyLineRangeTransform(editor, "Unique Lines") { lines ->
+            lines.distinct()
+        }
+    }
+
+    private fun applyLineRangeTransform(
+        editor: Editor,
+        commandName: String,
+        transform: (List<String>) -> List<String>,
+    ) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
-        val project = editor.project ?: return
+        val project = editor.project
         val doc = editor.document
         if (doc.lineCount <= 1 || doc.textLength == 0) return
 
         WriteCommandAction.runWriteCommandAction(
             project,
-            "Sort Lines",
+            commandName,
             null,
             {
                 val selectedRanges = collectLineRanges(editor)
 
                 if (selectedRanges.isNotEmpty()) {
-                    // Sort ranges in descending line order to preserve offsets
+                    // Process ranges in descending line order to preserve offsets
                     val sortedRanges = mergeAndSortDescending(selectedRanges)
                     for ((startLine, endLine) in sortedRanges) {
                         if (startLine >= endLine) continue
-                        sortLineRange(doc, startLine, endLine, reverse, numeric)
+                        transformLineRange(doc, startLine, endLine, transform)
                     }
                 } else {
-                    // No multi-line selection: sort entire buffer
+                    // No multi-line selection: apply to entire buffer
                     val lastLine = doc.lineCount - 1
                     val isLastLineEmpty = lastLine > 0 &&
                         doc.getLineStartOffset(lastLine) == doc.getLineEndOffset(lastLine)
                     val effectiveEndLine = if (isLastLineEmpty) lastLine - 1 else lastLine
                     if (effectiveEndLine > 0) {
-                        sortLineRange(doc, 0, effectiveEndLine, reverse, numeric)
+                        transformLineRange(doc, 0, effectiveEndLine, transform)
                     }
                 }
             },
@@ -99,34 +140,18 @@ object HelixSortActions {
         return match.value.toDoubleOrNull()
     }
 
-    private fun sortLineRange(
+    private fun transformLineRange(
         doc: com.intellij.openapi.editor.Document,
         startLine: Int,
         endLine: Int,
-        reverse: Boolean,
-        numeric: Boolean,
+        transform: (List<String>) -> List<String>,
     ) {
         val lines = (startLine..endLine).map { lineIdx ->
             doc.getText(TextRange(doc.getLineStartOffset(lineIdx), doc.getLineEndOffset(lineIdx)))
         }
-        val comparator = if (numeric) {
-            Comparator<String> { a, b ->
-                val numA = extractFirstNumber(a)
-                val numB = extractFirstNumber(b)
-                when {
-                    numA != null && numB != null -> numA.compareTo(numB)
-                    numA != null -> -1
-                    numB != null -> 1
-                    else -> a.compareTo(b)
-                }
-            }
-        } else {
-            Comparator { a, b -> a.compareTo(b) }
-        }
-        val finalComparator = if (reverse) comparator.reversed() else comparator
-        val sorted = lines.sortedWith(finalComparator)
+        val transformed = transform(lines)
         val rangeStart = doc.getLineStartOffset(startLine)
         val rangeEnd = doc.getLineEndOffset(endLine)
-        doc.replaceString(rangeStart, rangeEnd, sorted.joinToString("\n"))
+        doc.replaceString(rangeStart, rangeEnd, transformed.joinToString("\n"))
     }
 }
