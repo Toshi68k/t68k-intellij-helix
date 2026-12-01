@@ -212,6 +212,7 @@ object HelixJumpToWord {
 
     private fun executeJump(editor: Editor, target: JumpTarget) {
         HelixKeyHandler.recordJump(editor)
+        editor.caretModel.removeSecondaryCarets()
         val state = HelixStateManager.getOrCreate(editor)
         val isSelect = state.mode == HelixMode.SELECT
         val caret = editor.caretModel.primaryCaret
