@@ -504,6 +504,16 @@ internal object HelixBuiltinCommands {
             "Add cursor at previous occurrence of selection / word",
         ) { editor -> HelixActions.addSelectionPrev(editor) },
         HelixCommandItem(
+            "skip-next-occurrence",
+            listOf("skip_selection_next", "skip-next", "skip_next_occurrence"),
+            "Drop current primary selection and jump to next occurrence",
+        ) { editor -> HelixActions.skipSelectionNext(editor) },
+        HelixCommandItem(
+            "skip-prev-occurrence",
+            listOf("skip_selection_prev", "skip-prev", "skip_prev_occurrence"),
+            "Drop current primary selection and jump to previous occurrence",
+        ) { editor -> HelixActions.skipSelectionPrev(editor) },
+        HelixCommandItem(
             "select-all-occurrences",
             listOf("select_all_occurrences", "select-all-matches", "select_all_matches"),
             "Select all occurrences of selection / word across buffer",

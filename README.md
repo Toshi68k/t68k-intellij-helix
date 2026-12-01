@@ -792,6 +792,8 @@ to execute):
 - `:reverse-selection-contents` &rarr; Invert text contents among active carets / selections
 - `:select-next-occurrence` / `:select-next` &rarr; Add cursor at next occurrence of selection / word (`add_selection_next`)
 - `:select-prev-occurrence` / `:select-prev` &rarr; Add cursor at previous occurrence of selection / word (`add_selection_prev`)
+- `:skip-next-occurrence` / `:skip-next` &rarr; Drop current primary selection and jump to next occurrence (`skip_selection_next`)
+- `:skip-prev-occurrence` / `:skip-prev` &rarr; Drop current primary selection and jump to previous occurrence (`skip_selection_prev`)
 - `:select-all-occurrences` / `:select-all-matches` &rarr; Select all occurrences of selection / word across buffer (`select_all_occurrences`)
 - `:yank-diagnostic` / `:yank-diag` &rarr; Copy error/warning under cursor to clipboard and active register
 - `:reset-diff-change` / `:diffget` / `:diffg` / `:rollback-hunk` / `:revert-hunk` &rarr; Revert VCS hunk under cursor (`Vcs.RollbackChangedLines`, `space + v r`)

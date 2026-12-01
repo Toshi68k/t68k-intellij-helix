@@ -483,6 +483,10 @@ object HelixActions {
 
     fun addSelectionPrev(editor: Editor): Boolean = HelixSelectionActions.addSelectionPrev(editor)
 
+    fun skipSelectionNext(editor: Editor): Boolean = HelixSelectionActions.skipSelectionNext(editor)
+
+    fun skipSelectionPrev(editor: Editor): Boolean = HelixSelectionActions.skipSelectionPrev(editor)
+
     fun selectAllOccurrences(editor: Editor): Boolean = HelixSelectionActions.selectAllOccurrences(editor)
 
     fun mergeSelections(editor: Editor) = HelixSelectionActions.mergeSelections(editor)
