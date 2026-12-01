@@ -20,7 +20,7 @@ object HelixNumberActions {
         """(?<![a-zA-Z0-9])0[xX][0-9a-fA-F][0-9a-fA-F_]*|""" +
             """(?<![a-zA-Z0-9])0[bB][01][01_]*|""" +
             """(?<![a-zA-Z0-9])0[oO][0-7][0-7_]*|""" +
-            """(?<![\w\)\]])-[0-9][0-9_]*|""" +
+            """(?<![\w)\]])-[0-9][0-9_]*|""" +
             """[0-9][0-9_]*""",
     )
 
@@ -64,31 +64,46 @@ object HelixNumberActions {
     private fun modifySelection(caret: Caret, doc: Document, amount: Int) {
         val selStart = caret.selectionStart
         val selEnd = caret.selectionEnd
+        val oldOffset = caret.offset
+        val isForward = oldOffset >= caret.leadSelectionOffset
         val selectedText = doc.getText(TextRange(selStart, selEnd))
         if (selectedText.isEmpty()) return
 
-        val span = findTargetNumberInSelection(selectedText, caret.offset - selStart) ?: return
+        val span = findTargetNumberInSelection(selectedText, oldOffset - selStart) ?: return
         val newText = computeModifiedNumber(span.text, amount) ?: return
 
         val replaceStart = selStart + span.start
         val replaceEnd = selStart + span.end
-        val isCursorAtStart = caret.offset == selStart
 
         doc.replaceString(replaceStart, replaceEnd, newText)
 
         val delta = newText.length - span.text.length
         val newSelEnd = selEnd + delta
-        caret.setSelection(selStart, newSelEnd)
-        if (isCursorAtStart) {
-            caret.moveToOffset(selStart)
-        } else {
+        if (isForward) {
             caret.moveToOffset(newSelEnd)
+            if (newSelEnd > selStart) {
+                caret.setSelection(null, selStart, null, newSelEnd)
+            } else {
+                caret.removeSelection()
+            }
+        } else {
+            val targetOffset = if (oldOffset == selStart) {
+                selStart
+            } else {
+                (newSelEnd - (selEnd - oldOffset)).coerceIn(selStart, newSelEnd)
+            }
+            caret.moveToOffset(targetOffset)
+            if (newSelEnd > selStart) {
+                caret.setSelection(null, newSelEnd, null, selStart)
+            } else {
+                caret.removeSelection()
+            }
         }
     }
 
     private fun modifyUnselected(caret: Caret, doc: Document, amount: Int, isSelect: Boolean) {
         val offset = caret.offset
-        if (offset >= doc.textLength && doc.textLength > 0) return
+        if (doc.textLength in 1..offset) return
         val lineNum = doc.getLineNumber(offset.coerceAtMost((doc.textLength - 1).coerceAtLeast(0)))
         val lineStart = doc.getLineStartOffset(lineNum)
         val lineEnd = doc.getLineEndOffset(lineNum)

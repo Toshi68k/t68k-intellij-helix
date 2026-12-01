@@ -998,7 +998,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
     }
 
     fun testStatusBarWidgetMultiCaretIndicator() {
-        myFixture.configureByText("test.txt", "line1\nline2\nline3")
+        myFixture.configureByText("test.txt", "line1\nline2\nline3\nline4")
         val editor = myFixture.editor
         val caretModel = editor.caretModel
         val widget = HelixStatusBarWidget(project)
@@ -1008,13 +1008,28 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
             caretModel.addCaret(editor.offsetToLogicalPosition(6), false)
             caretModel.caretCount shouldBe 2
-            widget.getText() shouldBe "2 sel"
-            widget.getTooltipText() shouldContain "2 selections"
+            widget.getText() shouldBe "sel 1/2"
+            widget.getTooltipText() shouldContain "2 selections (1/2)"
 
-            caretModel.addCaret(editor.offsetToLogicalPosition(12), false)
+            // Adding a primary caret at line 3 makes it index 3 of 3
+            caretModel.addCaret(editor.offsetToLogicalPosition(12), true)
             caretModel.caretCount shouldBe 3
-            widget.getText() shouldBe "3 sel"
-            widget.getTooltipText() shouldContain "3 selections"
+            widget.getText() shouldBe "sel 3/3"
+            widget.getTooltipText() shouldContain "3 selections (3/3)"
+
+            // Rotating selections with ) and ( updates the displayed primary index
+            HelixKeyHandler.handleKey(')', editor)
+            widget.getText() shouldBe "sel 1/3"
+
+            HelixKeyHandler.handleKey(')', editor)
+            widget.getText() shouldBe "sel 2/3"
+
+            HelixKeyHandler.handleKey('(', editor)
+            widget.getText() shouldBe "sel 1/3"
+
+            // Moving primary caret past the second caret updates its sorted index via caretPositionChanged
+            caretModel.primaryCaret.moveToOffset(18)
+            widget.getText() shouldBe "sel 3/3"
 
             HelixKeyHandler.handleKey(',', editor)
             caretModel.caretCount shouldBe 1
@@ -1062,17 +1077,17 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             state.appendCountDigit('2')
             state.appendKey('g')
 
-            widget.getText() shouldBe "3 sel reg: a 2 g-"
-            widget.getTooltipText() shouldContain "3 selections"
+            widget.getText() shouldBe "sel 1/3 reg: a 2 g-"
+            widget.getTooltipText() shouldContain "3 selections (1/3)"
             widget.getTooltipText() shouldContain "Register: \"a"
             widget.getTooltipText() shouldContain "Count: 2"
             widget.getTooltipText() shouldContain "Pending: g-"
 
             state.setMode(HelixMode.SELECT)
-            widget.getText() shouldBe "3 sel"
+            widget.getText() shouldBe "sel 1/3"
 
             state.setMode(HelixMode.INSERT)
-            widget.getText() shouldBe "3 sel"
+            widget.getText() shouldBe "sel 1/3"
         } finally {
             widget.dispose()
         }

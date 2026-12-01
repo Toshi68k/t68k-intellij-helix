@@ -98,6 +98,12 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
     }
 
     private val caretListener = object : CaretListener {
+        override fun caretPositionChanged(event: CaretEvent) {
+            if ((currentEditor?.caretModel?.caretCount ?: 1) > 1) {
+                updateComponent()
+            }
+        }
+
         override fun caretAdded(event: CaretEvent) {
             updateComponent()
         }
@@ -229,7 +235,7 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         val state = currentState ?: return "OFF"
         val caretCount = editor.caretModel.caretCount
         val recStr = if (macroRecordingProvider()) " [REC]" else ""
-        val selStr = if (caretCount > 1) " $caretCount sel" else ""
+        val selStr = if (caretCount > 1) " sel ${primaryCaretIndex(editor)}/$caretCount" else ""
         val reg = state.selectedRegister
         val regStr = if (reg != null) " reg: $reg" else ""
         val count = state.count
@@ -254,8 +260,8 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         parts.add("Helix Mode: ${state.mode.displayName}")
         val editor = currentEditor
         val caretCount = editor?.caretModel?.caretCount ?: 1
-        if (caretCount > 1) {
-            parts.add("$caretCount selections")
+        if (caretCount > 1 && editor != null) {
+            parts.add("$caretCount selections (${primaryCaretIndex(editor)}/$caretCount)")
         }
         val reg = state.selectedRegister
         if (reg != null) {
@@ -282,6 +288,12 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
             }
         }
         return parts.joinToString(" | ")
+    }
+
+    private fun primaryCaretIndex(editor: Editor): Int {
+        val caretModel = editor.caretModel
+        val index = caretModel.allCarets.indexOf(caretModel.primaryCaret)
+        return if (index >= 0) index + 1 else 1
     }
 
     override fun dispose() {

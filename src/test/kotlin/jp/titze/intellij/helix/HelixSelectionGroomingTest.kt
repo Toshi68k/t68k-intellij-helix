@@ -489,4 +489,159 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
         state.mode shouldBe HelixMode.NORMAL
         editor.caretModel.caretCount shouldBe 3
     }
+
+    fun testReverseCommandSwapsMultiCaretSelectionsAndPreservesOrientation() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+        val states = listOf(
+            CaretState(
+                editor.offsetToLogicalPosition(5),
+                editor.offsetToLogicalPosition(0),
+                editor.offsetToLogicalPosition(5),
+            ),
+            CaretState(
+                editor.offsetToLogicalPosition(6),
+                editor.offsetToLogicalPosition(10),
+                editor.offsetToLogicalPosition(6),
+            ),
+            CaretState(
+                editor.offsetToLogicalPosition(16),
+                editor.offsetToLogicalPosition(11),
+                editor.offsetToLogicalPosition(16),
+            ),
+        )
+        editor.caretModel.setCaretsAndSelections(states)
+
+        val state = HelixStateManager.getOrCreate(editor)
+        state.setMode(HelixMode.SELECT)
+
+        HelixCommands.execute("reverse", editor)
+        editor.document.text shouldBe "gamma beta alpha"
+        state.mode shouldBe HelixMode.NORMAL
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        carets[0].selectedText shouldBe "gamma"
+        carets[1].selectedText shouldBe "beta"
+        carets[2].selectedText shouldBe "alpha"
+        carets[1].offset shouldBe carets[1].selectionStart
+    }
+
+    fun testUniqueCommandKeepsFirstCaretPerDistinctTextWithoutMutatingText() {
+        myFixture.configureByText("test.txt", "foo bar foo baz bar foo")
+        val editor = myFixture.editor as com.intellij.openapi.editor.ex.EditorEx
+        val text = editor.document.text
+
+        val offsets = listOf(0 to 3, 4 to 7, 8 to 11, 12 to 15, 16 to 19, 20 to 23)
+        val states = offsets.map { (start, end) ->
+            CaretState(
+                editor.offsetToLogicalPosition(end),
+                editor.offsetToLogicalPosition(start),
+                editor.offsetToLogicalPosition(end),
+            )
+        }
+        editor.caretModel.setCaretsAndSelections(states)
+
+        // Works even in read-only viewers since multi-caret :unique only filters carets
+        editor.document.setReadOnly(true)
+        try {
+            val state = HelixStateManager.getOrCreate(editor)
+            state.setMode(HelixMode.SELECT)
+
+            HelixCommands.execute("unique", editor)
+            editor.document.text shouldBe text
+            state.mode shouldBe HelixMode.NORMAL
+            editor.caretModel.caretCount shouldBe 3
+
+            val carets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+            carets.map { it.selectionStart to it.selectionEnd } shouldBe listOf(0 to 3, 4 to 7, 12 to 15)
+            carets.map { it.selectedText } shouldBe listOf("foo", "bar", "baz")
+        } finally {
+            editor.document.setReadOnly(false)
+        }
+    }
+
+    fun testUniqueLinesCommandDeduplicatesLinesEvenWithMultipleCarets() {
+        myFixture.configureByText("test.txt", "dup\nkeep\ndup\nend\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(doc.getLineStartOffset(2)))
+
+        HelixCommands.execute("unique-lines", editor)
+        doc.text shouldBe "dup\nkeep\nend\n"
+    }
+
+    fun testReverseLinesPaletteCommandReversesLinesEvenWithMultipleCarets() {
+        val reverseLinesCmd = jp.titze.intellij.helix.command.HelixCommandPopup.COMMANDS
+            .firstOrNull { it.name == "reverse-lines" }
+        (reverseLinesCmd != null).shouldBeTrue()
+
+        myFixture.configureByText("test.txt", "first alpha\nsecond beta\nthird gamma\n")
+        val editor = myFixture.editor
+        val states = listOf(
+            CaretState(
+                editor.offsetToLogicalPosition(5),
+                editor.offsetToLogicalPosition(0),
+                editor.offsetToLogicalPosition(5),
+            ),
+            CaretState(
+                editor.offsetToLogicalPosition(18),
+                editor.offsetToLogicalPosition(12),
+                editor.offsetToLogicalPosition(18),
+            ),
+        )
+        editor.caretModel.setCaretsAndSelections(states)
+
+        HelixCommands.execute("reverse-lines", editor)
+        editor.document.text shouldBe "third gamma\nsecond beta\nfirst alpha\n"
+    }
+
+    fun testReverseAndUniquePreserveBackwardOrientationAndPrimaryCaretIdentity() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+
+        // First caret on "gamma" (11..16, forward); primary caret on "alpha" (0..5, backward)
+        editor.caretModel.primaryCaret.setSelection(11, 16)
+        editor.caretModel.primaryCaret.moveToOffset(16)
+        val firstPrimary = editor.caretModel.addCaret(editor.offsetToVisualPosition(0))!!
+        firstPrimary.setSelection(5, 0)
+        firstPrimary.moveToOffset(0)
+        editor.caretModel.primaryCaret.selectionStart shouldBe 0
+
+        HelixCommands.execute("reverse", editor)
+        editor.document.text shouldBe "gamma beta alpha"
+
+        val primaryAfterReverse = editor.caretModel.primaryCaret
+        primaryAfterReverse.selectionStart shouldBe 0
+        primaryAfterReverse.selectionEnd shouldBe 5
+        primaryAfterReverse.offset shouldBe 0
+        primaryAfterReverse.leadSelectionOffset shouldBe 5
+        primaryAfterReverse.leadSelectionPosition shouldBe editor.offsetToVisualPosition(5)
+
+        // Flip backward primary selection with Alt+; and verify forward orientation
+        HelixMotions.flipSelection(editor)
+        primaryAfterReverse.leadSelectionOffset shouldBe 0
+        primaryAfterReverse.leadSelectionPosition shouldBe editor.offsetToVisualPosition(0)
+
+        // Reset document with duplicate carets where primary caret is at earlier offset
+        myFixture.configureByText("uniq.txt", "dup one dup")
+        val uniqEditor = myFixture.editor
+        uniqEditor.caretModel.primaryCaret.setSelection(4, 7) // "one"
+        uniqEditor.caretModel.primaryCaret.moveToOffset(7)
+        val dupTail = uniqEditor.caretModel.addCaret(uniqEditor.offsetToVisualPosition(11))!!
+        dupTail.setSelection(8, 11) // duplicate "dup"
+        dupTail.moveToOffset(11)
+        val primaryDupHead = uniqEditor.caretModel.addCaret(uniqEditor.offsetToVisualPosition(0))!!
+        primaryDupHead.setSelection(3, 0) // primary "dup" (backward) at offset 0
+        primaryDupHead.moveToOffset(0)
+
+        HelixCommands.execute("unique", uniqEditor)
+        uniqEditor.caretModel.caretCount shouldBe 2
+        val keptPrimary = uniqEditor.caretModel.primaryCaret
+        keptPrimary.selectionStart shouldBe 0
+        keptPrimary.selectionEnd shouldBe 3
+        keptPrimary.offset shouldBe 0
+        keptPrimary.leadSelectionOffset shouldBe 3
+        keptPrimary.leadSelectionPosition shouldBe uniqEditor.offsetToVisualPosition(3)
+    }
 }

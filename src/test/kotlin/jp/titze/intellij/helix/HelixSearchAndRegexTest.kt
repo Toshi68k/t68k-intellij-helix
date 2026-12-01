@@ -272,6 +272,37 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         editor.caretModel.primaryCaret.selectedText shouldBe "alpha"
     }
 
+    fun testCaptureAndRestoreCaretsPreservesBackwardOrientationAndPrimaryCaret() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+
+        // Put first caret at end word ("gamma": 11..16) forward, then add primary caret at "alpha" (0..5) backward
+        editor.caretModel.primaryCaret.setSelection(11, 16)
+        editor.caretModel.primaryCaret.moveToOffset(16)
+        val newPrimary = editor.caretModel.addCaret(editor.offsetToVisualPosition(0))!!
+        newPrimary.setSelection(5, 0)
+        newPrimary.moveToOffset(0)
+        editor.caretModel.primaryCaret.offset shouldBe 0
+
+        val snapshot = HelixActions.captureCarets(editor)
+        snapshot.size shouldBe 2
+        snapshot.first { it.isPrimary }.offset shouldBe 0
+        snapshot.first { it.isPrimary }.isForward shouldBe false
+
+        // Reset carets to single caret elsewhere, then restore
+        editor.caretModel.removeSecondaryCarets()
+        editor.caretModel.primaryCaret.moveToOffset(8)
+        editor.caretModel.primaryCaret.removeSelection()
+
+        HelixActions.restoreCarets(editor, snapshot)
+        editor.caretModel.caretCount shouldBe 2
+        val restoredPrimary = editor.caretModel.primaryCaret
+        restoredPrimary.offset shouldBe 0
+        restoredPrimary.selectedText shouldBe "alpha"
+        restoredPrimary.leadSelectionOffset shouldBe 5
+        restoredPrimary.leadSelectionPosition shouldBe editor.offsetToVisualPosition(5)
+    }
+
     fun testIncrementalSearchPreviewAndCancel() {
         val text = "apple banana apple orange apple"
         myFixture.configureByText("test.txt", text)

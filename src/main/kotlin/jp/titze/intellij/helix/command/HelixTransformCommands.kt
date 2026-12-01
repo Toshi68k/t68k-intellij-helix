@@ -1,0 +1,77 @@
+// Copyright (c) Thorsten Titze
+// SPDX-License-Identifier: MIT
+
+package jp.titze.intellij.helix.command
+
+import jp.titze.intellij.helix.action.HelixActions
+
+internal object HelixTransformCommands {
+
+    val LIST = listOf(
+        HelixCommandItem(
+            "case-camel",
+            listOf("case_camel", "camel-case", "camel_case"),
+            "Convert selection or identifier under cursor to camelCase",
+        ) { editor -> HelixActions.toCamelCase(editor) },
+        HelixCommandItem(
+            "case-snake",
+            listOf("case_snake", "snake-case", "snake_case"),
+            "Convert selection or identifier under cursor to snake_case",
+        ) { editor -> HelixActions.toSnakeCase(editor) },
+        HelixCommandItem(
+            "case-kebab",
+            listOf("case_kebab", "kebab-case", "kebab_case"),
+            "Convert selection or identifier under cursor to kebab-case",
+        ) { editor -> HelixActions.toKebabCase(editor) },
+        HelixCommandItem(
+            "case-pascal",
+            listOf("case_pascal", "pascal-case", "pascal_case"),
+            "Convert selection or identifier under cursor to PascalCase",
+        ) { editor -> HelixActions.toPascalCase(editor) },
+        HelixCommandItem(
+            "case-screaming",
+            listOf("case_screaming", "case-screaming-snake", "screaming-snake", "screaming_snake"),
+            "Convert selection or identifier under cursor to SCREAMING_SNAKE_CASE",
+        ) { editor -> HelixActions.toScreamingSnakeCase(editor) },
+        HelixCommandItem(
+            "seq",
+            listOf("sequence"),
+            "Insert or replace numeric sequence across carets (:seq [start] [step])",
+        ) { editor -> HelixActions.insertSequence(editor) },
+        HelixCommandItem(
+            "alpha",
+            listOf("alpha-seq", "alpha_seq"),
+            "Insert or replace alphabetic sequence across carets (:alpha [start] [step])",
+        ) { editor -> HelixActions.insertAlphaSequence(editor) },
+        HelixCommandItem(
+            "uuid",
+            listOf("uuid4"),
+            "Insert or replace random UUID v4 per caret (:uuid [--upper] [--compact])",
+        ) { editor -> HelixActions.insertUuid(editor) },
+        HelixCommandItem(
+            "sort-lines",
+            listOf("sort_lines"),
+            "Sort selected lines or whole buffer alphabetically (:sort-lines [-r] [-n])",
+        ) { editor -> HelixActions.sortLines(editor) },
+        HelixCommandItem(
+            "unique",
+            listOf("uniq", "dedupe", "unique-selections", "unique_selections"),
+            "Deduplicate carets by text (multi-caret) or deduplicate lines (single caret)",
+        ) { editor -> HelixActions.uniqueSelections(editor) },
+        HelixCommandItem(
+            "unique-lines",
+            listOf("unique_lines", "uniq-lines", "dedupe-lines"),
+            "Deduplicate selected lines or whole buffer preserving first occurrence",
+        ) { editor -> HelixActions.uniqueLines(editor) },
+        HelixCommandItem(
+            "reverse",
+            listOf("rev"),
+            "Reverse contents across carets, characters in single-line selection, or line order",
+        ) { editor -> HelixActions.reverseSelections(editor) },
+        HelixCommandItem(
+            "reverse-lines",
+            listOf("reverse_lines", "rev-lines"),
+            "Reverse selected lines or whole buffer",
+        ) { editor -> HelixActions.reverseLines(editor) },
+    )
+}

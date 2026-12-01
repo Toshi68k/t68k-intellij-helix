@@ -4,6 +4,7 @@
 package jp.titze.intellij.helix.motion
 
 import com.intellij.openapi.editor.Caret
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
 import jp.titze.intellij.helix.state.HelixMode
@@ -37,16 +38,16 @@ object HelixSelectionMotions {
                 if (cursor == start) {
                     val wasExclusive = caret.getUserData(wasExclusiveKey) == true
                     val newCursor = if (wasExclusive) end else (end - 1).coerceAtLeast(start)
-                    caret.setSelection(start, end)
                     caret.moveToOffset(newCursor)
+                    caret.setSelection(null, start, null, end)
                 } else {
                     if (cursor == end) {
                         caret.putUserData(wasExclusiveKey, true)
                     } else {
                         caret.putUserData(wasExclusiveKey, null)
                     }
-                    caret.setSelection(end, start)
                     caret.moveToOffset(start)
+                    caret.setSelection(null, end, null, start)
                 }
             }
         }
@@ -75,6 +76,18 @@ object HelixSelectionMotions {
         copySelectionLineDelta(editor, delta = -1, count = count)
     }
 
+    private data class CaretCoords(
+        val headLine: Int,
+        val headCol: Int,
+        val headLineLen: Int,
+        val anchorLine: Int,
+        val anchorCol: Int,
+        val anchorLineLen: Int,
+        val hasSelection: Boolean,
+    )
+
+    private data class CopyTarget(val headOffset: Int, val anchorOffset: Int, val hasSelection: Boolean)
+
     private fun copySelectionLineDelta(editor: Editor, delta: Int, count: Int) {
         val doc = editor.document
         if (doc.lineCount == 0) return
@@ -84,45 +97,16 @@ object HelixSelectionMotions {
 
         repeat(steps) {
             val currentCarets = editor.caretModel.allCarets.toList()
-            val newCaretTargets = mutableListOf<Triple<Int, Int, Boolean>>() // targetHead, targetAnchor, hasSelection
-
-            for (caret in currentCarets) {
-                val headLogical = editor.offsetToLogicalPosition(caret.offset)
-                val hasSel = caret.hasSelection()
-                val anchorLogical =
-                    if (hasSel) editor.offsetToLogicalPosition(caret.leadSelectionOffset) else headLogical
-
-                val targetHeadLine = headLogical.line + delta
-                val targetAnchorLine = anchorLogical.line + delta
-
-                if (targetHeadLine in 0 until doc.lineCount && targetAnchorLine in 0 until doc.lineCount) {
-                    val headLineStart = doc.getLineStartOffset(targetHeadLine)
-                    val headLineEnd = doc.getLineEndOffset(targetHeadLine)
-                    val targetHeadOffset = (headLineStart + headLogical.column).coerceIn(headLineStart, headLineEnd)
-
-                    val anchorLineStart = doc.getLineStartOffset(targetAnchorLine)
-                    val anchorLineEnd = doc.getLineEndOffset(targetAnchorLine)
-                    val targetAnchorOffset =
-                        (anchorLineStart + anchorLogical.column).coerceIn(anchorLineStart, anchorLineEnd)
-
-                    newCaretTargets.add(Triple(targetHeadOffset, targetAnchorOffset, hasSel))
-                }
+            val newCaretTargets = currentCarets.mapNotNull { caret ->
+                findCopyTarget(doc, caretCoords(doc, caret), delta)
             }
 
-            for ((targetHeadOffset, targetAnchorOffset, hasSel) in newCaretTargets) {
-                val alreadyExists = editor.caretModel.allCarets.any { c ->
-                    c.offset == targetHeadOffset &&
-                        (!hasSel || (c.hasSelection() && c.leadSelectionOffset == targetAnchorOffset))
-                }
+            for (target in newCaretTargets) {
+                val alreadyExists = editor.caretModel.allCarets.any { caretMatchesTarget(it, target) }
                 if (!alreadyExists) {
-                    val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(targetHeadOffset), false)
+                    val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(target.headOffset), false)
                     if (newCaret != null) {
-                        newCaret.moveToOffset(targetHeadOffset)
-                        if (hasSel) {
-                            newCaret.setSelection(targetAnchorOffset, targetHeadOffset)
-                        } else {
-                            newCaret.removeSelection()
-                        }
+                        applyCopiedCaret(newCaret, target.headOffset, target.anchorOffset, target.hasSelection)
                         lastAddedCaret = newCaret
                     }
                 }
@@ -144,6 +128,76 @@ object HelixSelectionMotions {
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
     }
 
+    private fun caretCoords(doc: Document, caret: Caret): CaretCoords {
+        val headOffset = caret.offset
+        val hasSelection = caret.hasSelection()
+        val anchorOffset = if (hasSelection) caret.leadSelectionOffset else headOffset
+
+        val headLine = doc.getLineNumber(headOffset)
+        val headStart = doc.getLineStartOffset(headLine)
+        val anchorLine = doc.getLineNumber(anchorOffset)
+        val anchorStart = doc.getLineStartOffset(anchorLine)
+
+        return CaretCoords(
+            headLine = headLine,
+            headCol = headOffset - headStart,
+            headLineLen = doc.getLineEndOffset(headLine) - headStart,
+            anchorLine = anchorLine,
+            anchorCol = anchorOffset - anchorStart,
+            anchorLineLen = doc.getLineEndOffset(anchorLine) - anchorStart,
+            hasSelection = hasSelection,
+        )
+    }
+
+    private fun findCopyTarget(doc: Document, coords: CaretCoords, delta: Int): CopyTarget? {
+        var step = 1
+        while (true) {
+            val targetHeadLine = coords.headLine + delta * step
+            val targetAnchorLine = coords.anchorLine + delta * step
+            if (targetHeadLine !in 0 until doc.lineCount || targetAnchorLine !in 0 until doc.lineCount) {
+                return null
+            }
+
+            val headStart = doc.getLineStartOffset(targetHeadLine)
+            val headLen = doc.getLineEndOffset(targetHeadLine) - headStart
+            val anchorStart = doc.getLineStartOffset(targetAnchorLine)
+            val anchorLen = doc.getLineEndOffset(targetAnchorLine) - anchorStart
+
+            val headFits = lineFitsColumn(coords.headCol, coords.headLineLen, headLen, coords.hasSelection)
+            val anchorFits = lineFitsColumn(coords.anchorCol, coords.anchorLineLen, anchorLen, coords.hasSelection)
+            if (headFits && anchorFits) {
+                return CopyTarget(
+                    headOffset = headStart + coords.headCol,
+                    anchorOffset = anchorStart + coords.anchorCol,
+                    hasSelection = coords.hasSelection,
+                )
+            }
+            step++
+        }
+    }
+
+    private fun lineFitsColumn(col: Int, sourceLineLen: Int, targetLineLen: Int, hasSelection: Boolean): Boolean =
+        if (hasSelection || col >= sourceLineLen) {
+            targetLineLen >= col
+        } else {
+            targetLineLen > col
+        }
+
+    private fun caretMatchesTarget(caret: Caret, target: CopyTarget): Boolean {
+        if (caret.offset != target.headOffset) return false
+        if (!target.hasSelection) return true
+        return caret.hasSelection() && caret.leadSelectionOffset == target.anchorOffset
+    }
+
+    private fun applyCopiedCaret(caret: Caret, headOffset: Int, anchorOffset: Int, hasSelection: Boolean) {
+        caret.moveToOffset(headOffset)
+        if (hasSelection && anchorOffset != headOffset) {
+            caret.setSelection(null, anchorOffset, null, headOffset)
+        } else {
+            caret.removeSelection()
+        }
+    }
+
     private fun makeCaretPrimary(editor: Editor, targetCaret: Caret) {
         if (targetCaret == editor.caretModel.primaryCaret) return
         val offset = targetCaret.offset
@@ -153,12 +207,7 @@ object HelixSelectionMotions {
         editor.caretModel.removeCaret(targetCaret)
         val newPrimary = editor.caretModel.addCaret(editor.offsetToVisualPosition(offset), true)
         if (newPrimary != null) {
-            newPrimary.moveToOffset(offset)
-            if (hasSel) {
-                newPrimary.setSelection(anchor, offset)
-            } else {
-                newPrimary.removeSelection()
-            }
+            applyCopiedCaret(newPrimary, offset, anchor, hasSel)
         }
     }
 

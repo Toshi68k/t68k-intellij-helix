@@ -20,11 +20,13 @@ object HelixSelectionActions {
         val doc = editor.document
         if (doc.textLength == 0) return
         val text = doc.charsSequence
+        val primaryCaret = editor.caretModel.primaryCaret
 
         val newCarets = editor.caretModel.allCarets.map { caret ->
+            val isPrimary = caret == primaryCaret
             if (!caret.hasSelection()) {
                 val offset = caret.offset
-                HelixCaretSnapshot(offset, offset, offset)
+                HelixCaretSnapshot(offset, offset, offset, isForward = true, isPrimary = isPrimary)
             } else {
                 val start = caret.selectionStart
                 val end = caret.selectionEnd
@@ -39,7 +41,7 @@ object HelixSelectionActions {
                 }
 
                 if (firstNonWs == -1) {
-                    HelixCaretSnapshot(start, start, start)
+                    HelixCaretSnapshot(start, start, start, isForward = true, isPrimary = isPrimary)
                 } else {
                     var lastNonWs = firstNonWs
                     for (i in end - 1 downTo firstNonWs) {
@@ -51,20 +53,12 @@ object HelixSelectionActions {
                     val newStart = firstNonWs
                     val newEnd = lastNonWs + 1
                     val cursor = if (isForward) newEnd else newStart
-                    HelixCaretSnapshot(cursor, newStart, newEnd)
+                    HelixCaretSnapshot(cursor, newStart, newEnd, isForward = isForward, isPrimary = isPrimary)
                 }
             }
         }
 
-        val caretStates = newCarets.map {
-            CaretState(
-                editor.offsetToLogicalPosition(it.offset),
-                editor.offsetToLogicalPosition(it.selectionStart),
-                editor.offsetToLogicalPosition(it.selectionEnd),
-            )
-        }
-        editor.caretModel.setCaretsAndSelections(caretStates)
-        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        HelixCaretUtils.restoreCarets(editor, newCarets)
         val state = HelixStateManager.getOrCreate(editor)
         if (state.mode == HelixMode.SELECT) {
             state.setMode(HelixMode.NORMAL)
@@ -77,6 +71,7 @@ object HelixSelectionActions {
         if (allCarets.size <= 1) return
         val doc = editor.document
         val project = editor.project
+        val primaryCaret = editor.caretModel.primaryCaret
 
         val caretsByLine = allCarets.groupBy { doc.getLineNumber(it.selectionStart) }
             .mapValues { (_, carets) -> carets.sortedBy { it.selectionStart } }
@@ -84,14 +79,21 @@ object HelixSelectionActions {
         val maxColsPerLine = caretsByLine.values.maxOfOrNull { it.size } ?: 0
         if (maxColsPerLine == 0) return
 
-        data class CaretPadInfo(val originalStart: Int, val originalEnd: Int, val isForward: Boolean, var padding: Int)
+        data class CaretPadInfo(
+            val originalStart: Int,
+            val originalEnd: Int,
+            val isForward: Boolean,
+            val isPrimary: Boolean,
+            var padding: Int,
+        )
 
         val lineCaretsInfo = caretsByLine.mapValues { (_, carets) ->
             carets.map {
                 CaretPadInfo(
                     originalStart = it.selectionStart,
                     originalEnd = it.selectionEnd,
-                    isForward = it.offset >= it.leadSelectionOffset,
+                    isForward = !it.hasSelection() || it.offset >= it.leadSelectionOffset,
+                    isPrimary = it == primaryCaret,
                     padding = 0,
                 )
             }.toMutableList()
@@ -126,8 +128,7 @@ object HelixSelectionActions {
         val sortedLines = lineCaretsInfo.keys.sorted()
         val lineReplacements = mutableMapOf<Int, String>()
         var lineCumulativeDelta = 0
-        data class CaretFinalSpan(val cursor: Int, val start: Int, val end: Int)
-        val finalSpans = mutableListOf<CaretFinalSpan>()
+        val finalSnapshots = mutableListOf<HelixCaretSnapshot>()
 
         for (line in sortedLines) {
             val carets = lineCaretsInfo[line] ?: continue
@@ -152,7 +153,15 @@ object HelixSelectionActions {
                 val origLen = caret.originalEnd - caret.originalStart
                 val newEnd = newStart + origLen
                 val cursor = if (caret.isForward) newEnd else newStart
-                finalSpans.add(CaretFinalSpan(cursor, newStart, newEnd))
+                finalSnapshots.add(
+                    HelixCaretSnapshot(
+                        offset = cursor,
+                        selectionStart = newStart,
+                        selectionEnd = newEnd,
+                        isForward = caret.isForward,
+                        isPrimary = caret.isPrimary,
+                    ),
+                )
             }
             sb.append(lineText.substring(lastIdx))
             val newLineText = sb.toString()
@@ -169,15 +178,7 @@ object HelixSelectionActions {
             }
         }
 
-        val finalCaretStates = finalSpans.map {
-            CaretState(
-                editor.offsetToLogicalPosition(it.cursor),
-                editor.offsetToLogicalPosition(it.start),
-                editor.offsetToLogicalPosition(it.end),
-            )
-        }
-        editor.caretModel.setCaretsAndSelections(finalCaretStates)
-        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        HelixCaretUtils.restoreCarets(editor, finalSnapshots)
         val state = HelixStateManager.getOrCreate(editor)
         if (state.mode == HelixMode.SELECT) {
             state.setMode(HelixMode.NORMAL)
@@ -255,10 +256,121 @@ object HelixSelectionActions {
         }
     }
 
+    fun sortSelections(editor: Editor, reverse: Boolean = false, numeric: Boolean = false) {
+        if (editor.caretModel.caretCount > 1) {
+            val comparator = HelixSortActions.buildLineComparator(reverse = reverse, numeric = numeric)
+            transformSelectionsContents(editor) { texts ->
+                texts.sortedWith(comparator)
+            }
+            return
+        }
+        HelixSortActions.sortLines(editor, reverse = reverse, numeric = numeric)
+    }
+
     fun reverseSelectionsContents(editor: Editor) {
         transformSelectionsContents(editor) { texts ->
             texts.reversed()
         }
+    }
+
+    fun reverseSelections(editor: Editor) {
+        if (editor.caretModel.caretCount > 1) {
+            reverseSelectionsContents(editor)
+            return
+        }
+        val primary = editor.caretModel.primaryCaret
+        if (primary.hasSelection()) {
+            val start = primary.selectionStart
+            val end = primary.selectionEnd
+            val selectedText = editor.document.getText(TextRange(start, end))
+            if (!selectedText.contains('\n') && !selectedText.contains('\r')) {
+                reverseSingleLineSelection(editor, start, end, selectedText)
+                return
+            }
+        }
+        HelixSortActions.reverseLines(editor)
+    }
+
+    private fun reverseSingleLineSelection(editor: Editor, start: Int, end: Int, selectedText: String) {
+        if (!HelixEditorEligibility.ensureWritable(editor)) return
+        val primary = editor.caretModel.primaryCaret
+        val isForward = primary.offset >= primary.leadSelectionOffset
+        val reversed = selectedText.reversed()
+        WriteCommandAction.runWriteCommandAction(
+            editor.project,
+            "Reverse Selection",
+            null,
+            {
+                editor.document.replaceString(start, end, reversed)
+            },
+        )
+        val newEnd = start + reversed.length
+        if (isForward) {
+            primary.moveToOffset(newEnd)
+            if (newEnd > start) {
+                primary.setSelection(null, start, null, newEnd)
+            } else {
+                primary.removeSelection()
+            }
+        } else {
+            primary.moveToOffset(start)
+            if (newEnd > start) {
+                primary.setSelection(null, newEnd, null, start)
+            } else {
+                primary.removeSelection()
+            }
+        }
+        val state = HelixStateManager.getOrCreate(editor)
+        if (state.mode == HelixMode.SELECT) {
+            state.setMode(HelixMode.NORMAL)
+        }
+    }
+
+    fun uniqueSelections(editor: Editor) {
+        val allCarets = editor.caretModel.allCarets
+        if (allCarets.size <= 1) {
+            HelixSortActions.uniqueLines(editor)
+            return
+        }
+
+        val doc = editor.document
+        val primaryCaret = editor.caretModel.primaryCaret
+        val sortedCarets = allCarets.sortedBy { if (it.hasSelection()) it.selectionStart else it.offset }
+        val seenTexts = HashSet<String>()
+        val keptSnapshots = mutableListOf<HelixCaretSnapshot>()
+
+        for (caret in sortedCarets) {
+            val text = extractCaretText(doc, caret)
+            if (seenTexts.add(text)) {
+                val hasSelection = caret.hasSelection()
+                keptSnapshots.add(
+                    HelixCaretSnapshot(
+                        offset = caret.offset,
+                        selectionStart = if (hasSelection) caret.selectionStart else caret.offset,
+                        selectionEnd = if (hasSelection) caret.selectionEnd else caret.offset,
+                        isForward = !hasSelection || caret.offset >= caret.leadSelectionOffset,
+                        isPrimary = caret == primaryCaret,
+                    ),
+                )
+            }
+        }
+
+        if (keptSnapshots.isNotEmpty() && keptSnapshots.size < allCarets.size) {
+            HelixCaretUtils.restoreCarets(editor, keptSnapshots)
+        }
+        val state = HelixStateManager.getOrCreate(editor)
+        if (state.mode == HelixMode.SELECT) {
+            state.setMode(HelixMode.NORMAL)
+        }
+    }
+
+    private fun extractCaretText(
+        doc: com.intellij.openapi.editor.Document,
+        caret: com.intellij.openapi.editor.Caret,
+    ): String = when {
+        caret.hasSelection() -> doc.getText(TextRange(caret.selectionStart, caret.selectionEnd))
+        caret.offset < doc.textLength -> doc.getText(TextRange(caret.offset, caret.offset + 1))
+        else -> ""
     }
 
     private fun transformSelectionsContents(editor: Editor, transform: (List<String>) -> List<String>) {
@@ -267,6 +379,7 @@ object HelixSelectionActions {
         if (allCarets.size <= 1) return
         val doc = editor.document
         val project = editor.project
+        val primaryCaret = editor.caretModel.primaryCaret
 
         val sortedCarets = allCarets.sortedBy { it.selectionStart }
         val n = sortedCarets.size
@@ -280,7 +393,8 @@ object HelixSelectionActions {
                 Pair(start, end)
             }
         }
-        val orientations = sortedCarets.map { it.offset >= it.leadSelectionOffset }
+        val orientations = sortedCarets.map { !it.hasSelection() || it.offset >= it.leadSelectionOffset }
+        val isPrimaryFlags = sortedCarets.map { it == primaryCaret }
         val texts = ranges.map { (start, end) ->
             if (start < end) doc.getText(TextRange(start, end)) else ""
         }
@@ -298,25 +412,27 @@ object HelixSelectionActions {
             delta += (newLen - origLen)
         }
 
+        val newSnapshots = List(n) { i ->
+            val (start, end) = newRanges[i]
+            val isFwd = orientations[i]
+            val cursor = if (isFwd) end else start
+            HelixCaretSnapshot(
+                offset = cursor,
+                selectionStart = start,
+                selectionEnd = end,
+                isForward = isFwd,
+                isPrimary = isPrimaryFlags[i],
+            )
+        }
+
         WriteCommandAction.runWriteCommandAction(project) {
             for (i in n - 1 downTo 0) {
                 val (start, end) = ranges[i]
                 doc.replaceString(start, end, newTexts[i])
             }
+            HelixCaretUtils.restoreCarets(editor, newSnapshots)
         }
 
-        val caretStates = List(n) { i ->
-            val (start, end) = newRanges[i]
-            val isFwd = orientations[i]
-            val cursor = if (isFwd) end else start
-            CaretState(
-                editor.offsetToLogicalPosition(cursor),
-                editor.offsetToLogicalPosition(start),
-                editor.offsetToLogicalPosition(end),
-            )
-        }
-        editor.caretModel.setCaretsAndSelections(caretStates)
-        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
         val state = HelixStateManager.getOrCreate(editor)
         if (state.mode == HelixMode.SELECT) {
             state.setMode(HelixMode.NORMAL)
@@ -359,9 +475,15 @@ object HelixSelectionActions {
             newCaret.moveToOffset(nextMatch.second)
             newCaret.setSelection(nextMatch.first, nextMatch.second)
         } else {
-            val currentSnapshots = HelixCaretUtils.captureCarets(editor).toMutableList()
-            currentSnapshots.add(HelixCaretSnapshot(nextMatch.second, nextMatch.first, nextMatch.second))
-            HelixCaretUtils.restoreCarets(editor, currentSnapshots)
+            val currentSnapshots = HelixCaretUtils.captureCarets(editor).map { it.copy(isPrimary = false) }
+            val added = HelixCaretSnapshot(
+                offset = nextMatch.second,
+                selectionStart = nextMatch.first,
+                selectionEnd = nextMatch.second,
+                isForward = true,
+                isPrimary = true,
+            )
+            HelixCaretUtils.restoreCarets(editor, currentSnapshots + added)
         }
 
         HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
@@ -405,9 +527,15 @@ object HelixSelectionActions {
             newCaret.moveToOffset(prevMatch.second)
             newCaret.setSelection(prevMatch.first, prevMatch.second)
         } else {
-            val currentSnapshots = HelixCaretUtils.captureCarets(editor).toMutableList()
-            currentSnapshots.add(HelixCaretSnapshot(prevMatch.second, prevMatch.first, prevMatch.second))
-            HelixCaretUtils.restoreCarets(editor, currentSnapshots)
+            val currentSnapshots = HelixCaretUtils.captureCarets(editor).map { it.copy(isPrimary = false) }
+            val added = HelixCaretSnapshot(
+                offset = prevMatch.second,
+                selectionStart = prevMatch.first,
+                selectionEnd = prevMatch.second,
+                isForward = true,
+                isPrimary = true,
+            )
+            HelixCaretUtils.restoreCarets(editor, currentSnapshots + added)
         }
 
         HelixRegisterManager.set('/', HelixRegisterEntry(selectedText))
