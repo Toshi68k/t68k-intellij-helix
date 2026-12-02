@@ -15,9 +15,11 @@ import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -28,14 +30,18 @@ class HelixSelectionTest : BasePlatformTestCase() {
     override fun setUp() {
         super.setUp()
         HelixRegisterManager.clear()
+        HelixKeymapManager.resetToDefaults()
         HelixEffectiveSettings.clearAllOverrides()
         HelixSettings.instance.searchSmartCase = true
+        HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
     }
 
     override fun tearDown() {
         HelixRegisterManager.clear()
+        HelixKeymapManager.resetToDefaults()
         HelixEffectiveSettings.clearAllOverrides()
         HelixSettings.instance.searchSmartCase = true
+        HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
         super.tearDown()
     }
 
@@ -1273,7 +1279,111 @@ class HelixSelectionTest : BasePlatformTestCase() {
         caret.offset shouldBe text.indexOf(')')
     }
 
+    fun testStandardHelixEscapePreservesSelectionsAndCarets() {
+        val text = "alpha beta gamma\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixSettings.instance.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
+
+        // x selects the line in NORMAL mode; Esc preserves the selection
+        caretModel.primaryCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('x', editor)
+        caretModel.primaryCaret.selectedText shouldBe "alpha beta gamma\n"
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        caretModel.primaryCaret.selectedText shouldBe "alpha beta gamma\n"
+
+        // Multi-caret selections stay intact on Esc under HELIX_STANDARD
+        caretModel.primaryCaret.setSelection(0, 5)
+        val secondary = caretModel.addCaret(editor.offsetToVisualPosition(6), false)
+        secondary.shouldNotBeNull()
+        secondary.setSelection(6, 10)
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 2
+        caretModel.primaryCaret.selectedText shouldBe "alpha"
+        secondary.selectedText shouldBe "beta"
+
+        // Explicit ';' and ',' still collapse and drop secondary carets
+        HelixKeyHandler.handleKey(';', editor)
+        caretModel.primaryCaret.hasSelection().shouldBeFalse()
+        secondary.hasSelection().shouldBeFalse()
+        HelixKeyHandler.handleKey(',', editor)
+        caretModel.caretCount shouldBe 1
+    }
+
+    fun testCollapseAndKeepPrimaryEscapeMode() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+        val text = "alpha beta gamma\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        val primary = caretModel.primaryCaret
+        primary.moveToOffset(0)
+        primary.setSelection(0, 5)
+        val secondary = caretModel.addCaret(editor.offsetToVisualPosition(6), false)
+        secondary.shouldNotBeNull()
+        secondary.setSelection(6, 10)
+
+        // Single Escape in NORMAL mode collapses selections AND drops secondary carets
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.hasSelection().shouldBeFalse()
+        caretModel.primaryCaret.offset shouldBe 0
+    }
+
+    fun testTomlEscKeymapBindingOverridesUiSetting() {
+        val text = "alpha beta gamma\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        val tempToml = java.io.File.createTempFile("helix-esc-", ".toml")
+        tempToml.writeText(
+            """
+            [keys.normal]
+            esc = ["collapse_selection", "keep_primary_selection"]
+
+            [keys.select]
+            esc = ["normal_mode", "collapse_selection"]
+            """.trimIndent(),
+        )
+
+        try {
+            jp.titze.intellij.helix.config.HelixConfigLoader.loadConfig(tempToml)
+
+            // UI setting is still HELIX_STANDARD, yet TOML [keys.normal] esc overrides it
+            HelixSettings.instance.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
+            val primary = caretModel.primaryCaret
+            primary.moveToOffset(0)
+            primary.setSelection(0, 5)
+            val secondary = caretModel.addCaret(editor.offsetToVisualPosition(6), false)
+            secondary.shouldNotBeNull()
+            secondary.setSelection(6, 10)
+
+            HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+            caretModel.caretCount shouldBe 1
+            caretModel.primaryCaret.hasSelection().shouldBeFalse()
+
+            // TOML [keys.select] esc overrides SELECT -> NORMAL behavior independently
+            HelixKeyHandler.handleKey('v', editor)
+            HelixKeyHandler.handleKey('w', editor)
+            HelixStateManager.getOrCreate(editor).mode shouldBe HelixMode.SELECT
+            caretModel.primaryCaret.hasSelection().shouldBeTrue()
+
+            HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+            HelixStateManager.getOrCreate(editor).mode shouldBe HelixMode.NORMAL
+            caretModel.primaryCaret.hasSelection().shouldBeFalse()
+        } finally {
+            tempToml.delete()
+            HelixKeymapManager.resetToDefaults()
+        }
+    }
+
     fun testProgressiveEscapeMultiCaretWithSelection() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         val text = "alpha beta gamma\n"
         myFixture.configureByText("test.txt", text)
         val editor = myFixture.editor
@@ -1304,6 +1414,7 @@ class HelixSelectionTest : BasePlatformTestCase() {
     }
 
     fun testProgressiveEscapeMultiCaretWithoutSelection() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         val text = "alpha beta gamma\n"
         myFixture.configureByText("test.txt", text)
         val editor = myFixture.editor
@@ -1326,6 +1437,7 @@ class HelixSelectionTest : BasePlatformTestCase() {
     }
 
     fun testEventDispatcherEscapeInNormalMode() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         myFixture.configureByText("test.txt", "alpha beta gamma\n")
         val editor = myFixture.editor
         val caretModel = editor.caretModel
@@ -1365,6 +1477,7 @@ class HelixSelectionTest : BasePlatformTestCase() {
     }
 
     fun testEscapeInsideReadActionDoesNotFail() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         myFixture.configureByText("test.txt", "alpha beta\n")
         val editor = myFixture.editor
         val caret = editor.caretModel.primaryCaret

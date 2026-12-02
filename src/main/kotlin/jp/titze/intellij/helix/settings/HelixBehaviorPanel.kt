@@ -33,6 +33,11 @@ class HelixBehaviorPanel {
     private var stockLineNavRadio: JBRadioButton? = null
     private var vimLineNavRadio: JBRadioButton? = null
 
+    internal var helixEscapeRadio: JBRadioButton? = null
+    internal var progressiveEscapeRadio: JBRadioButton? = null
+    internal var collapseAllEscapeRadio: JBRadioButton? = null
+    internal var escapeModeNotice: HelixOverrideNoticePanel? = null
+
     private var stockHelixRadio: JBRadioButton? = null
     private var popupRadio: JBRadioButton? = null
     private var promptHistorySpinner: JBIntSpinner? = null
@@ -62,6 +67,8 @@ class HelixBehaviorPanel {
         contentBox.border = JBUI.Borders.empty(16)
 
         contentBox.add(createLineNavigationGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createEscapeModeGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createSearchGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
@@ -99,6 +106,59 @@ class HelixBehaviorPanel {
         val inner = JPanel(BorderLayout(0, 6))
         inner.border = JBUI.Borders.emptyLeft(8)
         inner.add(optionsPanel, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
+    private fun createEscapeModeGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.escapeMode.title")), BorderLayout.NORTH)
+
+        val radioGroup = ButtonGroup()
+        val helix = JBRadioButton(HelixBundle.message("settings.escapeMode.mode.helix"))
+        val progressive = JBRadioButton(HelixBundle.message("settings.escapeMode.mode.progressive"))
+        val collapseAll = JBRadioButton(HelixBundle.message("settings.escapeMode.mode.collapseAll"))
+        helixEscapeRadio = helix
+        progressiveEscapeRadio = progressive
+        collapseAllEscapeRadio = collapseAll
+        radioGroup.add(helix)
+        radioGroup.add(progressive)
+        radioGroup.add(collapseAll)
+
+        val notice = HelixOverrideNoticePanel("escape-mode")
+        escapeModeNotice = notice
+
+        val controlsPanel = JPanel(GridBagLayout()).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyLeft(12)
+            val gbc = GridBagConstraints().apply {
+                gridx = 0
+                gridy = 0
+                anchor = GridBagConstraints.WEST
+                fill = GridBagConstraints.NONE
+                weightx = 1.0
+                insets = JBUI.insets(2, 0)
+            }
+            add(helix, gbc)
+            gbc.gridy = 1
+            add(progressive, gbc)
+            gbc.gridy = 2
+            add(collapseAll, gbc)
+            gbc.gridy = 3
+            gbc.insets = JBUI.insets(4, 0, 2, 0)
+            add(notice, gbc)
+        }
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.escapeMode.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 6))
+        inner.border = JBUI.Borders.emptyLeft(8)
+        inner.add(controlsPanel, BorderLayout.NORTH)
         inner.add(helpLabel, BorderLayout.CENTER)
 
         group.add(inner, BorderLayout.CENTER)
@@ -266,8 +326,16 @@ class HelixBehaviorPanel {
         HelixLineNavigationMode.HELIX_STANDARD
     }
 
+    private fun getSelectedEscapeMode(): HelixEscapeMode = when {
+        progressiveEscapeRadio?.isSelected == true -> HelixEscapeMode.PROGRESSIVE
+        collapseAllEscapeRadio?.isSelected == true -> HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+        else -> HelixEscapeMode.HELIX_STANDARD
+    }
+
     fun isModified(settings: HelixSettings = HelixSettings.instance): Boolean {
         val lineNavModified = getSelectedLineNavigationMode() != settings.lineNavigationMode
+        val escapeModeModified = !HelixEffectiveSettings.isOverridden("escape-mode") &&
+            getSelectedEscapeMode() != settings.escapeMode
         val searchModified = getSelectedSearchUiMode() != settings.searchUiMode ||
             promptHistorySpinner?.number != settings.promptHistoryMaxEntries ||
             (
@@ -280,11 +348,14 @@ class HelixBehaviorPanel {
                 )
         val scratchOrJumpModified = getSelectedScratchSplitMode() != settings.scratchSplitMode ||
             jumpListSpinner?.number != settings.jumpListMaxEntries
-        return lineNavModified || searchModified || scratchOrJumpModified
+        return lineNavModified || escapeModeModified || searchModified || scratchOrJumpModified
     }
 
     fun apply(settings: HelixSettings = HelixSettings.instance) {
         settings.lineNavigationMode = getSelectedLineNavigationMode()
+        if (!HelixEffectiveSettings.isOverridden("escape-mode")) {
+            settings.escapeMode = getSelectedEscapeMode()
+        }
         settings.searchUiMode = getSelectedSearchUiMode()
         promptHistorySpinner?.let {
             settings.promptHistoryMaxEntries = it.number
@@ -307,6 +378,16 @@ class HelixBehaviorPanel {
     fun reset(settings: HelixSettings = HelixSettings.instance) {
         stockLineNavRadio?.isSelected = (settings.lineNavigationMode == HelixLineNavigationMode.HELIX_STANDARD)
         vimLineNavRadio?.isSelected = (settings.lineNavigationMode == HelixLineNavigationMode.VIM_STANDARD)
+
+        val escapeOverridden = escapeModeNotice?.update() == true
+        val effectiveEscapeMode = HelixEffectiveSettings.escapeMode
+        helixEscapeRadio?.isEnabled = !escapeOverridden
+        progressiveEscapeRadio?.isEnabled = !escapeOverridden
+        collapseAllEscapeRadio?.isEnabled = !escapeOverridden
+        helixEscapeRadio?.isSelected = (effectiveEscapeMode == HelixEscapeMode.HELIX_STANDARD)
+        progressiveEscapeRadio?.isSelected = (effectiveEscapeMode == HelixEscapeMode.PROGRESSIVE)
+        collapseAllEscapeRadio?.isSelected = (effectiveEscapeMode == HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY)
+
         stockHelixRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.STOCK_HELIX)
         popupRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.POPUP)
         promptHistorySpinner?.value = settings.promptHistoryMaxEntries
@@ -327,6 +408,10 @@ class HelixBehaviorPanel {
     fun disposeUIResources() {
         stockLineNavRadio = null
         vimLineNavRadio = null
+        helixEscapeRadio = null
+        progressiveEscapeRadio = null
+        collapseAllEscapeRadio = null
+        escapeModeNotice = null
         stockHelixRadio = null
         popupRadio = null
         promptHistorySpinner = null

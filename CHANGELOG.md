@@ -20,9 +20,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Skip Occurrence Selection (`skip_selection_next` / `skip_selection_prev`)**:
   - Added `skip_selection_next` (`:skip-next-occurrence`, `:skip-next`) and `skip_selection_prev` (`:skip-prev-occurrence`, `:skip-prev`) to drop an unwanted primary occurrence and jump directly to the next or previous unselected occurrence (or advance a single selection without spawning another caret), making occurrence-by-occurrence selection fluid.
   - Registered both commands in the Command Palette and for custom shortcuts in `intellij.toml` / `config.toml`.
+- **Configurable `Escape` Key Behavior (`Escape Key Behavior` & `escape-mode`)**:
+  - Added **Escape Key Behavior** under **Settings → Tools → Helix Keymap → Behavior & Navigation** with three modes:
+    - **Stock Helix (Default)**: Pressing `Escape` enters Normal mode without clearing selections or secondary carets (use `;` and `,` to clear them manually).
+    - **Progressive (Vim-style)**: Pressing `Escape` in Normal mode collapses active selections first, and a subsequent `Escape` drops secondary carets.
+    - **Collapse & Keep Primary**: A single `Escape` in Normal mode collapses active selections and drops secondary carets together.
+  - Added `[editor] escape-mode` (`"helix"`, `"progressive"`, `"collapse-and-keep-primary"`) and `:set-option escape-mode <mode>` support, along with `[keys.normal]` / `[keys.select]` `esc` overrides (including `normal_mode` and macro arrays such as `esc = ["collapse_selection", "keep_primary_selection"]`).
 
 ### Changed
 
+- **Stock Helix `Escape` Behavior by Default**:
+  - Pressing `Escape` in Normal mode (for example after `x`) or when leaving `Select` (`SEL`) mode now preserves active selections and multiple carets to match native Helix—use `;` (`collapse_selection`) to clear selections and `,` (`keep_primary_selection`) to drop extra carets.
+  - If you prefer the previous Vim-style behavior, click **Switch to Progressive (Vim-style)** on the one-time upgrade notification when updating from an earlier release, select **Progressive (Vim-style)** under **Settings → Tools → Helix Keymap → Behavior & Navigation → Escape Key Behavior**, or set `escape-mode = "progressive"` in `intellij.toml`.
 - **Jump-to-Word (`gw`) Target Mode Cycling**:
   - Updated `gw` (`goto_word`) to support cycling target granularity with `Tab` / `Shift+Tab` (`Word` → `Subword` → `Line Start` → `Line End`) and displaying the active sub-mode in the Helix status bar widget (`gw (subword)`, `gw (line-start)`, `gw (line-end)`), alongside the new `:goto-subword` command.
 - **Status Bar Multi-Selection Indicator**:

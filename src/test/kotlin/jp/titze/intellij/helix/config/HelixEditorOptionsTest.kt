@@ -16,6 +16,7 @@ import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.settings.HelixCursorShape
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -33,6 +34,7 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
     override fun tearDown() {
         HelixEffectiveSettings.clearAllOverrides()
         val settings = HelixSettings.instance
+        settings.escapeMode = HelixEscapeMode.HELIX_STANDARD
         settings.lineNumberMode = HelixLineNumberMode.IDE_DEFAULT
         settings.colorModes = true
         settings.cursorTint = true
@@ -377,6 +379,111 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
             editor.settings.softMargins shouldBe listOf(80)
             editor.settings.isUseSoftWraps.shouldBeTrue()
             editor.settings.verticalScrollOffset shouldBe 5
+        } finally {
+            projectToml.delete()
+            helixDir.delete()
+            tempGlobal.delete()
+            HelixConfigLoader.unloadProjectConfig(project)
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
+
+    fun testEscapeModeTomlParsingAndValidation() {
+        val tempFile = File.createTempFile("helix-test-escape-opt", ".toml")
+        try {
+            val validToml = """
+                [editor]
+                escape-mode = "collapse-and-keep-primary"
+            """.trimIndent()
+            tempFile.writeText(validToml)
+            val parsedValid = HelixTomlParser.parse(validToml)
+            val validOverrides = HelixEditorOptions.evaluateTomlOptions(parsedValid.editorOptions, tempFile)
+            validOverrides["escape-mode"]?.status shouldBe OptionStatus.APPLIED
+            validOverrides["escape-mode"]?.value shouldBe HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+
+            val aliasToml = """
+                [editor]
+                esc-mode = "progressive"
+            """.trimIndent()
+            val parsedAlias = HelixTomlParser.parse(aliasToml)
+            val aliasOverrides = HelixEditorOptions.evaluateTomlOptions(parsedAlias.editorOptions, tempFile)
+            aliasOverrides["escape-mode"]?.status shouldBe OptionStatus.APPLIED
+            aliasOverrides["escape-mode"]?.value shouldBe HelixEscapeMode.PROGRESSIVE
+
+            val invalidToml = """
+                [editor]
+                escape-mode = "invalid_escape_mode"
+            """.trimIndent()
+            val parsedInvalid = HelixTomlParser.parse(invalidToml)
+            val invalidOverrides = HelixEditorOptions.evaluateTomlOptions(parsedInvalid.editorOptions, tempFile)
+            invalidOverrides["escape-mode"]?.status shouldBe OptionStatus.INVALID
+
+            val configResult = HelixConfigLoader.validateConfig(invalidToml)
+            configResult.errors.any { it.contains("escape-mode") }.shouldBeTrue()
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    fun testSetOptionEscapeModeRuntimeCommand() {
+        myFixture.configureByText("test.txt", "test")
+        val editor = myFixture.editor
+
+        HelixEffectiveSettings.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
+
+        HelixEditorOptions.setOption("escape-mode", "progressive", editor).shouldBeTrue()
+        HelixEffectiveSettings.escapeMode shouldBe HelixEscapeMode.PROGRESSIVE
+
+        HelixEditorOptions.setOption("escape-mode", "collapse-and-keep-primary", editor).shouldBeTrue()
+        HelixEffectiveSettings.escapeMode shouldBe HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+
+        HelixEditorOptions.setOption("escape-mode", "helix", editor).shouldBeTrue()
+        HelixEffectiveSettings.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
+
+        HelixEditorOptions.setOption("escape-mode", "unknown-mode", editor).shouldBeFalse()
+    }
+
+    fun testProjectLocalEscapeModePrecedence() {
+        myFixture.configureByText("test.txt", "sample code line")
+
+        val basePath = project.basePath ?: error("Project basePath missing")
+        val helixDir = File(basePath, ".helix")
+        helixDir.mkdirs()
+        val projectToml = File(helixDir, "intellij.toml")
+        projectToml.writeText(
+            """
+            [editor]
+            escape-mode = "collapse-and-keep-primary"
+            """.trimIndent(),
+        )
+
+        val tempGlobal = File.createTempFile("helix-global-escape-", ".toml")
+        tempGlobal.writeText(
+            """
+            [editor]
+            escape-mode = "progressive"
+            """.trimIndent(),
+        )
+
+        try {
+            HelixConfigLoader.loadConfig(tempGlobal)
+            HelixConfigLoader.loadProjectConfig(project, projectToml)
+
+            // Project overrides global progressive -> collapse-and-keep-primary
+            HelixEffectiveSettings.getEffectiveEscapeMode(project) shouldBe
+                HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+
+            // Global escape-mode remains progressive
+            HelixEffectiveSettings.getEffectiveEscapeMode(null) shouldBe HelixEscapeMode.PROGRESSIVE
+
+            // Session override (:set-option) beats project TOML
+            HelixEffectiveSettings.setSessionOption("escape-mode", HelixEscapeMode.HELIX_STANDARD)
+            HelixEffectiveSettings.getEffectiveEscapeMode(project) shouldBe HelixEscapeMode.HELIX_STANDARD
+
+            // Clear session override -> project TOML restored
+            HelixEffectiveSettings.clearSessionOverride("escape-mode")
+            HelixEffectiveSettings.getEffectiveEscapeMode(project) shouldBe
+                HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
         } finally {
             projectToml.delete()
             helixDir.delete()

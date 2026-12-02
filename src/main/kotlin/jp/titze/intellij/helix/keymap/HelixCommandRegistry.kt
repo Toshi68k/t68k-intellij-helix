@@ -430,6 +430,22 @@ object HelixCommandRegistry {
             repeat(cnt) { HelixActionDelegate.executeAction("PlaybackLastMacro", ed) }
             true
         }
+        register("normal_mode", "Enter normal mode") { ed, _ ->
+            val state = HelixStateManager.getOrCreate(ed)
+            when (state.mode) {
+                HelixMode.INSERT -> {
+                    HelixActions.enterNormalMode(ed)
+                    HelixMotions.collapseSelection(ed)
+                }
+
+                HelixMode.SELECT -> {
+                    HelixActions.enterNormalMode(ed)
+                }
+
+                HelixMode.NORMAL -> Unit
+            }
+            true
+        }
         register("select_mode", "Toggle select mode") { ed, _ ->
             HelixActions.toggleSelectMode(ed)
             true

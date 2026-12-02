@@ -112,33 +112,33 @@ the need to reach for arrow keys once you open the Project explorer, VCS log, or
 
 ### Key Translations
 
-| Helix Key           | Native Action     | Tree Behavior                                  | List / Table Behavior                          |
-|---------------------|-------------------|------------------------------------------------|------------------------------------------------|
-| `j` / `k`           | `↓` / `↑`         | Move down / up one row                         | Move down / up one row                         |
-| `h`                 | `←`               | Collapse node or jump to parent                | Swallow (pass-through)                         |
-| `l`                 | `→`               | Expand node or jump to first child             | Swallow (pass-through)                         |
-| `gg`                | `Home`            | Jump to first row                              | Jump to first row                              |
-| `ge`                | `End`             | Jump to last row                               | Jump to last row                               |
-| `Ctrl-d` / `Ctrl-u` | Page half down/up | Scroll half page down / up                     | Scroll half page down / up                     |
-| `Ctrl-f` / `Ctrl-b` | PageDown / PageUp | Scroll full page down / up                     | Scroll full page down / up                     |
-| `o` / `Enter`       | `Enter`           | Open or execute default action                 | Open or execute default action                 |
-| `[count]`           | Repeat            | Multiplies navigation (e.g. `5j`, `12k`)       | Multiplies navigation                          |
-| `/` / `?`           | Speed Search      | Open native speed search (forward / backward)  | Open speed search (forward / backward)         |
-| `n` / `N`           | Next / Prev match | Next / prev match (respects `/` vs `?`)        | Next / prev match (respects `/` vs `?`)        |
+| Helix Key           | Native Action     | Tree Behavior                                                      | List / Table Behavior                          |
+|---------------------|-------------------|--------------------------------------------------------------------|------------------------------------------------|
+| `j` / `k`           | `↓` / `↑`         | Move down / up one row                                             | Move down / up one row                         |
+| `h`                 | `←`               | Collapse node or jump to parent                                    | Swallow (pass-through)                         |
+| `l`                 | `→`               | Expand node or jump to first child                                 | Swallow (pass-through)                         |
+| `gg`                | `Home`            | Jump to first row                                                  | Jump to first row                              |
+| `ge`                | `End`             | Jump to last row                                                   | Jump to last row                               |
+| `Ctrl-d` / `Ctrl-u` | Page half down/up | Scroll half page down / up                                         | Scroll half page down / up                     |
+| `Ctrl-f` / `Ctrl-b` | PageDown / PageUp | Scroll full page down / up                                         | Scroll full page down / up                     |
+| `o` / `Enter`       | `Enter`           | Open or execute default action                                     | Open or execute default action                 |
+| `[count]`           | Repeat            | Multiplies navigation (e.g. `5j`, `12k`)                           | Multiplies navigation                          |
+| `/` / `?`           | Speed Search      | Open native speed search (forward / backward)                      | Open speed search (forward / backward)         |
+| `n` / `N`           | Next / Prev match | Next / prev match (respects `/` vs `?`)                            | Next / prev match (respects `/` vs `?`)        |
 | `Space`             | Tool window menu  | Open Which-Key tool window switcher (also configurable for Commit) | Open Which-Key tool window switcher            |
-| `Ctrl+w h/j/k/l`    | Window focus jump | Focus adjacent tool window or return to editor (shows Which-Key) | Focus adjacent tool window or return to editor |
-| `Ctrl+w w`          | Return to editor  | Return focus to the active editor (shown in `Ctrl+w` Which-Key)  | Return focus to the active editor              |
-| `Esc`               | Native Esc        | Returns focus to the active editor             | Returns focus to the active editor             |
+| `Ctrl+w h/j/k/l`    | Window focus jump | Focus adjacent tool window or return to editor (shows Which-Key)   | Focus adjacent tool window or return to editor |
+| `Ctrl+w w`          | Return to editor  | Return focus to the active editor (shown in `Ctrl+w` Which-Key)    | Return focus to the active editor              |
+| `Esc`               | Native Esc        | Returns focus to the active editor                                 | Returns focus to the active editor             |
 
 ### VCS Commit Tool Window (`Alt+0`)
 
-| Helix Key | Target / Action | Behavior                                                                                                         |
-|-----------|-----------------|------------------------------------------------------------------------------------------------------------------|
-| `s`       | Stage / Toggle  | Toggle checkbox in Changelist mode, or stage (`Git.Stage.Add`) / unstage (`Git.Stage.Reset`) in Git Staging mode |
-| `Space`   | Switcher / Stage | Opens the Tool Window Switcher by default; toggleable in settings to stage / toggle checkboxes instead          |
-| `d`       | Diff preview    | Open diff preview (`Diff.ShowDiff`) for the selected change (also active in `Version Control`)                   |
-| `e`       | Edit in editor  | Open the selected file in an editor and focus it (`EditSource`, like `Cmd+Down`/`F4`; also in `Version Control`) |
-| `c`       | Commit message  | Focus the commit message box cleanly for typing                                                                  |
+| Helix Key | Target / Action  | Behavior                                                                                                         |
+|-----------|------------------|------------------------------------------------------------------------------------------------------------------|
+| `s`       | Stage / Toggle   | Toggle checkbox in Changelist mode, or stage (`Git.Stage.Add`) / unstage (`Git.Stage.Reset`) in Git Staging mode |
+| `Space`   | Switcher / Stage | Opens the Tool Window Switcher by default; toggleable in settings to stage / toggle checkboxes instead           |
+| `d`       | Diff preview     | Open diff preview (`Diff.ShowDiff`) for the selected change (also active in `Version Control`)                   |
+| `e`       | Edit in editor   | Open the selected file in an editor and focus it (`EditSource`, like `Cmd+Down`/`F4`; also in `Version Control`) |
+| `c`       | Commit message   | Focus the commit message box cleanly for typing                                                                  |
 
 ### Safety Guards & Fail-Open Design
 - **Text Inputs & Inline Editing**: Text fields (such as VCS filter inputs, Find query bars, commit message editors, 
@@ -302,41 +302,41 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 
 ### Actions on Selection
 
-| Key                           | Description                                                                                                           |
-|-------------------------------|-----------------------------------------------------------------------------------------------------------------------|
-| `d`                           | Delete active selection & copy to clipboard                                                                           |
-| `Alt+d`                       | Delete active selection without copying to clipboard (`delete_selection_noyank`)                                      |
-| `c`                           | Delete active selection, copy to clipboard, and enter `Insert` mode                                                   |
-| `Alt+c`                       | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)             |
-| `y`                           | Yank (copy) active selection to clipboard / register                                                                  |
-| `p`                           | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                       |
-| `P`                           | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                      |
-| `"` `<reg>`                   | Select a register for subsequent yank, delete, or paste (`select_register`)                                           |
-| `r<char>`                     | Replace each selected character (or character under cursor) with `<char>`                                             |
-| `R`                           | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                        |
-| `J`                           | Join lines inside selection, or join current line with line below                                                     |
-| `.`                           | Repeat last insert sequence across all active carets (`repeat_last_insert`)                                           |
-| `i`                           | Enter `Insert` mode at start of selection                                                                             |
-| `a`                           | Enter `Insert` mode after caret / selection                                                                           |
-| `I`                           | Enter `Insert` mode at line start (first non-blank)                                                                   |
-| `A`                           | Enter `Insert` mode at line end                                                                                       |
-| `o`                           | Insert new line below (`EditorStartNewLine`) and enter `Insert` mode                                                  |
-| `O`                           | Insert new line above (`EditorStartNewLineBefore`) and enter `Insert` mode                                            |
-| `u`                           | Undo (`$Undo`)                                                                                                        |
-| `U`                           | Redo (`$Redo`)                                                                                                        |
-| `Alt+u`                       | Move backward in history (`earlier`, `$Undo`)                                                                         |
-| `Alt+U`                       | Move forward in history (`later`, `$Redo`)                                                                            |
-| `Q`                           | Start / stop recording keyboard macro (`StartStopMacroRecording`, `record-macro`)                                     |
-| `q`                           | Replay last recorded macro (`PlaybackLastMacro`, `replay-macro`, supports `[count]`)                                  |
-| `Ctrl+s` *(in `Insert` mode)* | Commit undo checkpoint (`commit-undo-checkpoint`)                                                                     |
-| `=`                           | Reformat code (`ReformatCode`)                                                                                        |
-| `>` / `<`                     | Indent / Unindent selection                                                                                           |
-| `~`                           | Switch case of selection (`switch_case`)                                                                              |
-| `` ` ``                       | Switch selection to lowercase (`switch_to_lowercase`)                                                                 |
-| `Alt+` ``                     | Switch selection to uppercase (`switch_to_uppercase`)                                                                 |
-| `Ctrl+a`                      | Increment integer under cursor or within selection (`increment`, supports `[count]`)                                  |
-| `Ctrl+x`                      | Decrement integer under cursor or within selection (`decrement`, supports `[count]`)                                  |
-| `Escape`                      | Return to `Normal` mode / clear pending chords / progressive Escape (collapse selections, then drop secondary carets) |
+| Key                           | Description                                                                                                                                                                      |
+|-------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `d`                           | Delete active selection & copy to clipboard                                                                                                                                      |
+| `Alt+d`                       | Delete active selection without copying to clipboard (`delete_selection_noyank`)                                                                                                 |
+| `c`                           | Delete active selection, copy to clipboard, and enter `Insert` mode                                                                                                              |
+| `Alt+c`                       | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)                                                                        |
+| `y`                           | Yank (copy) active selection to clipboard / register                                                                                                                             |
+| `p`                           | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                                                                                  |
+| `P`                           | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                                                                                 |
+| `"` `<reg>`                   | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                      |
+| `r<char>`                     | Replace each selected character (or character under cursor) with `<char>`                                                                                                        |
+| `R`                           | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                   |
+| `J`                           | Join lines inside selection, or join current line with line below                                                                                                                |
+| `.`                           | Repeat last insert sequence across all active carets (`repeat_last_insert`)                                                                                                      |
+| `i`                           | Enter `Insert` mode at start of selection                                                                                                                                        |
+| `a`                           | Enter `Insert` mode after caret / selection                                                                                                                                      |
+| `I`                           | Enter `Insert` mode at line start (first non-blank)                                                                                                                              |
+| `A`                           | Enter `Insert` mode at line end                                                                                                                                                  |
+| `o`                           | Insert new line below (`EditorStartNewLine`) and enter `Insert` mode                                                                                                             |
+| `O`                           | Insert new line above (`EditorStartNewLineBefore`) and enter `Insert` mode                                                                                                       |
+| `u`                           | Undo (`$Undo`)                                                                                                                                                                   |
+| `U`                           | Redo (`$Redo`)                                                                                                                                                                   |
+| `Alt+u`                       | Move backward in history (`earlier`, `$Undo`)                                                                                                                                    |
+| `Alt+U`                       | Move forward in history (`later`, `$Redo`)                                                                                                                                       |
+| `Q`                           | Start / stop recording keyboard macro (`StartStopMacroRecording`, `record-macro`)                                                                                                |
+| `q`                           | Replay last recorded macro (`PlaybackLastMacro`, `replay-macro`, supports `[count]`)                                                                                             |
+| `Ctrl+s` *(in `Insert` mode)* | Commit undo checkpoint (`commit-undo-checkpoint`)                                                                                                                                |
+| `=`                           | Reformat code (`ReformatCode`)                                                                                                                                                   |
+| `>` / `<`                     | Indent / Unindent selection                                                                                                                                                      |
+| `~`                           | Switch case of selection (`switch_case`)                                                                                                                                         |
+| `` ` ``                       | Switch selection to lowercase (`switch_to_lowercase`)                                                                                                                            |
+| `Alt+` ``                     | Switch selection to uppercase (`switch_to_uppercase`)                                                                                                                            |
+| `Ctrl+a`                      | Increment integer under cursor or within selection (`increment`, supports `[count]`)                                                                                             |
+| `Ctrl+x`                      | Decrement integer under cursor or within selection (`decrement`, supports `[count]`)                                                                                             |
+| `Escape`                      | Return to `Normal` mode / clear prompts & pending chords (preserves selections & carets by default like stock Helix; `;` / `,` clear them, or configure **Escape Key Behavior**) |
 
 ### Registers & Multi-Caret Piece-Wise Pasting
 
@@ -519,53 +519,53 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 
 #### Pickers & Space Menu (`space`)
 
-| Key                       | Helix Command                              | IntelliJ Action                    | Description                                            |
-|---------------------------|--------------------------------------------|------------------------------------|--------------------------------------------------------|
-| `space + f`               | `file_picker`                              | `GotoFile`                         | Dedicated fuzzy file picker                            |
-| `space + F`               | `file_picker_in_current_directory`         | —                                  | Open fuzzy file picker in current buffer's directory   |
-| `space + b`               | `buffer_picker`                            | `RecentFiles`                      | Open buffer / tab switcher                             |
-| `space + B`               | `recent_locations`                         | `RecentLocations`                  | Open recent visited and edited locations picker        |
-| `space + /`               | `global_search`                            | `FindInPath`                       | Live project-wide text search (live grep) with preview |
-| `space + j`               | `jumplist_picker`                          | —                                  | Open interactive jumplist picker popup                 |
-| `space + e`               | `file_explorer`                            | `ActivateProjectToolWindow`        | Open / toggle project file explorer tool window        |
-| `space + E` / `space + .` | `file_explorer_buffer`                     | `SelectInProjectView`              | Reveal active buffer file in project explorer tree     |
-| `space + g`               | `changed_file_picker`                      | `ActivateVersionControlToolWindow` | Open / toggle Git version control changes window       |
-| `space + s`               | `symbol_picker`                            | `FileStructurePopup`               | Document symbols / outline picker                      |
-| `space + S`               | `workspace_symbol_picker`                  | `GotoSymbol`                       | Workspace-wide symbol picker across AST                |
-| `space + d`               | `diagnostics_picker`                       | `ShowErrorDescription`             | Diagnostic error inspection under caret                |
-| `space + D`               | `workspace_diagnostics_picker`             | `ActivateProblemsViewToolWindow`   | Workspace diagnostics (IntelliJ Problems panel)        |
-| `space + a`               | `code_action`                              | `ShowIntentionActions`             | Code actions & quick-fixes (Alt+Enter)                 |
-| `space + r`               | `rename_symbol`                            | `RenameElement`                    | Refactor rename symbol                                 |
-| `space + m`               | `refactor_menu`                            | —                                  | Open interactive Refactoring submenu                   |
-| `space + t`               | `test_menu`                                | —                                  | Open interactive Testing & TDD submenu                 |
-| `space + v`               | `vcs_menu`                                 | —                                  | Open interactive Version Control / Git submenu         |
-| `space + c`               | `toggle_comments`                          | `CommentByLineComment`             | Toggle line comments on selection or line              |
-| `space + C`               | `toggle_block_comments`                    | `CommentByBlockComment`            | Toggle block comments on selection                     |
-| `space + h`               | `select_references_to_symbol_under_cursor` | `FindUsages`                       | Find symbol references / usages across project         |
-| `space + w`               | `window_mode`                              | —                                  | Window mode menu (alias for `Ctrl+w`)                  |
-| `space + W`               | `toolwindow_switcher`                      | `jp.titze.intellij.helix.toolWindowSwitcher` | Dynamic tool window switcher popup           |
-| `space + y`               | `yank_to_clipboard`                        | —                                  | Yank active selections to system clipboard             |
-| `space + Y`               | `yank_main_selection_to_clipboard`         | —                                  | Yank main selection to system clipboard                |
-| `space + p`               | `paste_clipboard_after`                    | —                                  | Paste system clipboard after cursor / selection        |
-| `space + P`               | `paste_clipboard_before`                   | —                                  | Paste system clipboard before cursor / selection       |
-| `space + R`               | `replace_selections_with_clipboard`        | —                                  | Replace current selections with system clipboard       |
-| `space + k`               | `hover`                                    | `QuickJavaDoc`                     | Hover documentation popup                              |
-| `space + G`               | `dap`                                      | —                                  | Open interactive Debug (DAP) submenu                   |
-| `space + 1..5`            | `harpoon_jump_1..5`                        | —                                  | Jump directly to Harpoon quick slot 1–5                |
-| `space + H`               | `harpoon_menu`                             | —                                  | Open interactive Harpoon / Quick slots submenu         |
-| `space + '`               | `last_picker`                              | —                                  | Re-open last active space picker                       |
-| `space + ?`               | `command_palette`                          | `GotoAction`                       | Action / command palette picker                        |
+| Key                       | Helix Command                              | IntelliJ Action                              | Description                                            |
+|---------------------------|--------------------------------------------|----------------------------------------------|--------------------------------------------------------|
+| `space + f`               | `file_picker`                              | `GotoFile`                                   | Dedicated fuzzy file picker                            |
+| `space + F`               | `file_picker_in_current_directory`         | —                                            | Open fuzzy file picker in current buffer's directory   |
+| `space + b`               | `buffer_picker`                            | `RecentFiles`                                | Open buffer / tab switcher                             |
+| `space + B`               | `recent_locations`                         | `RecentLocations`                            | Open recent visited and edited locations picker        |
+| `space + /`               | `global_search`                            | `FindInPath`                                 | Live project-wide text search (live grep) with preview |
+| `space + j`               | `jumplist_picker`                          | —                                            | Open interactive jumplist picker popup                 |
+| `space + e`               | `file_explorer`                            | `ActivateProjectToolWindow`                  | Open / toggle project file explorer tool window        |
+| `space + E` / `space + .` | `file_explorer_buffer`                     | `SelectInProjectView`                        | Reveal active buffer file in project explorer tree     |
+| `space + g`               | `changed_file_picker`                      | `ActivateVersionControlToolWindow`           | Open / toggle Git version control changes window       |
+| `space + s`               | `symbol_picker`                            | `FileStructurePopup`                         | Document symbols / outline picker                      |
+| `space + S`               | `workspace_symbol_picker`                  | `GotoSymbol`                                 | Workspace-wide symbol picker across AST                |
+| `space + d`               | `diagnostics_picker`                       | `ShowErrorDescription`                       | Diagnostic error inspection under caret                |
+| `space + D`               | `workspace_diagnostics_picker`             | `ActivateProblemsViewToolWindow`             | Workspace diagnostics (IntelliJ Problems panel)        |
+| `space + a`               | `code_action`                              | `ShowIntentionActions`                       | Code actions & quick-fixes (Alt+Enter)                 |
+| `space + r`               | `rename_symbol`                            | `RenameElement`                              | Refactor rename symbol                                 |
+| `space + m`               | `refactor_menu`                            | —                                            | Open interactive Refactoring submenu                   |
+| `space + t`               | `test_menu`                                | —                                            | Open interactive Testing & TDD submenu                 |
+| `space + v`               | `vcs_menu`                                 | —                                            | Open interactive Version Control / Git submenu         |
+| `space + c`               | `toggle_comments`                          | `CommentByLineComment`                       | Toggle line comments on selection or line              |
+| `space + C`               | `toggle_block_comments`                    | `CommentByBlockComment`                      | Toggle block comments on selection                     |
+| `space + h`               | `select_references_to_symbol_under_cursor` | `FindUsages`                                 | Find symbol references / usages across project         |
+| `space + w`               | `window_mode`                              | —                                            | Window mode menu (alias for `Ctrl+w`)                  |
+| `space + W`               | `toolwindow_switcher`                      | `jp.titze.intellij.helix.toolWindowSwitcher` | Dynamic tool window switcher popup                     |
+| `space + y`               | `yank_to_clipboard`                        | —                                            | Yank active selections to system clipboard             |
+| `space + Y`               | `yank_main_selection_to_clipboard`         | —                                            | Yank main selection to system clipboard                |
+| `space + p`               | `paste_clipboard_after`                    | —                                            | Paste system clipboard after cursor / selection        |
+| `space + P`               | `paste_clipboard_before`                   | —                                            | Paste system clipboard before cursor / selection       |
+| `space + R`               | `replace_selections_with_clipboard`        | —                                            | Replace current selections with system clipboard       |
+| `space + k`               | `hover`                                    | `QuickJavaDoc`                               | Hover documentation popup                              |
+| `space + G`               | `dap`                                      | —                                            | Open interactive Debug (DAP) submenu                   |
+| `space + 1..5`            | `harpoon_jump_1..5`                        | —                                            | Jump directly to Harpoon quick slot 1–5                |
+| `space + H`               | `harpoon_menu`                             | —                                            | Open interactive Harpoon / Quick slots submenu         |
+| `space + '`               | `last_picker`                              | —                                            | Re-open last active space picker                       |
+| `space + ?`               | `command_palette`                          | `GotoAction`                                 | Action / command palette picker                        |
 
 #### Harpoon & Quick Slots (`space + H` / `space + 1..5`)
 
-| Key                | Helix Command        | Description                                                  |
-|--------------------|----------------------|--------------------------------------------------------------|
-| `space + 1..5`     | `harpoon_jump_1..5`  | Jump directly to quick slot 1–5 in constant time             |
-| `space + H 1..5`   | `harpoon_jump_1..5`  | Jump to slot 1–5 with Which-Key file & line preview          |
-| `space + H a`      | `harpoon_pin`        | Pin current file & cursor to first available slot            |
-| `space + H s 1..5` | `harpoon_set_1..5`   | Pin current file & cursor to specific slot 1–5               |
-| `space + H d 1..5` | `harpoon_delete_1..5`| Clear quick slot 1–5                                         |
-| `space + H H`      | `harpoon_popup`      | Open floating card UI (reorder `J`/`K`, delete `d`, jump 1-5)|
+| Key                | Helix Command         | Description                                                   |
+|--------------------|-----------------------|---------------------------------------------------------------|
+| `space + 1..5`     | `harpoon_jump_1..5`   | Jump directly to quick slot 1–5 in constant time              |
+| `space + H 1..5`   | `harpoon_jump_1..5`   | Jump to slot 1–5 with Which-Key file & line preview           |
+| `space + H a`      | `harpoon_pin`         | Pin current file & cursor to first available slot             |
+| `space + H s 1..5` | `harpoon_set_1..5`    | Pin current file & cursor to specific slot 1–5                |
+| `space + H d 1..5` | `harpoon_delete_1..5` | Clear quick slot 1–5                                          |
+| `space + H H`      | `harpoon_popup`       | Open floating card UI (reorder `J`/`K`, delete `d`, jump 1-5) |
 
 > **Persistence & Dynamic Shift Tracking**: Pinned slots are automatically saved to `.idea/workspace.xml` across IDE
 > restarts and Git branch switches (zero Git pollution). Pinned lines use dynamic `RangeMarker` pointers that adjust 
@@ -607,10 +607,10 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + m w` | `surround_with`     | `SurroundWith`                      | Wrap selection in template (`try/catch`, `if`, etc.)   |
 | `space + m o` | `override_methods`  | `OverrideMethods`                   | Generate / override superclass methods                 |
 | `space + m I` | `implement_methods` | `ImplementMethods`                  | Implement interface methods                            |
-| `space + m g` | `generate`          | `Generate`                          | Generate code (constructors, getters/setters, etc.)   |
-| `space + m d` | `safe_delete`       | `SafeDelete`                        | Safely remove unused symbol with usage checking       |
-| `space + m u` | `pull_up`           | `MembersPullUp`                     | Pull members up to superclass or interface            |
-| `space + m D` | `push_down`         | `PushMembersDown`                   | Push members down to subclasses                       |
+| `space + m g` | `generate`          | `Generate`                          | Generate code (constructors, getters/setters, etc.)    |
+| `space + m d` | `safe_delete`       | `SafeDelete`                        | Safely remove unused symbol with usage checking        |
+| `space + m u` | `pull_up`           | `MembersPullUp`                     | Pull members up to superclass or interface             |
+| `space + m D` | `push_down`         | `PushMembersDown`                   | Push members down to subclasses                        |
 | `space + m ?` | `refactor_this`     | `Refactorings.QuickListPopupAction` | Open IntelliJ "Refactor This..." quick picker          |
 
 #### Testing & TDD (`space + t`)
@@ -645,7 +645,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 #### Unimpaired Navigation (`[` / `]`)
 
 | Forward (`]`) | Backward (`[`) | Helix Command                                           | Description                                         |
-|---------------|----------------|---------------------------------------------------------|:----------------------------------------------------|
+|---------------|----------------|---------------------------------------------------------|-----------------------------------------------------|
 | `]f`          | `[f`           | `goto_next_function` / `goto_prev_function`             | Next / previous function or method                  |
 | `]c`          | `[c`           | `goto_next_comment` / `goto_prev_comment`               | Next / previous comment                             |
 | `]t`          | `[t`           | `goto_next_class` / `goto_prev_class`                   | Next / previous class or type                       |
@@ -941,6 +941,11 @@ Organized into 3 dedicated tabs for core editor preferences:
   - **Line Navigation (Vertical Movement)** *(default: Stock Helix)*: Toggle between **Stock Helix** (`j`/`k` move
     visual screen lines, `gj`/`gk` jump physical document lines) and **Vim Standard** (`j`/`k` move physical lines,
     `gj`/`gk` move visual lines). Also toggled via `:toggle-line-nav`.
+  - **Escape Key Behavior (`escape-mode`)** *(default: Stock Helix)*: Choose how `Escape` behaves in `Normal` mode:
+    - **Stock Helix** *(default)*: Enters `Normal` mode preserving selections and multiple carets (use `;` and `,` to clear them manually).
+    - **Progressive (Vim-style)**: First `Escape` collapses active selections; a subsequent `Escape` drops extra carets.
+    - **Collapse & Keep Primary**: A single `Escape` collapses active selections and drops extra carets together.
+    *(Overridable via `[editor] escape-mode`, `:set-option escape-mode <val>`, or custom `[keys.*] esc` bindings in TOML.)*
   - **Search & Selection Prompt UI**: Toggle between Stock Helix inline bottom bar and Popup dialog.
   - **Search Options (`search.smart-case`, `search.wrap-around`)**: Configure case sensitivity (Smart-Case compiles 
     case-insensitively when lowercase, strictly when uppercase) and search wrap-around boundary behavior.
@@ -1004,6 +1009,8 @@ built-in VFS file watcher (you can also force a reload at any time via `:config-
 "X" = "extend_line"
 "C-d" = ["half_page_down", "align_view_center"]
 "backspace" = "no_op"
+# Optional: customize Escape per mode (e.g. collapse and drop extra carets)
+# esc = ["collapse_selection", "keep_primary_selection"]
 F13 = "jump_view_left"
 S-F13 = "jump_view_right"
 
@@ -1020,6 +1027,7 @@ D = "goto_type_definition"
 
 [keys.select]
 "%" = "match_brackets"
+# esc = ["normal_mode", "collapse_selection"]
 
 # Inline keystroke macro syntax (@...)
 "C-x" = "@miw"
@@ -1035,7 +1043,7 @@ D = "goto_type_definition"
 ```
 
 - **Canonical Commands**: Supports canonical Helix command names (e.g. `move_line_down`, `half_page_down`,
-  `file_picker`, `wclose`, `goto_prev_diag`, `surround_add`, `delete_char_backward`, etc.).
+  `file_picker`, `wclose`, `goto_prev_diag`, `surround_add`, `delete_char_backward`, `normal_mode`, etc.).
 - **Inline Keystroke Macros (`@...`)**: Replay arbitrary sequences of normal-mode keystrokes and text objects using
   standard Helix macro playback syntax (e.g. `"\"" = "@f\"lmi\""` or `C-x = "@miw<A-o>"`). Supports angle-bracket
   special keys such as `<ret>`, `<esc>`, `<space>`, `<tab>`, `<backspace>`, `<lt>`, `<gt>`, arrow keys, and modifier 
@@ -1061,6 +1069,7 @@ defined in `[editor]` apply directly to IntelliJ editor windows and Helix runtim
 
 [editor]
 line-number = "relative"             # "absolute", "relative", "hybrid", "pure-relative", "smart", "off"
+escape-mode = "helix"                # "helix", "progressive", "collapse-and-keep-primary"
 scrolloff = 8                        # Vertical scroll offset lines
 cursorline = true                    # Highlight current caret row
 color-modes = true                   # Color-code status bar pill by mode
@@ -1090,24 +1099,25 @@ render = true
 
 ##### Supported Options Mapping
 
-| Helix `[editor]` key | Target in IntelliJ / plugin | Description |
-|---|---|---|
-| `line-number` | `HelixLineNumberMode` | Gutter numbering: `"absolute"`, `"relative"` (hybrid), `"hybrid"`, `"pure-relative"`, `"smart"`, `"off"` |
-| `scrolloff` | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor |
-| `cursorline` | `EditorSettings.isCaretRowShown` | Highlight current line |
-| `rulers` | `EditorSettings.setSoftMargins` | List of soft margin column rulers (e.g. `[80, 120]`) |
-| `color-modes` | Status bar mode pill | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple) |
-| `cursor-tint` | Dynamic caret color | Editor caret color matches current mode |
-| `cursor-shape.normal` | `CaretVisualAttributes.Shape` | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`) |
-| `cursor-shape.insert` | `CaretVisualAttributes.Shape` | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`) |
-| `cursor-shape.select` | `CaretVisualAttributes.Shape` | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`) |
-| `search.smart-case` | `HelixSearchManager` | Case-insensitive unless query contains uppercase characters |
-| `search.wrap-around` | `HelixSearchManager` | Wrap around buffer boundaries during search |
-| `soft-wrap.enable` | `EditorSettings.isUseSoftWraps` | Enable soft wrapping |
-| `whitespace.render` | `EditorSettings.isWhitespacesShown` | Render whitespace characters (`"all"`, `"none"`) |
-| `indent-guides.render`| `EditorSettings.isIndentGuidesShown` | Show indentation guide lines |
-| `jump-label-alphabet`| `HelixJumpToWord` | Custom character sequence for `gw` word jump badges |
-| `bufferline` | `UISettings.editorTabPlacement` | Editor tab display (`"never"`, `"always"`, `"multiple"`) |
+| Helix `[editor]` key   | Target in IntelliJ / plugin           | Description                                                                                              |
+|------------------------|---------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `line-number`          | `HelixLineNumberMode`                 | Gutter numbering: `"absolute"`, `"relative"` (hybrid), `"hybrid"`, `"pure-relative"`, `"smart"`, `"off"` |
+| `escape-mode`          | `HelixEscapeMode`                     | Escape behavior in Normal mode: `"helix"` (default), `"progressive"`, `"collapse-and-keep-primary"`      |
+| `scrolloff`            | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
+| `cursorline`           | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
+| `rulers`               | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
+| `color-modes`          | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |
+| `cursor-tint`          | Dynamic caret color                   | Editor caret color matches current mode                                                                  |
+| `cursor-shape.normal`  | `CaretVisualAttributes.Shape`         | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `cursor-shape.insert`  | `CaretVisualAttributes.Shape`         | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `cursor-shape.select`  | `CaretVisualAttributes.Shape`         | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `search.smart-case`    | `HelixSearchManager`                  | Case-insensitive unless query contains uppercase characters                                              |
+| `search.wrap-around`   | `HelixSearchManager`                  | Wrap around buffer boundaries during search                                                              |
+| `soft-wrap.enable`     | `EditorSettings.isUseSoftWraps`       | Enable soft wrapping                                                                                     |
+| `whitespace.render`    | `EditorSettings.isWhitespacesShown`   | Render whitespace characters (`"all"`, `"none"`)                                                         |
+| `indent-guides.render` | `EditorSettings.isIndentGuidesShown`  | Show indentation guide lines                                                                             |
+| `jump-label-alphabet`  | `HelixJumpToWord`                     | Custom character sequence for `gw` word jump badges                                                      |
+| `bufferline`           | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"`)                                                 |
 
 ##### Non-Destructive Precedence Hierarchy
 

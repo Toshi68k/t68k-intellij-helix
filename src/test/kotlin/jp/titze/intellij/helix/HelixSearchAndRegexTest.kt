@@ -26,6 +26,8 @@ import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.settings.HelixEscapeMode
+import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixPromptBar
@@ -44,10 +46,12 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
     override fun setUp() {
         super.setUp()
         HelixPromptHistory.clear()
+        HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
     }
 
     override fun tearDown() {
         HelixPromptHistory.clear()
+        HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
         if (myFixture.editor != null && !myFixture.editor.isDisposed) {
             HelixPromptBar.cancelActivePrompt(myFixture.editor)
             EditorSearchSession.get(myFixture.editor)?.close()
@@ -833,7 +837,21 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         EditorSearchSession.get(editor).shouldNotBeNull()
     }
 
+    fun testEscapeClosesEditorSearchSessionPreservingSelectionInHelixStandard() {
+        myFixture.configureByText("test.txt", "alpha beta gamma\n")
+        val editor = myFixture.editor
+        EditorSearchSession.start(editor, project)
+        editor.selectionModel.setSelection(0, 5)
+        EditorSearchSession.get(editor).shouldNotBeNull()
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        EditorSearchSession.get(editor).shouldBeNull()
+        editor.headerComponent.shouldBeNull()
+        editor.selectionModel.selectedText shouldBe "alpha"
+    }
+
     fun testEscapeInEditorClosesActiveEditorSearchSessionInNormalMode() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         myFixture.configureByText("test.txt", "alpha beta gamma\n")
         val editor = myFixture.editor
         EditorSearchSession.start(editor, project)
@@ -857,6 +875,7 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
     }
 
     fun testEscapeInEditorExitsInsertAndMultiCaretBeforeClosingEditorSearchSession() {
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         myFixture.configureByText("test.txt", "alpha beta gamma\n")
         val editor = myFixture.editor
         val state = HelixStateManager.getOrCreate(editor)

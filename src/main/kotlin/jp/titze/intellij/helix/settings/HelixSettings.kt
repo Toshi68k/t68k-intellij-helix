@@ -39,6 +39,25 @@ enum class HelixLineNavigationMode(val displayName: String) {
     VIM_STANDARD("Vim Standard (j/k: physical line, gj/gk: visual line)"),
 }
 
+enum class HelixEscapeMode(val displayName: String, val tomlValue: String) {
+    HELIX_STANDARD("Stock Helix (Esc preserves selections and carets; use ; / ,)", "helix"),
+    PROGRESSIVE("Progressive (Vim-style: Esc collapses selections, then extra carets)", "progressive"),
+    COLLAPSE_AND_KEEP_PRIMARY(
+        "Collapse & Keep Primary (Esc collapses selections and drops extra carets)",
+        "collapse-and-keep-primary",
+    ),
+    ;
+
+    companion object {
+        fun fromString(str: String): HelixEscapeMode? = when (str.trim().lowercase().replace('_', '-')) {
+            "helix", "helix-standard", "stock", "stock-helix", "standard" -> HELIX_STANDARD
+            "progressive", "vim", "vim-standard" -> PROGRESSIVE
+            "collapse-and-keep-primary", "collapse", "clear", "all" -> COLLAPSE_AND_KEEP_PRIMARY
+            else -> entries.firstOrNull { it.displayName.equals(str.trim(), ignoreCase = true) }
+        }
+    }
+}
+
 enum class HelixScratchSplitMode(val displayName: String) {
     INTERACTIVE("Interactive: Prompt for language / file type (NewScratchFile)"),
     EMPTY_BUFFER("Instant: Open empty plain-text buffer without prompt (NewScratchBuffer)"),
@@ -79,6 +98,7 @@ enum class HelixCliConfigFallbackMode(val displayName: String) {
 class HelixSettingsState {
     var searchUiMode: String = HelixSearchUiMode.STOCK_HELIX.name
     var lineNavigationMode: String = HelixLineNavigationMode.HELIX_STANDARD.name
+    var escapeMode: String = HelixEscapeMode.HELIX_STANDARD.name
     var lineNumberMode: String = HelixLineNumberMode.IDE_DEFAULT.name
     var scratchSplitMode: String = HelixScratchSplitMode.INTERACTIVE.name
     var jumpListMaxEntries: Int = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
@@ -126,6 +146,7 @@ class HelixSettingsState {
     var ctrlKeyOverrides: MutableMap<String, String> = mutableMapOf()
     var customConfigPath: String = ""
     var cliConfigFallbackMode: String = HelixCliConfigFallbackMode.KEYMAPS_ONLY.name
+    var lastSeenVersion: String = ""
 }
 
 @Service(Service.Level.APP)
@@ -135,6 +156,13 @@ class HelixSettingsState {
 )
 class HelixSettings : PersistentStateComponent<HelixSettingsState> {
     private var myState = HelixSettingsState()
+    private val pendingUpgradeNotices = mutableListOf<HelixUpgradeNotice>()
+
+    var lastSeenVersion: String
+        get() = myState.lastSeenVersion
+        set(value) {
+            myState.lastSeenVersion = value
+        }
 
     var searchUiMode: HelixSearchUiMode
         get() = try {
@@ -154,6 +182,16 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         }
         set(value) {
             myState.lineNavigationMode = value.name
+        }
+
+    var escapeMode: HelixEscapeMode
+        get() = try {
+            HelixEscapeMode.valueOf(myState.escapeMode)
+        } catch (_: Exception) {
+            HelixEscapeMode.HELIX_STANDARD
+        }
+        set(value) {
+            myState.escapeMode = value.name
         }
 
     var scratchSplitMode: HelixScratchSplitMode
@@ -416,8 +454,35 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
 
     override fun getState(): HelixSettingsState = myState
 
+    override fun noStateLoaded() {
+        myState = HelixSettingsState()
+        val currentVersion = pluginVersionProvider()?.trim().orEmpty()
+        if (currentVersion.isNotEmpty()) {
+            myState.lastSeenVersion = currentVersion
+        }
+        synchronized(pendingUpgradeNotices) {
+            pendingUpgradeNotices.clear()
+        }
+    }
+
     override fun loadState(state: HelixSettingsState) {
+        val previousVersion = state.lastSeenVersion
         myState = state
+        val currentVersion = pluginVersionProvider()?.trim().orEmpty()
+        if (currentVersion.isNotEmpty()) {
+            val applicable = HelixUpgradeNotices.collectApplicable(previousVersion, currentVersion)
+            synchronized(pendingUpgradeNotices) {
+                pendingUpgradeNotices.clear()
+                pendingUpgradeNotices.addAll(applicable)
+            }
+            myState.lastSeenVersion = currentVersion
+        }
+    }
+
+    fun drainPendingUpgradeNotices(): List<HelixUpgradeNotice> = synchronized(pendingUpgradeNotices) {
+        val drained = pendingUpgradeNotices.toList()
+        pendingUpgradeNotices.clear()
+        drained
     }
 
     var customConfigPath: String
@@ -443,6 +508,7 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         }
 
     companion object {
+        const val PLUGIN_ID = "jp.titze.helix"
         const val DEFAULT_WHICH_KEY_SNIPPET_MAX_LENGTH = 32
         const val DEFAULT_JUMP_LIST_MAX_ENTRIES = 100
         const val MIN_JUMP_LIST_ENTRIES = 10
@@ -451,6 +517,30 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         const val DEFAULT_PROMPT_HISTORY_MAX_ENTRIES = 100
         const val MIN_PROMPT_HISTORY_ENTRIES = 10
         const val MAX_PROMPT_HISTORY_ENTRIES = 500
+
+        private const val PLUGIN_ID_TAG = "<id>$PLUGIN_ID</id>"
+        private val CDATA_SECTION_REGEX = Regex("<(description|change-notes)>[\\s\\S]*?</\\1>")
+        private val VERSION_TAG_REGEX = Regex("<version>([^<]+)</version>")
+
+        private val cachedInstalledVersion: String? by lazy { readInstalledPluginVersion() }
+
+        internal var pluginVersionProvider: () -> String? = { cachedInstalledVersion }
+
+        internal fun readInstalledPluginVersion(): String? {
+            val urls = HelixSettings::class.java.classLoader?.getResources("META-INF/plugin.xml") ?: return null
+            while (urls.hasMoreElements()) {
+                val raw = try {
+                    urls.nextElement().openStream().use { it.bufferedReader().readText() }
+                } catch (_: Exception) {
+                    continue
+                }
+                val stripped = CDATA_SECTION_REGEX.replace(raw, "")
+                if (stripped.contains(PLUGIN_ID_TAG)) {
+                    return VERSION_TAG_REGEX.find(stripped)?.groupValues?.get(1)?.trim()
+                }
+            }
+            return null
+        }
 
         val instance: HelixSettings
             get() {
