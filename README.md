@@ -17,7 +17,7 @@ combining the authentic Helix selection-first workflow with native IntelliJ IDEA
 - **Target IDE**: IntelliJ IDEA 2025.1+ (Community & Ultimate) and JetBrains IDEs
 
 > [!WARNING]
-> **Beta Notice**: I have been using this plugin daily for real work for several weeks; however, it is still considered
+> **Beta Notice**: I have been using this plugin daily for real work for several months; however, it is still considered
 > **beta** software and might contain bugs or incorrect behavior. Feedback and issue reports are warmly welcomed on 
 > [GitHub Issues](https://github.com/Toshi68k/t68k-intellij-helix/issues), but please don't flood me with AI slop!
 

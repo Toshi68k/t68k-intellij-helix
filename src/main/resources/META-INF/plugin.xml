@@ -13,7 +13,7 @@
 </p>
 
 <div style="background-color: #fff9db; border: 1px solid #f59f00; padding: 10px 14px; margin-bottom: 14px; color: #212529;">
-  <b>Beta Notice:</b> I have been using this plugin for real work for several weeks; however, it is considered <b>beta</b> and might still contain bugs or incorrect behavior. Feedback and issue reports are warmly welcomed on <a href="https://github.com/Toshi68k/t68k-intellij-helix/issues">GitHub</a>, but please don't flood me with AI slop!
+  <b>Beta Notice:</b> I have been using this plugin for real work for several months; however, it is considered <b>beta</b> and might still contain bugs or incorrect behavior. Feedback and issue reports are warmly welcomed on <a href="https://github.com/Toshi68k/t68k-intellij-helix/issues">GitHub</a>, but please don't flood me with AI slop!
 </div>
 
 <h3>The Selection-First Paradigm</h3>
@@ -28,11 +28,11 @@
 <ul>
   <li>
     <b>Interactive Which-Key Popups:</b> 
-    Pressing <kbd>Space</kbd> (with dedicated refactor <code>space m</code>, test <code>space t</code>, VCS <code>space v</code>, and Harpoon <code>space H</code> submenus), <code>g</code>, <code>m</code>, <code>[</code>, <code>]</code>, <code>z</code>, <code>Z</code>, <code>Ctrl+w</code>, or <code>"</code> reveals an instant visual chord menu in authentic <code>snake_case</code>. Live register contents preview on <code>"</code> and <kbd>Ctrl+r</kbd>. Press <kbd>Tab</kbd> to inspect underlying IntelliJ Action IDs in real time, or bypass the popup entirely with rapid muscle memory.
+    Pressing <kbd>Space</kbd> (with dedicated refactor <code>space m</code>, test <code>space t</code>, VCS <code>space v</code>, DAP debug <code>space G</code>, and Harpoon <code>space H</code> submenus, plus <code>Space</code> / <code>space W</code> dynamic Tool Window Switcher), <code>g</code>, <code>m</code>, <code>[</code>, <code>]</code>, <code>z</code>, <code>Z</code>, <code>Ctrl+w</code>, or <code>"</code> reveals an instant visual chord menu in authentic <code>snake_case</code> with highlighted submenu keycaps. Live register contents preview on <code>"</code> and <kbd>Ctrl+r</kbd>. Press <kbd>Tab</kbd> to inspect underlying IntelliJ Action IDs in real time, or bypass the popup entirely with rapid muscle memory.
   </li>
   <li>
     <b>Harpoon-Style Quick Slots &amp; Bookmarks Integration:</b> 
-    Deterministic 2-keystroke jumps to pinned working slots (<code>space + 1..5</code>), dynamic shift tracking via <code>RangeMarker</code>, and an interactive floating card UI (<code>space + H H</code> / <code>:harpoon</code>) with code snippet previews, pinning (<code>a</code>), unpinning (<code>d</code>), and live slot reordering (<kbd>Shift+J</kbd>/<kbd>Shift+K</kbd>). Seamlessly bridges IntelliJ native bookmarks (<code>:bookmarks</code>, <code>:bookmark-toggle</code>).
+    Deterministic 2-keystroke jumps to pinned working slots (<code>space + 1..5</code>), persistent across IDE restarts and Git branch switches (preserving absent branch slots as <code>[other branch]</code>) with dynamic <code>RangeMarker</code> shift tracking, and an interactive floating card UI (<code>space + H H</code> / <code>:harpoon</code>) with code snippet previews, pinning (<code>a</code>), unpinning (<code>d</code>), and live slot reordering (<kbd>Shift+J</kbd>/<kbd>Shift+K</kbd>). Seamlessly bridges IntelliJ native bookmarks (<code>:bookmarks</code>, <code>:bookmark-toggle</code>).
   </li>
   <li>
     <b>Dedicated Test &amp; VCS Leader Keymaps:</b> 
@@ -40,19 +40,23 @@
   </li>
   <li>
     <b>Tool Windows Modal Navigation (Experimental):</b> 
-    Modal Helix keyboard navigation (<code>j</code>/<code>k</code>, <code>h</code>/<code>l</code>, <code>gg</code>/<code>ge</code>, <code>Ctrl+d</code>/<code>Ctrl+u</code>, native speed search <code>/</code>, <code>n</code>/<code>N</code>) across Project view, Git log, Structure, Problems, and tool window trees, lists, and tables.
+    Modal Helix keyboard navigation (<code>j</code>/<code>k</code>, <code>h</code>/<code>l</code>, <code>gg</code>/<code>ge</code>, <code>Ctrl+d</code>/<code>Ctrl+u</code>, native forward/backward speed search <code>/</code> / <code>?</code> with two-step <kbd>Enter</kbd> confirmation, <code>n</code>/<code>N</code>), dynamic <kbd>Space</kbd> / <code>space W</code> Tool Window Switcher (including inside <code>Terminal</code> via keymap), <code>Ctrl+w</code> focus jumping across editor and tool-window boundaries, and VCS Commit shortcuts (<code>s</code> stage/toggle, <code>d</code> diff, <code>e</code> edit, <code>c</code> commit message) across Project view, Git log, Structure, Problems, and tool window trees, lists, and tables.
   </li>
   <li>
-    <b>Configurable Keymaps &amp; Editor Options (<code>config.toml</code> / <code>intellij.toml</code>):</b> 
-    Authentic Helix key rebinding and <code>[editor]</code> table configuration via <code>~/.config/helix/intellij.toml</code> (or fallback <code>config.toml</code>) with a zero-dependency pure Kotlin TOML parser. Supports multi-command macros, direct IntelliJ actions (<code>:action &lt;ActionId&gt;</code>), key unbinding (<code>"no_op"</code>), 3-way CLI fallback policy, and automatic VFS live reloading on save without restarting the IDE.
+    <b>Read-Only Viewers &amp; Diff Left/Base Panes:</b> 
+    Full Normal and Select mode navigation, text-object selection, multi-caret grooming, and yanking (<code>y</code>, <code>space y</code>) in read-only buffers, decompiled files, and diff left/base panes with automatic write guards and non-intrusive read-only notices.
+  </li>
+  <li>
+    <b>Configurable Keymaps &amp; Editor Options (<code>intellij.toml</code> / <code>config.toml</code>):</b> 
+    Authentic Helix key rebinding and <code>[editor]</code> table configuration via global <code>~/.config/helix/intellij.toml</code> (or fallback <code>config.toml</code>) and project-local <code>.helix/intellij.toml</code> overrides with multi-project isolation, project trust guards, and <code>:config-open-project</code>. Powered by a zero-dependency pure Kotlin TOML parser supporting multi-command macros, direct IntelliJ actions (<code>:action &lt;ActionId&gt;</code>), function keys &amp; modifier chords (<code>F1</code>–<code>F24</code>, <code>S-F13</code>, <code>C-F12</code>), key unbinding (<code>"no_op"</code>), <code>escape-mode</code>, 3-way CLI fallback policy, and automatic VFS live reloading on save without restarting the IDE.
   </li>
   <li>
     <b>Visual Keymap Customizer &amp; Conflict Detection:</b> 
-    Interactive Keybindings Explorer in Settings with chord filters, real-time search, shortcut recording (<i>Find by Shortcut...</i>), provenance badges, and trie prefix conflict/shadowing diagnostics. Add, edit, reset, or disable shortcuts via a modal dialog with safe, non-destructive TOML persistence.
+    Interactive Keybindings Explorer in Settings with chord filters, real-time search, shortcut recording (<i>Find by Shortcut...</i>), global and <code>[Custom: Project]</code> provenance badges, and trie prefix conflict/shadowing diagnostics. Add, edit, reset, or disable shortcuts via a modal dialog with safe, non-destructive TOML persistence.
   </li>
   <li>
-    <b>Native Multi-Caret &amp; Piece-Wise Registers:</b> 
-    Add cursors vertically (<code>Alt+C</code> / <code>C</code>), split on regex patterns or newlines (<code>s</code>, <code>S</code>, <code>Alt+s</code>), filter selections (<code>K</code>, <code>Alt+K</code>), select occurrences (<code>add_selection_next</code> / <code>select_all_occurrences</code>), and align into columns (<code>&amp;</code>). Supports named (<code>"a</code>–<code>"z</code>), clipboard (<code>"+</code>), black hole (<code>"_</code>), selection-index (<code>"#</code>), and last insert (<code>".</code>) registers with authentic 1:1 piece-wise multi-caret pasting.
+    <b>Native Multi-Caret, Jump Badges &amp; Piece-Wise Registers:</b> 
+    Jump or drop sticky carets via visible 1–2 letter badges (<code>gw</code> / <code>gW</code>) with <kbd>Tab</kbd> granularity cycling (<code>Word</code> → <code>Subword</code> → <code>Line Start</code> → <code>Line End</code>), add cursors vertically (<code>Alt+C</code> / <code>C</code>), split on regex patterns or newlines (<code>s</code>, <code>S</code>, <code>Alt+s</code>), filter or skip occurrences (<code>K</code>, <code>Alt+K</code>, <code>:keep-every</code>, <code>:drop-every</code>, <code>skip_selection_next</code> / <code>prev</code> with smart-case parity), select occurrences (<code>add_selection_next</code> / <code>select_all_occurrences</code>), and align into columns (<code>&amp;</code>). Supports named (<code>"a</code>–<code>"z</code>), clipboard (<code>"+</code>), black hole (<code>"_</code>), selection-index (<code>"#</code>), and last insert (<code>".</code>) registers with stock-Helix piece-wise pasting (<code>p</code>, <code>P</code>, <code>R</code>) and cycling paste/replace (<code>:paste-cycle</code>, <code>:paste-cycle-before</code>, <code>:replace-cycle</code>).
   </li>
   <li>
     <b>Helix Inline Macros (<code>@</code> Syntax) &amp; Macro Picker:</b> 
@@ -67,12 +71,12 @@
     Expand/shrink selection by syntax tree scope (<code>Alt+o</code> / <code>Alt+i</code>), navigate AST sibling elements (<code>Alt+p</code> / <code>Alt+n</code>), move to parent boundaries (<code>Alt+b</code> / <code>Alt+e</code>), or jump between functions, diagnostics, comments, VCS changes, paragraphs, and XML elements via <code>[</code> and <code>]</code> chords.
   </li>
   <li>
-    <b>Helix Gutter Line Numbers &amp; Visual Modes:</b> 
-    Full Helix line number support: <code>Absolute</code>, <code>Relative</code>, <code>Hybrid</code> (Helix default), <code>Pure-Relative</code>, and <code>Smart</code> (relative in Normal/Select mode with automatic absolute fallback in Insert mode). Mode-colored status bar pills (Indigo Normal, Emerald Insert, Magenta Select), dynamic editor cursor tinting (<code>cursor-tint = true</code>), and flash-on-yank feedback.
+    <b>Helix Gutter Line Numbers, Visual Modes &amp; Escape Behavior:</b> 
+    Full Helix line number support: <code>Absolute</code>, <code>Relative</code>, <code>Hybrid</code> (Helix default), <code>Pure-Relative</code>, and <code>Smart</code> (relative in Normal/Select mode with automatic absolute fallback in Insert mode). Adaptive <code>Sync with IDE</code> and <code>Dark (Neutral Charcoal)</code> overlay themes alongside <code>Dark (Classic Indigo)</code> and <code>Light</code>, mode-colored status bar pills (Indigo Normal, Emerald Insert, Magenta Select) with primary selection index (<code>sel 2/4</code>), dynamic editor cursor tinting (<code>cursor-tint = true</code>), flash-on-yank feedback, and stock-Helix <kbd>Escape</kbd> behavior by default (configurable as <code>Stock Helix</code>, <code>Progressive</code>, or <code>Collapse &amp; Keep Primary</code>).
   </li>
   <li>
-    <b>Helix Command Palette &amp; Shell Filters (<code>:</code>):</b> 
-    Fast fuzzy completion for buffer actions, shell piping (<code>|</code>, <code>!</code>, <code>$</code>), numeric sorting (<code>:sort -n</code>), window &amp; scratch splits (<code>Ctrl+w n s</code> / <code>n v</code>), view maximization (<code>:maximize-view</code>), tab management (<code>:close-to-right</code>, <code>:close-unmodified</code>, <code>:reopen-closed-tab</code>), Git commands (<code>:branches</code>, <code>:blame</code>, <code>:diff</code>, <code>:commit</code>), DAP debugging, and runtime option controls (<code>:set-option</code>, <code>:toggle-option</code> for soft-wrap, inlay hints, whitespace, etc.).
+    <b>Helix Command Palette, Built-In Transforms &amp; Shell Filters (<code>:</code>):</b> 
+    Fast fuzzy completion with <kbd>Tab</kbd> parameter completion for buffer actions, instant plain-text scratch buffers (<code>:new-buffer</code> / <code>:new buffer</code>), shell piping (<code>|</code>, <code>!</code>, <code>$</code>), zero-fork multi-caret transforms (<code>:case-camel</code>, <code>:case-snake</code>, <code>:case-kebab</code>, <code>:case-pascal</code>, <code>:case-screaming</code>, <code>:seq</code>, <code>:alpha</code>, <code>:uuid</code>, <code>:unique</code>, <code>:reverse</code>, <code>:sort</code>), window &amp; scratch splits (<code>Ctrl+w n s</code> / <code>n v</code>), view maximization (<code>:maximize-view</code>), tab management (<code>:close-to-right</code>, <code>:close-unmodified</code>, <code>:reopen-closed-tab</code>), Git commands (<code>:branches</code>, <code>:blame</code>, <code>:diff</code>, <code>:commit</code>), DAP debugging, and runtime option controls (<code>:set-option</code>, <code>:toggle-option</code> for soft-wrap, inlay hints, whitespace, etc.).
   </li>
 </ul>
 
