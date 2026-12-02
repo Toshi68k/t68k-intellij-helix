@@ -10,6 +10,7 @@ import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.settings.HelixCursorShape
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import java.io.File
@@ -92,6 +93,7 @@ object HelixEditorOptions {
         register(InlayHintsOptionDef)
         register(StickyContextOptionDef)
         register(BreadcrumbsOptionDef)
+        register(EscapeModeOptionDef)
     }
 
     private fun register(def: EditorOptionDef<*>) {
@@ -193,6 +195,7 @@ object HelixEditorOptions {
             "search.smart-case" -> if (value is Boolean) settings.searchSmartCase = value
             "search.wrap-around" -> if (value is Boolean) settings.searchWrapAround = value
             "jump-label-alphabet" -> if (value is String) settings.jumpLabelAlphabet = value
+            "escape-mode" -> if (value is HelixEscapeMode) settings.escapeMode = value
         }
     }
 
@@ -636,5 +639,24 @@ object HelixEditorOptions {
             }
             return true
         }
+    }
+
+    object EscapeModeOptionDef : EditorOptionDef<HelixEscapeMode> {
+        override val key: String = "escape-mode"
+        override val aliases: List<String> = listOf("esc-mode")
+
+        override fun parse(raw: Any?): HelixEscapeMode? = when (raw) {
+            is HelixEscapeMode -> raw
+            is String -> HelixEscapeMode.fromString(raw)
+            else -> null
+        }
+
+        override fun validate(raw: Any?): String? = if (parse(raw) != null) {
+            null
+        } else {
+            "Invalid escape-mode '$raw' (expected 'helix', 'progressive', or 'collapse-and-keep-primary')"
+        }
+
+        override fun apply(value: HelixEscapeMode, editor: Editor?): Boolean = true
     }
 }

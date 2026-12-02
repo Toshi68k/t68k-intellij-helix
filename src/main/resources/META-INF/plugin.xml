@@ -125,6 +125,9 @@
         <editorFactoryListener implementation="jp.titze.intellij.helix.editor.HelixEditorListener"/>
         <statusBarWidgetFactory implementation="jp.titze.intellij.helix.ui.HelixStatusBarWidgetFactory"
                                 id="jp.titze.intellij.helix.status"/>
+        <notificationGroup id="Helix Keymap"
+                           displayType="STICKY_BALLOON"
+                           key="notification.group.name"/>
         <applicationConfigurable parentId="tools"
                                  instance="jp.titze.intellij.helix.settings.HelixConfigurable"
                                  id="jp.titze.intellij.helix.settings"

@@ -22,6 +22,7 @@ class HelixConfigurable :
     val behaviorPanel = HelixBehaviorPanel()
 
     private var tabbedPane: JBTabbedPane? = null
+    private var pendingTabIndex: Int? = null
 
     override fun getId(): String = "jp.titze.intellij.helix.settings"
 
@@ -35,7 +36,23 @@ class HelixConfigurable :
 
         tabbedPane = tabs
         reset()
+        pendingTabIndex?.let { index ->
+            if (tabs.tabCount > index) {
+                tabs.selectedIndex = index
+            }
+            pendingTabIndex = null
+        }
         return tabs
+    }
+
+    fun selectBehaviorTab() {
+        val tabs = tabbedPane
+        if (tabs != null && tabs.tabCount > BEHAVIOR_TAB_INDEX) {
+            tabs.selectedIndex = BEHAVIOR_TAB_INDEX
+            pendingTabIndex = null
+        } else {
+            pendingTabIndex = BEHAVIOR_TAB_INDEX
+        }
     }
 
     private fun createScrollPane(content: JComponent): JBScrollPane {
@@ -71,5 +88,10 @@ class HelixConfigurable :
         appearancePanel.disposeUIResources()
         behaviorPanel.disposeUIResources()
         tabbedPane = null
+        pendingTabIndex = null
+    }
+
+    companion object {
+        private const val BEHAVIOR_TAB_INDEX = 2
     }
 }

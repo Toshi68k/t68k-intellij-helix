@@ -15,6 +15,7 @@ import jp.titze.intellij.helix.config.HelixConfigModifier
 import jp.titze.intellij.helix.config.HelixConfigResult
 import jp.titze.intellij.helix.config.HelixConfigWatcher
 import jp.titze.intellij.helix.config.HelixTomlParser
+import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
@@ -1197,6 +1198,115 @@ class HelixKeymapTest : BasePlatformTestCase() {
             projectToml.delete()
             helixDir.delete()
             HelixConfigLoader.unloadProjectConfig(project)
+        }
+    }
+
+    fun testProjectLifecycleUnloadsProjectConfigOnDispose() {
+        val basePath = project.basePath ?: error("Project basePath missing")
+        val helixDir = File(basePath, ".helix")
+        helixDir.mkdirs()
+        val projectToml = File(helixDir, "intellij.toml")
+        projectToml.writeText(
+            """
+            [keys.normal]
+            "C-s" = ":action SaveAll"
+            """.trimIndent(),
+        )
+
+        try {
+            HelixConfigLoader.loadProjectConfig(project, projectToml)
+            val strokeCs = HelixKeyStroke.fromString("C-s")
+            val loaded = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(strokeCs), project)
+            loaded.shouldBeInstanceOf<HelixKeymapResult.Leaf>()
+            loaded.command shouldBe ":action SaveAll"
+
+            val service = project.getService(jp.titze.intellij.helix.editor.HelixProjectLifecycle::class.java)
+            service.shouldNotBeNull()
+
+            jp.titze.intellij.helix.editor.HelixProjectLifecycle(project).dispose()
+
+            val unloaded = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(strokeCs), project)
+            if (unloaded is HelixKeymapResult.Leaf) {
+                unloaded.command shouldBe "save_selection"
+            }
+        } finally {
+            projectToml.delete()
+            helixDir.delete()
+            HelixConfigLoader.unloadProjectConfig(project)
+        }
+    }
+
+    fun testNormalModeCommand() {
+        myFixture.configureByText("test.txt", "hello world")
+        val editor = myFixture.editor
+        val state = HelixStateManager.getOrCreate(editor)
+
+        // From SELECT mode with selection: normal_mode enters NORMAL and preserves selection
+        state.setMode(HelixMode.SELECT)
+        editor.selectionModel.setSelection(0, 5)
+        HelixCommandRegistry.execute("normal_mode", editor).shouldBeTrue()
+        state.mode shouldBe HelixMode.NORMAL
+        editor.selectionModel.selectedText shouldBe "hello"
+
+        // From NORMAL mode: normal_mode stays NORMAL and preserves selection
+        HelixCommandRegistry.execute("normal_mode", editor).shouldBeTrue()
+        state.mode shouldBe HelixMode.NORMAL
+        editor.selectionModel.selectedText shouldBe "hello"
+
+        // From INSERT mode: normal_mode enters NORMAL and collapses selection
+        state.setMode(HelixMode.INSERT)
+        editor.selectionModel.setSelection(0, 5)
+        HelixCommandRegistry.execute("normal_mode", editor).shouldBeTrue()
+        state.mode shouldBe HelixMode.NORMAL
+        editor.selectionModel.hasSelection().shouldBeFalse()
+    }
+
+    fun testModeScopedTomlListMacrosDoNotCollide() {
+        myFixture.configureByText("test.txt", "alpha beta\ngamma delta")
+        val editor = myFixture.editor
+        val state = HelixStateManager.getOrCreate(editor)
+
+        val tempFile = File.createTempFile("helix-mode-macro-", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                esc = ["collapse_selection", "keep_primary_selection"]
+
+                [keys.select]
+                esc = ["normal_mode", "collapse_selection"]
+                """.trimIndent(),
+            )
+            val result = HelixConfigLoader.loadConfig(tempFile)
+            result.errors.isEmpty().shouldBeTrue()
+            result.bindingCount shouldBe 2
+
+            val escStroke = HelixKeyStroke.fromString("esc")
+            val normalRes = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(escStroke), project)
+            val selectRes = HelixKeymapManager.resolve(HelixMode.SELECT, listOf(escStroke), project)
+            normalRes.shouldBeInstanceOf<HelixKeymapResult.Leaf>()
+            selectRes.shouldBeInstanceOf<HelixKeymapResult.Leaf>()
+            (normalRes.command != selectRes.command).shouldBeTrue()
+
+            // Verify SELECT esc keeps both carets when collapsing (only normal_mode + collapse_selection)
+            state.setMode(HelixMode.SELECT)
+            editor.caretModel.primaryCaret.setSelection(0, 5)
+            val second = editor.caretModel.addCaret(editor.offsetToVisualPosition(11))
+            second.shouldNotBeNull()
+            second.setSelection(11, 16)
+
+            HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+            state.mode shouldBe HelixMode.NORMAL
+            editor.caretModel.caretCount shouldBe 2
+            editor.caretModel.allCarets.none { it.hasSelection() }.shouldBeTrue()
+
+            // Verify NORMAL esc collapses and drops secondary caret
+            editor.caretModel.primaryCaret.setSelection(0, 5)
+            HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+            editor.caretModel.caretCount shouldBe 1
+            editor.selectionModel.hasSelection().shouldBeFalse()
+        } finally {
+            tempFile.delete()
         }
     }
 }

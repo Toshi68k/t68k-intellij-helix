@@ -19,6 +19,7 @@ import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -29,6 +30,7 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         super.setUp()
         jp.titze.intellij.helix.keymap.HelixShortcutPolicy.macOverride = true
         HelixSettings.instance.activateInReadOnlyViewers = true
+        HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
         HelixEditorEligibility.onReadOnlyNotice = null
         HelixRegisterManager.clear()
         jp.titze.intellij.helix.motion.HelixMotionHistory.lastMotion = null
@@ -39,6 +41,7 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         jp.titze.intellij.helix.editor.HelixEditorActionHandler.uninstall()
         jp.titze.intellij.helix.keymap.HelixShortcutPolicy.macOverride = null
         HelixSettings.instance.activateInReadOnlyViewers = true
+        HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
         HelixEditorEligibility.onReadOnlyNotice = null
         HelixRegisterManager.clear()
         jp.titze.intellij.helix.motion.HelixMotionHistory.lastMotion = null
@@ -1545,7 +1548,12 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         HelixStateManager.getOrCreate(editor).mode shouldBe HelixMode.NORMAL
         editor.caretModel.primaryCaret.selectedText shouldBe "hello "
 
-        // 2nd Escape: in NORMAL mode, collapses selection
+        // 2nd Escape under HELIX_STANDARD: in NORMAL mode, selection still preserved
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        editor.caretModel.primaryCaret.selectedText shouldBe "hello "
+
+        // Under PROGRESSIVE mode, Escape in NORMAL mode collapses selection
+        HelixSettings.instance.escapeMode = HelixEscapeMode.PROGRESSIVE
         HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
         editor.caretModel.primaryCaret.hasSelection().shouldBeFalse()
     }

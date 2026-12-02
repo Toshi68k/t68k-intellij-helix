@@ -5,6 +5,8 @@ package jp.titze.intellij.helix.editor
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.project.Project
+import jp.titze.intellij.helix.config.HelixConfigLoader
 
 /**
  * Application-level service managing plugin lifecycle and dynamic unloading.
@@ -17,7 +19,7 @@ import com.intellij.openapi.components.Service
 class HelixPluginLifecycle : Disposable {
 
     init {
-        jp.titze.intellij.helix.config.HelixConfigLoader.loadConfig()
+        HelixConfigLoader.loadConfig()
     }
 
     override fun dispose() {
@@ -25,5 +27,16 @@ class HelixPluginLifecycle : Disposable {
         HelixTypedActionHandler.uninstall()
         HelixEditorActionHandler.uninstall()
         HelixEditorEligibility.deactivateAll()
+    }
+}
+
+/**
+ * Project-level service acting as the [Disposable] parent for project-scoped Helix resources,
+ * ensuring project configuration is unloaded when the project closes or the plugin unloads.
+ */
+@Service(Service.Level.PROJECT)
+class HelixProjectLifecycle(private val project: Project) : Disposable {
+    override fun dispose() {
+        HelixConfigLoader.unloadProjectConfig(project)
     }
 }

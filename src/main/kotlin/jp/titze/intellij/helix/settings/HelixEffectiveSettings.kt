@@ -161,6 +161,7 @@ object HelixEffectiveSettings {
             "soft-wrap.enable" -> getEffectiveSoftWrap(project)
             "whitespace.render" -> getEffectiveWhitespaceRender(project)
             "indent-guides.render" -> getEffectiveIndentGuides(project)
+            "escape-mode" -> getEffectiveEscapeMode(project)
             else -> null
         }
     }
@@ -258,6 +259,12 @@ object HelixEffectiveSettings {
         return null
     }
 
+    fun getEffectiveEscapeMode(project: Project? = null): HelixEscapeMode {
+        sessionOverrides["escape-mode"]?.let { if (it is HelixEscapeMode) return it }
+        getOverride("escape-mode", project)?.value?.let { if (it is HelixEscapeMode) return it }
+        return HelixSettings.instance.escapeMode
+    }
+
     // Properties for global/default queries
 
     val lineNumberMode: HelixLineNumberMode get() = getEffectiveLineNumberMode(null)
@@ -270,11 +277,7 @@ object HelixEffectiveSettings {
     val searchWrapAround: Boolean get() = getEffectiveSearchWrapAround(null)
     val jumpLabelAlphabet: String get() = getEffectiveJumpLabelAlphabet(null)
     val scrolloff: Int? get() = getEffectiveScrolloff(null)
-    val cursorline: Boolean? get() = getEffectiveCursorline(null)
-    val rulers: List<Int> get() = getEffectiveRulers(null)
-    val softWrap: Boolean? get() = getEffectiveSoftWrap(null)
-    val whitespaceRender: Boolean? get() = getEffectiveWhitespaceRender(null)
-    val indentGuides: Boolean? get() = getEffectiveIndentGuides(null)
+    val escapeMode: HelixEscapeMode get() = getEffectiveEscapeMode(null)
 
     fun applyAllToEditor(editor: Editor) {
         if (editor.isDisposed) return

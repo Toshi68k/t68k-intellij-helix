@@ -3,6 +3,9 @@
 
 package jp.titze.intellij.helix.settings
 
+import com.intellij.notification.Notification
+import com.intellij.notification.NotificationType
+import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -15,7 +18,9 @@ import jp.titze.intellij.helix.config.OptionStatus
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.keymap.HelixKeyContext
 import jp.titze.intellij.helix.keymap.HelixKeyOwner
+import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixShortcutPolicy
+import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.ui.HelixTheme
 
 class HelixSettingsTest : BasePlatformTestCase() {
@@ -25,6 +30,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         val settings = HelixSettings.instance
         settings.searchUiMode = HelixSearchUiMode.STOCK_HELIX
         settings.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
+        settings.escapeMode = HelixEscapeMode.HELIX_STANDARD
         settings.lineNumberMode = HelixLineNumberMode.IDE_DEFAULT
         settings.jumpListMaxEntries = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
         settings.promptHistoryMaxEntries = HelixSettings.DEFAULT_PROMPT_HISTORY_MAX_ENTRIES
@@ -48,6 +54,10 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.toolWindowCommitSpaceSwitcher = true
         settings.activateInReadOnlyViewers = true
         settings.cliConfigFallbackMode = HelixCliConfigFallbackMode.KEYMAPS_ONLY
+        settings.lastSeenVersion = ""
+        settings.drainPendingUpgradeNotices()
+        HelixUpgradeNotices.notificationDisplayer = null
+        HelixKeymapManager.resetToDefaults()
         HelixEffectiveSettings.clearAllOverrides()
         jp.titze.intellij.helix.ui.HelixPromptHistory.clear()
         super.tearDown()
@@ -57,6 +67,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         val settings = HelixSettings.instance
         settings.searchUiMode shouldBe HelixSearchUiMode.STOCK_HELIX
         settings.lineNavigationMode shouldBe HelixLineNavigationMode.HELIX_STANDARD
+        settings.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
         settings.jumpListMaxEntries shouldBe 100
         settings.promptHistoryMaxEntries shouldBe 100
         settings.colorTheme shouldBe HelixColorTheme.SYNC
@@ -236,6 +247,12 @@ class HelixSettingsTest : BasePlatformTestCase() {
         configurable.reset()
         configurable.isModified.shouldBeFalse()
 
+        settings.escapeMode = HelixEscapeMode.PROGRESSIVE
+        configurable.isModified.shouldBeTrue()
+
+        configurable.reset()
+        configurable.isModified.shouldBeFalse()
+
         configurable.disposeUIResources()
     }
 
@@ -248,6 +265,64 @@ class HelixSettingsTest : BasePlatformTestCase() {
 
         settings.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
         settings.lineNavigationMode shouldBe HelixLineNavigationMode.HELIX_STANDARD
+    }
+
+    fun testEscapeModePersistenceAndPanel() {
+        val settings = HelixSettings.instance
+        settings.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
+
+        settings.escapeMode = HelixEscapeMode.PROGRESSIVE
+        settings.escapeMode shouldBe HelixEscapeMode.PROGRESSIVE
+
+        settings.escapeMode = HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+        settings.escapeMode shouldBe HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+
+        HelixEscapeMode.fromString("helix") shouldBe HelixEscapeMode.HELIX_STANDARD
+        HelixEscapeMode.fromString("progressive") shouldBe HelixEscapeMode.PROGRESSIVE
+        HelixEscapeMode.fromString("collapse-and-keep-primary") shouldBe HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY
+
+        val behaviorPanel = HelixBehaviorPanel()
+        try {
+            behaviorPanel.reset(settings)
+            behaviorPanel.collapseAllEscapeRadio?.isSelected?.shouldBeTrue()
+            behaviorPanel.isModified(settings).shouldBeFalse()
+
+            behaviorPanel.progressiveEscapeRadio?.isSelected = true
+            behaviorPanel.isModified(settings).shouldBeTrue()
+            behaviorPanel.apply(settings)
+            settings.escapeMode shouldBe HelixEscapeMode.PROGRESSIVE
+            behaviorPanel.isModified(settings).shouldBeFalse()
+
+            // TOML override locks radio buttons and shows provenance notice
+            val overrides = mapOf(
+                "escape-mode" to HelixOptionOverride(
+                    key = "escape-mode",
+                    value = HelixEscapeMode.HELIX_STANDARD,
+                    rawValueString = "helix",
+                    sourceFile = java.io.File("/path/to/intellij.toml"),
+                    lineNumber = 4,
+                    status = OptionStatus.APPLIED,
+                ),
+            )
+            HelixEffectiveSettings.applyTomlOverrides(overrides)
+            behaviorPanel.reset(settings)
+
+            behaviorPanel.helixEscapeRadio?.isEnabled?.shouldBeFalse()
+            behaviorPanel.progressiveEscapeRadio?.isEnabled?.shouldBeFalse()
+            behaviorPanel.collapseAllEscapeRadio?.isEnabled?.shouldBeFalse()
+            behaviorPanel.helixEscapeRadio?.isSelected?.shouldBeTrue()
+            behaviorPanel.escapeModeNotice?.isVisible?.shouldBeTrue()
+
+            HelixEffectiveSettings.clearTomlOverrides()
+            behaviorPanel.reset(settings)
+            behaviorPanel.helixEscapeRadio?.isEnabled?.shouldBeTrue()
+            behaviorPanel.progressiveEscapeRadio?.isEnabled?.shouldBeTrue()
+            behaviorPanel.collapseAllEscapeRadio?.isEnabled?.shouldBeTrue()
+            behaviorPanel.progressiveEscapeRadio?.isSelected?.shouldBeTrue()
+            behaviorPanel.escapeModeNotice?.isVisible?.shouldBeFalse()
+        } finally {
+            behaviorPanel.disposeUIResources()
+        }
     }
 
     fun testCustomJumpListCapacityEnforced() {
@@ -702,5 +777,164 @@ class HelixSettingsTest : BasePlatformTestCase() {
 
         panel.apply(settings)
         settings.toolWindowCommitSpaceSwitcher.shouldBeFalse()
+    }
+
+    fun testVersionComparisonAndDeclarativeUpgradeCatalog() {
+        (HelixUpgradeNotices.compareVersions("", "0.11.0") < 0).shouldBeTrue()
+        (HelixUpgradeNotices.compareVersions("0.10.1", "0.11.0") < 0).shouldBeTrue()
+        (HelixUpgradeNotices.compareVersions("0.10.2", "0.10.10") < 0).shouldBeTrue()
+        (HelixUpgradeNotices.compareVersions("0.11.0", "0.11.0") == 0).shouldBeTrue()
+        (HelixUpgradeNotices.compareVersions("0.11.0-SNAPSHOT", "0.11.0") == 0).shouldBeTrue()
+        (HelixUpgradeNotices.compareVersions("0.12.0", "0.11.0") > 0).shouldBeTrue()
+
+        val futureCatalog = HelixUpgradeNotices.notices + HelixUpgradeNotice(
+            id = "future-notice-0.12.0",
+            showIfLowerThan = "0.12.0",
+            title = { "Future" },
+            content = { "Future change" },
+        )
+
+        // Pre-0.11.0 dev build triggers nothing
+        HelixUpgradeNotices.collectApplicable("0.10.0", "0.10.1", futureCatalog).isEmpty().shouldBeTrue()
+
+        // Upgrading 0.10.1 -> 0.11.0 shows only the 0.11.0 Escape notice
+        HelixUpgradeNotices.collectApplicable("0.10.1", "0.11.0", futureCatalog)
+            .map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0")
+
+        // Upgrading 0.11.0 -> 0.12.0 shows only the 0.12.0 notice
+        HelixUpgradeNotices.collectApplicable("0.11.0", "0.12.0", futureCatalog)
+            .map { it.id } shouldBe listOf("future-notice-0.12.0")
+
+        // Upgrading directly from pre-tracking ("") -> 0.12.0 collects both
+        HelixUpgradeNotices.collectApplicable("", "0.12.0", futureCatalog)
+            .map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0", "future-notice-0.12.0")
+    }
+
+    fun testSettingsVersionLifecycleLoadStateAndNoStateLoaded() {
+        val originalProvider = HelixSettings.pluginVersionProvider
+        val settings = HelixSettings.instance
+        try {
+            HelixSettings.pluginVersionProvider = { "0.11.0" }
+
+            // Fresh install: noStateLoaded writes current version and queues zero notices
+            settings.noStateLoaded()
+            settings.lastSeenVersion shouldBe "0.11.0"
+            settings.drainPendingUpgradeNotices().isEmpty().shouldBeTrue()
+
+            // Existing user upgrading from pre-tracking (<= 0.10.1, missing lastSeenVersion)
+            settings.loadState(HelixSettingsState())
+            settings.lastSeenVersion shouldBe "0.11.0"
+            settings.drainPendingUpgradeNotices().map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0")
+
+            // Existing user upgrading from explicit 0.10.1 -> 0.11.0
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.10.1" })
+            settings.lastSeenVersion shouldBe "0.11.0"
+            settings.drainPendingUpgradeNotices().map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0")
+
+            // Subsequent startup on 0.11.0 does not re-queue the notice
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            settings.lastSeenVersion shouldBe "0.11.0"
+            settings.drainPendingUpgradeNotices().isEmpty().shouldBeTrue()
+        } finally {
+            HelixSettings.pluginVersionProvider = originalProvider
+        }
+    }
+
+    fun testEscapeUpgradeNoticeGuardsAndProgressiveAction() {
+        val originalProvider = HelixSettings.pluginVersionProvider
+        val settings = HelixSettings.instance
+        try {
+            HelixSettings.pluginVersionProvider = { "0.11.0" }
+            val displayed = mutableListOf<HelixUpgradeNotice>()
+            HelixUpgradeNotices.notificationDisplayer = { _, notice ->
+                displayed.add(notice)
+                true
+            }
+
+            // 1. Default upgrade from 0.10.1 displays once and drains on first project
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.10.1" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0")
+
+            // Second project startup sees empty drained queue
+            displayed.clear()
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+
+            // 2. Skip if escape-mode is overridden by TOML
+            HelixEffectiveSettings.applyTomlOverrides(
+                mapOf(
+                    "escape-mode" to HelixOptionOverride(
+                        key = "escape-mode",
+                        value = HelixEscapeMode.HELIX_STANDARD,
+                        rawValueString = "helix",
+                        sourceFile = java.io.File("/path/to/intellij.toml"),
+                        lineNumber = 2,
+                        status = OptionStatus.APPLIED,
+                    ),
+                ),
+            )
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.10.1" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+            HelixEffectiveSettings.clearTomlOverrides()
+
+            // 3. Skip if [keys.normal] esc is bound in keymap
+            HelixKeymapManager.bind(HelixMode.NORMAL, "esc", "collapse_selection")
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.10.1" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+            HelixKeymapManager.resetToDefaults()
+
+            // 4. Skip if user already switched away from HELIX_STANDARD
+            settings.loadState(
+                HelixSettingsState().apply {
+                    lastSeenVersion = "0.10.1"
+                    escapeMode = HelixEscapeMode.PROGRESSIVE.name
+                },
+            )
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+
+            // 5. Action button switches escapeMode back to PROGRESSIVE and expires notification
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.10.1" })
+            HelixUpgradeNotices.showPending(project)
+            val notice = displayed.single()
+            val fakeNotification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                notice.title(),
+                notice.content(),
+                NotificationType.INFORMATION,
+            )
+            val actions = notice.createActions(project, fakeNotification)
+            actions.size shouldBe 2
+            val actionEvent = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) fakeNotification else null
+            }
+            actions.first().actionPerformed(actionEvent)
+            settings.escapeMode shouldBe HelixEscapeMode.PROGRESSIVE
+            fakeNotification.isExpired.shouldBeTrue()
+        } finally {
+            HelixSettings.pluginVersionProvider = originalProvider
+            HelixUpgradeNotices.notificationDisplayer = null
+            HelixKeymapManager.resetToDefaults()
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
+
+    fun testSelectBehaviorTabBeforeAndAfterCreateComponent() {
+        val configurable = HelixConfigurable()
+        try {
+            // ShowSettingsUtil invokes the configuration callback before createComponent()
+            configurable.selectBehaviorTab()
+            val tabs = configurable.createComponent() as com.intellij.ui.components.JBTabbedPane
+            tabs.selectedIndex shouldBe 2
+
+            tabs.selectedIndex = 0
+            configurable.selectBehaviorTab()
+            tabs.selectedIndex shouldBe 2
+        } finally {
+            configurable.disposeUIResources()
+        }
     }
 }

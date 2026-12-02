@@ -332,8 +332,9 @@ object HelixConfigLoader {
         } else if (action is List<*>) {
             val actionList = action.filterIsInstance<String>()
             val projectPrefix = if (project != null) "${project.name}:" else ""
-            val macroId = "macro:$projectPrefix${binding.sequence}"
-            HelixCommandRegistry.register(macroId, "Macro ($projectPrefix${binding.sequence})") { ed, cnt ->
+            val modePrefix = "${binding.mode.name.lowercase()}:"
+            val macroId = "macro:$projectPrefix$modePrefix${binding.sequence}"
+            HelixCommandRegistry.register(macroId, "Macro ($projectPrefix$modePrefix${binding.sequence})") { ed, cnt ->
                 HelixCommandRegistry.executeList(actionList, ed, cnt)
             }
             HelixKeymapManager.bind(binding.mode, binding.sequence, macroId, project = project)
