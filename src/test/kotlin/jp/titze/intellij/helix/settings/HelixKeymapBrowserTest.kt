@@ -157,7 +157,7 @@ class HelixKeymapBrowserTest : BasePlatformTestCase() {
         tabs.tabCount shouldBe 3
         tabs.getTitleAt(0) shouldBe "General"
         tabs.getTitleAt(1) shouldBe "Appearance"
-        tabs.getTitleAt(2) shouldBe "Behavior"
+        tabs.getTitleAt(2) shouldBe "Behavior ﹠ Navigation"
 
         configurable.isModified.shouldBeFalse()
         configurable.disposeUIResources()
