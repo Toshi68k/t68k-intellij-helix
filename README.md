@@ -745,7 +745,8 @@ to execute):
 - `:close-unmodified` / `:buffer-close-unmodified` / `:bcu` &rarr; Close all unmodified tabs (`CloseAllUnmodifiedEditors`)
 - `:buffer-next` / `:bn [count]` &rarr; Switch to next buffer / tab (`NextTab`)
 - `:buffer-previous` / `:bp [count]` &rarr; Switch to previous buffer / tab (`PreviousTab`)
-- `:new` / `:n` &rarr; Create new scratch buffer / file (`NewScratchFile`)
+- `:new [buffer|file]` / `:n [buffer|file]` &rarr; Create new scratch file / buffer (respects `scratch-mode`: `NewScratchFile` or `NewScratchBuffer`)
+- `:new-buffer` / `:scratch-buffer` &rarr; Create instant plain-text scratch buffer (`NewScratchBuffer`)
 - `:reopen-closed-tab` / `:reopen` &rarr; Reopen last closed editor tab (`ReopenClosedTab`)
 - `:find` &rarr; Find in project files (`FindInPath`)
 - `:commit-undo-checkpoint` / `:checkpoint` &rarr; Commit undo checkpoint to break typing history
@@ -823,6 +824,8 @@ to execute):
 - `:unique-lines` &rarr; Deduplicate selected lines (or whole buffer) preserving first occurrence order
 - `:reverse` / `:rev` &rarr; Reverse text across carets in multi-caret mode, characters in a single-line selection, or line order in multi-line / whole-buffer mode
 - `:reverse-lines` &rarr; Reverse selected lines (or whole buffer) line order
+- `:paste-cycle [reg]` / `:paste-cycle-before [reg]` &rarr; Paste after/before carets cycling through multi-caret register pieces (`pieces[i % size]`), leaving `p` / `P` stock-Helix-compatible
+- `:replace-cycle [reg]` &rarr; Replace active selections cycling through multi-caret register pieces (`pieces[i % size]`), leaving `R` stock-Helix-compatible
 - `:pipe [cmd]` &rarr; Pipe each selection into external shell command and replace with stdout (`|`)
 - `:pipe-to [cmd]` &rarr; Pipe each selection into external shell command ignoring stdout (`Alt+|`)
 - `:insert-output [cmd]` &rarr; Execute shell command and insert stdout before selections (`!`)

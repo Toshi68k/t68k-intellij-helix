@@ -5,6 +5,7 @@ package jp.titze.intellij.helix.command
 
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixSplitActions
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixConfigWatcher
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
@@ -849,7 +850,14 @@ internal object HelixBuiltinCommands {
             HelixFileNavigation.gotoPreviousBuffer(editor)
         },
         HelixCommandItem("new", listOf("n"), "Create new scratch file / buffer") { editor ->
-            HelixActionDelegate.executeAction("NewScratchFile", editor)
+            HelixSplitActions.openScratch(editor)
+        },
+        HelixCommandItem(
+            "new-buffer",
+            listOf("new_buffer", "scratch-buffer", "scratch_buffer"),
+            "Create instant plain-text scratch buffer (NewScratchBuffer)",
+        ) { editor ->
+            HelixSplitActions.openScratch(editor, "NewScratchBuffer")
         },
         HelixCommandItem(
             "reopen-closed-tab",

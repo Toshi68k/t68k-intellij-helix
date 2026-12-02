@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.util.TextRange
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -122,7 +123,8 @@ object HelixRegisterActions {
         }
     }
 
-    fun paste(editor: Editor, after: Boolean = true, register: Char? = null) {
+    @JvmOverloads
+    fun paste(editor: Editor, after: Boolean = true, register: Char? = null, cyclePieces: Boolean = false) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
         val project = editor.project
         val entry = HelixRegisterManager.get(register, editor) ?: return
@@ -133,37 +135,18 @@ object HelixRegisterActions {
             val caretsAscending = editor.caretModel.allCarets.sortedBy {
                 if (it.hasSelection()) it.selectionStart else it.offset
             }
-            val usePieces = entry.pieces.isNotEmpty() && entry.pieces.size == caretsAscending.size
+            val sourcePieces = resolveSourcePieces(entry)
+            val caretPieces = assignPiecesToCarets(caretsAscending, sourcePieces, cyclePieces)
+            val isEntryLinewise = entry.isLinewise || caretPieces.any { (_, piece) -> piece.contains("\n") }
 
-            if (usePieces) {
-                val caretPieces = caretsAscending.mapIndexed { idx, caret ->
-                    val cleanPiece = entry.pieces[idx].replace("\r\n", "\n").replace("\r", "\n")
-                    caret to cleanPiece
-                }
-                val descendingPairs = caretPieces.sortedByDescending { (caret, _) ->
-                    if (caret.hasSelection()) caret.selectionStart else caret.offset
-                }
-                for ((caret, piece) in descendingPairs) {
-                    val isPieceLinewise = piece.endsWith("\n") || piece.contains("\n")
-                    if (isPieceLinewise) {
-                        pasteLinewise(doc, caret, piece, after)
-                    } else {
-                        pasteCharacterwise(doc, caret, piece, after)
-                    }
-                }
-            } else {
-                val rawText = entry.text
-                val textToPaste = rawText.replace("\r\n", "\n").replace("\r", "\n")
-                val isLinewise = entry.isLinewise || textToPaste.endsWith("\n") || textToPaste.contains("\n")
-                val carets = editor.caretModel.allCarets.sortedByDescending {
-                    if (it.hasSelection()) it.selectionStart else it.offset
-                }
-                for (caret in carets) {
-                    if (isLinewise) {
-                        pasteLinewise(doc, caret, textToPaste, after)
-                    } else {
-                        pasteCharacterwise(doc, caret, textToPaste, after)
-                    }
+            val descendingPairs = caretPieces.sortedByDescending { (caret, _) ->
+                if (caret.hasSelection()) caret.selectionStart else caret.offset
+            }
+            for ((caret, piece) in descendingPairs) {
+                if (isEntryLinewise) {
+                    pasteLinewise(doc, caret, piece, after)
+                } else {
+                    pasteCharacterwise(doc, caret, piece, after)
                 }
             }
         }
@@ -173,7 +156,8 @@ object HelixRegisterActions {
         }
     }
 
-    fun replaceWithRegister(editor: Editor, register: Char? = null) {
+    @JvmOverloads
+    fun replaceWithRegister(editor: Editor, register: Char? = null, cyclePieces: Boolean = false) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
         val project = editor.project
         val entry = HelixRegisterManager.get(register, editor) ?: return
@@ -184,32 +168,40 @@ object HelixRegisterActions {
             val caretsAscending = editor.caretModel.allCarets.sortedBy {
                 if (it.hasSelection()) it.selectionStart else it.offset
             }
-            val usePieces = entry.pieces.isNotEmpty() && entry.pieces.size == caretsAscending.size
+            val sourcePieces = resolveSourcePieces(entry)
+            val caretPieces = assignPiecesToCarets(caretsAscending, sourcePieces, cyclePieces)
 
-            if (usePieces) {
-                val caretPieces = caretsAscending.mapIndexed { idx, caret ->
-                    val cleanPiece = entry.pieces[idx].replace("\r\n", "\n").replace("\r", "\n")
-                    caret to cleanPiece
-                }
-                val descendingPairs = caretPieces.sortedByDescending { (caret, _) ->
-                    if (caret.hasSelection()) caret.selectionStart else caret.offset
-                }
-                for ((caret, piece) in descendingPairs) {
-                    replaceCaretText(doc, caret, piece)
-                }
-            } else {
-                val textToPaste = entry.text
-                val carets = editor.caretModel.allCarets.sortedByDescending {
-                    if (it.hasSelection()) it.selectionStart else it.offset
-                }
-                for (caret in carets) {
-                    replaceCaretText(doc, caret, textToPaste)
-                }
+            val descendingPairs = caretPieces.sortedByDescending { (caret, _) ->
+                if (caret.hasSelection()) caret.selectionStart else caret.offset
+            }
+            for ((caret, piece) in descendingPairs) {
+                replaceCaretText(doc, caret, piece)
             }
         }
 
         if (state.mode == HelixMode.SELECT) {
             state.setMode(HelixMode.NORMAL)
+        }
+    }
+
+    private fun resolveSourcePieces(entry: HelixRegisterEntry): List<String> {
+        val rawPieces = entry.pieces.ifEmpty { listOf(entry.text) }
+        return rawPieces.map { it.replace("\r\n", "\n").replace("\r", "\n") }
+    }
+
+    private fun assignPiecesToCarets(
+        caretsAscending: List<Caret>,
+        sourcePieces: List<String>,
+        cyclePieces: Boolean,
+    ): List<Pair<Caret, String>> {
+        if (sourcePieces.isEmpty()) return emptyList()
+        return caretsAscending.mapIndexed { idx, caret ->
+            val pieceIdx = if (cyclePieces) {
+                idx % sourcePieces.size
+            } else {
+                idx.coerceAtMost(sourcePieces.lastIndex)
+            }
+            caret to sourcePieces[pieceIdx]
         }
     }
 

@@ -85,10 +85,17 @@ object HelixSelectionMotions {
         val anchorLine: Int,
         val anchorCol: Int,
         val anchorLineLen: Int,
+        val trailing: Int,
+        val selEndOnSameLine: Boolean,
         val hasSelection: Boolean,
     )
 
-    private data class CopyTarget(val headOffset: Int, val anchorOffset: Int, val hasSelection: Boolean)
+    private data class CopyTarget(
+        val headOffset: Int,
+        val anchorOffset: Int,
+        val selectionEndOffset: Int,
+        val hasSelection: Boolean,
+    )
 
     private fun copySelectionLineDelta(editor: Editor, delta: Int, count: Int) {
         val doc = editor.document
@@ -108,7 +115,13 @@ object HelixSelectionMotions {
                 if (!alreadyExists) {
                     val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(target.headOffset), false)
                     if (newCaret != null) {
-                        applyCopiedCaret(newCaret, target.headOffset, target.anchorOffset, target.hasSelection)
+                        applyCopiedCaret(
+                            newCaret,
+                            target.headOffset,
+                            target.anchorOffset,
+                            target.selectionEndOffset,
+                            target.hasSelection,
+                        )
                         lastAddedCaret = newCaret
                     }
                 }
@@ -134,11 +147,14 @@ object HelixSelectionMotions {
         val headOffset = caret.offset
         val hasSelection = caret.hasSelection()
         val anchorOffset = if (hasSelection) caret.leadSelectionOffset else headOffset
+        val isForward = hasSelection && headOffset >= anchorOffset
+        val trailing = if (isForward) (caret.selectionEnd - headOffset).coerceAtLeast(0) else 0
 
         val headLine = doc.getLineNumber(headOffset)
         val headStart = doc.getLineStartOffset(headLine)
         val anchorLine = doc.getLineNumber(anchorOffset)
         val anchorStart = doc.getLineStartOffset(anchorLine)
+        val selEndOnSameLine = trailing > 0 && doc.getLineNumber(caret.selectionEnd) == headLine
 
         return CaretCoords(
             headLine = headLine,
@@ -147,6 +163,8 @@ object HelixSelectionMotions {
             anchorLine = anchorLine,
             anchorCol = anchorOffset - anchorStart,
             anchorLineLen = doc.getLineEndOffset(anchorLine) - anchorStart,
+            trailing = trailing,
+            selEndOnSameLine = selEndOnSameLine,
             hasSelection = hasSelection,
         )
     }
@@ -165,12 +183,20 @@ object HelixSelectionMotions {
             val anchorStart = doc.getLineStartOffset(targetAnchorLine)
             val anchorLen = doc.getLineEndOffset(targetAnchorLine) - anchorStart
 
-            val headFits = lineFitsColumn(coords.headCol, coords.headLineLen, headLen, coords.hasSelection)
+            val requiredHeadCol = if (coords.selEndOnSameLine) coords.headCol + coords.trailing else coords.headCol
+            val headFits = lineFitsColumn(requiredHeadCol, coords.headLineLen, headLen, coords.hasSelection)
             val anchorFits = lineFitsColumn(coords.anchorCol, coords.anchorLineLen, anchorLen, coords.hasSelection)
             if (headFits && anchorFits) {
+                val targetHeadOffset = headStart + coords.headCol
+                val targetSelectionEndOffset = if (coords.trailing > 0) {
+                    (targetHeadOffset + coords.trailing).coerceAtMost(doc.textLength)
+                } else {
+                    targetHeadOffset
+                }
                 return CopyTarget(
-                    headOffset = headStart + coords.headCol,
+                    headOffset = targetHeadOffset,
                     anchorOffset = anchorStart + coords.anchorCol,
+                    selectionEndOffset = targetSelectionEndOffset,
                     hasSelection = coords.hasSelection,
                 )
             }
@@ -191,10 +217,24 @@ object HelixSelectionMotions {
         return caret.hasSelection() && caret.leadSelectionOffset == target.anchorOffset
     }
 
-    private fun applyCopiedCaret(caret: Caret, headOffset: Int, anchorOffset: Int, hasSelection: Boolean) {
+    private fun applyCopiedCaret(
+        caret: Caret,
+        headOffset: Int,
+        anchorOffset: Int,
+        selectionEndOffset: Int,
+        hasSelection: Boolean,
+    ) {
         caret.moveToOffset(headOffset)
-        if (hasSelection && anchorOffset != headOffset) {
+        if (!hasSelection) {
+            caret.removeSelection()
+            return
+        }
+        if (headOffset >= anchorOffset && selectionEndOffset > anchorOffset) {
+            caret.setSelection(null, anchorOffset, null, selectionEndOffset)
+            HelixMotionUtils.recordAnchor(caret, anchorOffset)
+        } else if (headOffset < anchorOffset) {
             caret.setSelection(null, anchorOffset, null, headOffset)
+            HelixMotionUtils.recordAnchor(caret, anchorOffset)
         } else {
             caret.removeSelection()
         }
@@ -205,11 +245,12 @@ object HelixSelectionMotions {
         val offset = targetCaret.offset
         val hasSel = targetCaret.hasSelection()
         val anchor = if (hasSel) targetCaret.leadSelectionOffset else offset
+        val selectionEnd = if (hasSel && offset >= anchor) targetCaret.selectionEnd else offset
 
         editor.caretModel.removeCaret(targetCaret)
         val newPrimary = editor.caretModel.addCaret(editor.offsetToVisualPosition(offset), true)
         if (newPrimary != null) {
-            applyCopiedCaret(newPrimary, offset, anchor, hasSel)
+            applyCopiedCaret(newPrimary, offset, anchor, selectionEnd, hasSel)
         }
     }
 
