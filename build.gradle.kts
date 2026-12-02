@@ -1,6 +1,8 @@
 import com.diffplug.gradle.spotless.SpotlessTask
 import dev.detekt.gradle.Detekt
 import org.jetbrains.changelog.Changelog
+import org.jetbrains.intellij.platform.gradle.Constants
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -134,5 +136,14 @@ intellijPlatform {
         channels = providers.environmentVariable("PUBLISH_CHANNELS")
             .map { it.split(',').map(String::trim).filter(String::isNotEmpty) }
             .orElse(emptyList())
+    }
+}
+
+intellijPlatformTesting {
+    runIde {
+        register("runIdeLatest") {
+            type = IntelliJPlatformType.IntellijIdea
+            version = Constants.Constraints.LATEST_VERSION
+        }
     }
 }
