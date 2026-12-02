@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix.action
 
+import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -23,6 +24,20 @@ object HelixSplitActions {
         HelixScratchSplitMode.EMPTY_BUFFER -> "NewScratchBuffer"
     }
 
+    fun openScratch(editor: Editor, actionId: String = getScratchAction()): Boolean {
+        if (HelixActionDelegate.executeActionChecked(actionId, editor, place = ActionPlaces.ACTION_SEARCH)) {
+            return true
+        }
+        if (actionId == "NewScratchFile") {
+            return HelixActionDelegate.executeActionChecked(
+                "NewScratchBuffer",
+                editor,
+                place = ActionPlaces.ACTION_SEARCH,
+            )
+        }
+        return false
+    }
+
     fun openScratchSplit(editor: Editor, vertical: Boolean): Boolean {
         val project = editor.project ?: return false
         val originalFile = FileDocumentManager.getInstance().getFile(editor.document)
@@ -33,12 +48,12 @@ object HelixSplitActions {
         if (!splitSuccess) return false
 
         if (HelixActionDelegate.actionExecutor != null) {
-            HelixActionDelegate.executeAction(scratchAction, editor)
+            openScratch(editor, scratchAction)
             return true
         }
 
         if (originalFile == null) {
-            HelixActionDelegate.executeAction(scratchAction, editor)
+            openScratch(editor, scratchAction)
             return true
         }
 
@@ -83,7 +98,7 @@ object HelixSplitActions {
         )
 
         ApplicationManager.getApplication().invokeLater {
-            HelixActionDelegate.executeAction(scratchAction, editor)
+            openScratch(editor, scratchAction)
         }
     }
 }

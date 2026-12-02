@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixShellActions
+import jp.titze.intellij.helix.action.HelixSplitActions
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixEditorOptions
@@ -202,9 +203,34 @@ object HelixCommands {
 
             "bp", "buffer-previous" -> HelixFileNavigation.gotoPreviousBuffer(editor, arg.toIntOrNull() ?: 1)
 
+            "n", "new" -> when (arg.lowercase()) {
+                "" -> HelixSplitActions.openScratch(editor)
+                "buffer", "plain" -> HelixSplitActions.openScratch(editor, "NewScratchBuffer")
+                "file" -> HelixSplitActions.openScratch(editor, "NewScratchFile")
+                else -> return false
+            }
+
+            "paste-cycle", "paste_cycle", "paste-cycle-after", "paste_cycle_after" -> {
+                HelixActions.pasteCycle(editor, after = true, register = parseRegisterArg(arg))
+            }
+
+            "paste-cycle-before", "paste_cycle_before" -> {
+                HelixActions.pasteCycle(editor, after = false, register = parseRegisterArg(arg))
+            }
+
+            "replace-cycle", "replace_cycle", "replace-cycle-with-yanked", "replace_cycle_with_yanked" -> {
+                HelixActions.replaceWithClipboardCycle(editor, register = parseRegisterArg(arg))
+            }
+
             else -> return false
         }
         return true
+    }
+
+    private fun parseRegisterArg(arg: String): Char? {
+        val trimmed = arg.trim()
+        if (trimmed.isEmpty()) return null
+        return if (trimmed.length == 2 && trimmed.startsWith('"')) trimmed[1] else trimmed[0]
     }
 
     private fun parseSortFlags(arg: String): Pair<Boolean, Boolean> {
@@ -291,7 +317,11 @@ object HelixCommands {
 
             "bp", "buffer-previous" -> HelixFileNavigation.gotoPreviousBuffer(editor)
 
-            "n", "new" -> HelixActionDelegate.executeAction("NewScratchFile", editor)
+            "n", "new" -> HelixSplitActions.openScratch(editor)
+
+            "new-buffer", "new_buffer", "scratch-buffer", "scratch_buffer" -> {
+                HelixSplitActions.openScratch(editor, "NewScratchBuffer")
+            }
 
             "set search-ui=inline", "set search-ui=stock" -> {
                 HelixSettings.instance.searchUiMode = HelixSearchUiMode.STOCK_HELIX

@@ -733,6 +733,105 @@ class HelixSelectionTest : BasePlatformTestCase() {
         shortEditor.caretModel.primaryCaret.offset shouldBe 4
     }
 
+    fun testCopySelectionAfterWordEndMotionIncludesLastChar() {
+        myFixture.configureByText("test.txt", "foo\nbar")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0) // 'f'
+
+        HelixKeyHandler.handleKey('e', editor).shouldBeTrue()
+        editor.caretModel.primaryCaret.selectedText shouldBe "foo"
+        editor.caretModel.primaryCaret.offset shouldBe 2
+
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 2
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        carets[0].selectedText shouldBe "foo"
+        carets[0].offset shouldBe 2
+        carets[1].selectedText shouldBe "bar"
+        carets[1].offset shouldBe 6 // 'r'
+        carets[1].selectionStart shouldBe 4
+        carets[1].selectionEnd shouldBe 7
+        editor.caretModel.primaryCaret shouldBe carets[1]
+
+        // Also verify Alt+C upward from bottom inclusive selection
+        editor.caretModel.removeCaret(carets[0])
+        HelixMotions.copySelectionOnPrevLine(editor, 1)
+        val upCarets = editor.caretModel.allCarets.sortedBy { it.offset }
+        upCarets.size shouldBe 2
+        upCarets[0].selectedText shouldBe "foo"
+        upCarets[0].offset shouldBe 2
+        upCarets[0].selectionStart shouldBe 0
+        upCarets[0].selectionEnd shouldBe 3
+    }
+
+    fun testCopyInclusiveSelectionSkipsShorterLineAndHandlesSingleChar() {
+        myFixture.configureByText("test.txt", "foo\nba\nbaz")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('e', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        carets.size shouldBe 2
+        carets[0].selectedText shouldBe "foo"
+        carets[1].selectedText shouldBe "baz"
+        carets[1].offset shouldBe 9
+
+        // 1-char selection via miw on "a\nb"
+        myFixture.configureByText("onechar.txt", "a\nb")
+        val singleEditor = myFixture.editor
+        singleEditor.caretModel.primaryCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('m', singleEditor).shouldBeTrue()
+        HelixKeyHandler.handleKey('i', singleEditor).shouldBeTrue()
+        HelixKeyHandler.handleKey('w', singleEditor).shouldBeTrue()
+        singleEditor.caretModel.primaryCaret.selectedText shouldBe "a"
+        HelixKeyHandler.handleKey('C', singleEditor).shouldBeTrue()
+
+        val singleCarets = singleEditor.caretModel.allCarets.sortedBy { it.offset }
+        singleCarets.size shouldBe 2
+        singleCarets[0].selectedText shouldBe "a"
+        singleCarets[1].selectedText shouldBe "b"
+        singleCarets[1].offset shouldBe 3
+
+        // 1-char inclusive selection (head == anchor == 0, selectionEnd == 1)
+        singleEditor.caretModel.removeSecondaryCarets()
+        val inclusiveCaret = singleEditor.caretModel.primaryCaret
+        inclusiveCaret.moveToOffset(0)
+        inclusiveCaret.setSelection(null, 0, null, 1)
+        HelixKeyHandler.handleKey('C', singleEditor).shouldBeTrue()
+
+        val incCarets = singleEditor.caretModel.allCarets.sortedBy { it.offset }
+        incCarets.size shouldBe 2
+        incCarets[0].selectedText shouldBe "a"
+        incCarets[1].selectedText shouldBe "b"
+        incCarets[1].offset shouldBe 2
+        incCarets[1].selectionStart shouldBe 2
+        incCarets[1].selectionEnd shouldBe 3
+    }
+
+    fun testRotateSelectionsPreservesInclusiveSelectionEnd() {
+        myFixture.configureByText("test.txt", "foo\nbar")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('e', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('C', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('(', editor).shouldBeTrue()
+
+        val caretsAfterPrev = editor.caretModel.allCarets.sortedBy { it.offset }
+        caretsAfterPrev[0].selectedText shouldBe "foo"
+        caretsAfterPrev[1].selectedText shouldBe "bar"
+        editor.caretModel.primaryCaret shouldBe caretsAfterPrev[0]
+
+        HelixKeyHandler.handleKey(')', editor).shouldBeTrue()
+        val caretsAfterNext = editor.caretModel.allCarets.sortedBy { it.offset }
+        caretsAfterNext[0].selectedText shouldBe "foo"
+        caretsAfterNext[1].selectedText shouldBe "bar"
+        editor.caretModel.primaryCaret shouldBe caretsAfterNext[1]
+    }
+
     fun testRemovePrimarySelection() {
         val text = "line 0\nline 1\nline 2"
         myFixture.configureByText("test.txt", text)

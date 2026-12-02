@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix.keymap
 
+import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.editor.Editor
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
@@ -96,7 +97,9 @@ object HelixCommandRegistry {
             }
             var success = false
             repeat(count) {
-                if (HelixActionDelegate.executeAction(actionId, editor)) success = true
+                if (HelixActionDelegate.executeAction(actionId, editor, place = ActionPlaces.ACTION_SEARCH)) {
+                    success = true
+                }
             }
             return success
         }
@@ -305,6 +308,22 @@ object HelixCommandRegistry {
         }
         register("replace_clipboard", "Replace with clipboard", requiresWritable = true) { ed, _ ->
             HelixActions.replaceWithClipboard(ed, register = '+')
+            true
+        }
+        register("paste_cycle_after", "Paste after cycling register pieces", requiresWritable = true) { ed, _ ->
+            HelixActions.pasteCycle(ed, after = true)
+            true
+        }
+        register("paste_cycle_before", "Paste before cycling register pieces", requiresWritable = true) { ed, _ ->
+            HelixActions.pasteCycle(ed, after = false)
+            true
+        }
+        register(
+            "replace_cycle_with_yanked",
+            "Replace selections cycling register pieces",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.replaceWithClipboardCycle(ed)
             true
         }
         register("join_lines", "Join lines", requiresWritable = true) { ed, cnt ->

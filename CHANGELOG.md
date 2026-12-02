@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Cycling Piece-Wise Paste & Replace (`:paste-cycle`, `:paste-cycle-before`, `:replace-cycle`)**:
+  - Added `:paste-cycle [reg]` (`paste_cycle_after`), `:paste-cycle-before [reg]` (`paste_cycle_before`), and `:replace-cycle [reg]` (`replace_cycle_with_yanked`) to cycle multi-caret yanked pieces across a different number of carets (for example, alternating two yanked values across four or six cursors) while keeping standard `p`, `P`, and `R` 100% stock-Helix-compatible.
+- **Instant Plain-Text Scratch Buffer Command (`:new-buffer` / `:new buffer`)**:
+  - Added `:new-buffer` / `:scratch-buffer` (and `:new buffer` / `:new file`) to open a new plain-text scratch buffer immediately without prompting for a file type, and updated `:new` / `:n` to honor the **Scratch Window Splits** (`scratch-mode`) preference.
 - **Zero-Fork Built-in Transforms (`:case-*`, `:seq`, `:alpha`, `:uuid`, `:unique`, `:reverse`, `:sort`)**:
   - **Identifier Case Transforms**: Added `:case-camel`, `:case-snake`, `:case-kebab`, `:case-pascal`, and `:case-screaming` (also bindable in `intellij.toml` as `case_camel`, `case_snake`, `case_kebab`, `case_pascal`, `case_screaming`) to convert identifiers across all carets—preserving multi-line boundaries, whitespace, and outer quotes/punctuation, and automatically detecting the identifier under an unselected caret.
   - **Sequence & ID Generators**: Added `:seq [start] [step]` (supports negative values and zero-padding such as `:seq 01` or `:seq -05 2`), `:alpha [start] [step]` (`a, b, c...` or uppercase `A, B, C...`, wrapping cleanly `z` → `aa` and validating negative-step bounds), and `:uuid [--upper|-u] [--compact|-c]` to insert at unselected carets or replace selections across all carets in a single undoable edit.
@@ -39,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Multi-Caret Paste & Replace (`p`, `P`, `R`) with Mismatched Piece Counts**:
+  - Fixed `p`, `P`, and `R` falling back to pasting all yanked selections joined with newlines (and linewise) whenever the number of active carets differed from the number of yanked pieces—matching stock Helix by mapping yanked pieces 1:1 across carets, repeating the last piece when more carets are active, and using the prefix when fewer carets are active (use `:yank-join` if you want pieces joined into one entry).
 - **Inline Search & Regex Prompt Key Handling (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, `|`)**:
   - Fixed cursor navigation (`Left`, `Right`, `Home`, `End`), history cycling (`Up` / `Down`, `Ctrl+P` / `Ctrl+N`), editing (`Backspace`, `Delete`), `Enter`, and cancellation (`Esc`, `Ctrl+C`, `Ctrl+[`) in the inline prompt bar being intercepted by the underlying editor or IDE shortcuts on some targets, including when triggered inside injected language fragments.
 - **Backward Selection Orientation & `Alt+;` Anchor Preservation**:
@@ -46,8 +52,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Fixed `Alt+;` (`flip_selections`) leaving the internal anchor at the end when flipping a backward selection forward, which previously caused subsequent operations (`_`, `&`, `Alt+(` / `Alt+)`, or IDE `Shift+Arrow` extensions) to snap backward or shrink unexpectedly.
 - **Primary Caret Preservation Across Multi-Caret Operations**:
   - Fixed multi-caret operations (such as `:seq`, `:alpha`, `:uuid`, `:unique`, `:reverse`, `:sort`, `Alt+(` / `Alt+)`, `_`, `&`, and shell pipe replacements) silently reassigning the primary caret to the last caret in the file instead of preserving the original primary caret when running `,` (`keep_primary_selection`) or scrolling.
-- **`C` / `Alt+C` Line Skipping on Blank & Short Lines**:
+- **`:new` / `:n` & Interactive Scratch Split Execution**:
+  - Fixed `:new`, `:n`, and interactive scratch splits (`Ctrl+w n s` / `Ctrl+w n v` and `space w n s` / `space w n v`) silently doing nothing when triggered from the editor, including in standalone / Welcome Home windows on IntelliJ 2026+ without a full project open.
+- **`C` / `Alt+C` Line Skipping & Inclusive Selection Copying**:
   - Fixed `C` (`copy_selection_on_next_line`) and `Alt+C` (`copy_selection_on_prev_line`) clamping onto column `0` of blank lines or the end of shorter lines—skipping lines that cannot accommodate the cursor column or selection span while preserving column position and backward selection orientation across repeated presses.
+  - Fixed `C`, `Alt+C`, and selection rotation (`(` / `)`) dropping the last character of inclusive forward selections (such as after `e`, `f`, `t`, `v`, or `X`) when copying or activating a caret on another line.
 - **`o` (`open_below`) on Multi-Line & Line Selections**:
   - Fixed `o` collapsing active selections to their start instead of their end, which previously opened a new line after the first selected line instead of below the last selected line (including `x` line selections and multi-caret blocks).
 - **`gw` (`goto_word`) Multi-Caret Collapse**:

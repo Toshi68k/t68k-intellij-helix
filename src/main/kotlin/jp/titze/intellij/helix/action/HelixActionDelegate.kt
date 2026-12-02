@@ -6,6 +6,7 @@ package jp.titze.intellij.helix.action
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.actionSystem.AnActionWrapper
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.editor.Editor
 import java.awt.Component
@@ -14,22 +15,79 @@ import javax.swing.JComponent
 
 object HelixActionDelegate {
 
+    private const val WELCOME_PROJECT_HIDDEN_ACTION_CLASS =
+        "com.intellij.platform.ide.nonModalWelcomeScreen.actions.WelcomeProjectHiddenAction"
+
     @Volatile
     var actionExecutor: ((actionId: String, editor: Editor) -> Boolean)? = null
 
-    fun executeAction(actionId: String, editor: Editor, inputEvent: InputEvent? = null): Boolean {
+    fun executeAction(
+        actionId: String,
+        editor: Editor,
+        inputEvent: InputEvent? = null,
+        place: String = ActionPlaces.KEYBOARD_SHORTCUT,
+    ): Boolean {
         actionExecutor?.let { return it(actionId, editor) }
         val actionManager = ActionManager.getInstance()
         val action = actionManager.getAction(actionId) ?: return false
 
         actionManager.tryToExecute(
-            action,
+            resolveExecutableAction(action),
             inputEvent,
             editor.contentComponent,
-            ActionPlaces.EDITOR_POPUP,
+            place,
             true,
         )
         return true
+    }
+
+    internal fun executeActionChecked(
+        actionId: String,
+        editor: Editor,
+        inputEvent: InputEvent? = null,
+        place: String = ActionPlaces.KEYBOARD_SHORTCUT,
+    ): Boolean {
+        actionExecutor?.let { return it(actionId, editor) }
+        val actionManager = ActionManager.getInstance()
+        val rawAction = actionManager.getAction(actionId) ?: return false
+        val resolved = resolveExecutableAction(rawAction)
+        val callback = actionManager.tryToExecute(
+            resolved,
+            inputEvent,
+            editor.contentComponent,
+            place,
+            true,
+        )
+        if (!callback.isRejected) return true
+
+        val unwrapped = unwrapAllDelegates(resolved)
+        if (unwrapped !== resolved) {
+            val retryCallback = actionManager.tryToExecute(
+                unwrapped,
+                inputEvent,
+                editor.contentComponent,
+                place,
+                true,
+            )
+            return !retryCallback.isRejected
+        }
+        return false
+    }
+
+    internal fun resolveExecutableAction(action: AnAction): AnAction {
+        var current = action
+        while (current is AnActionWrapper && current::class.java.name == WELCOME_PROJECT_HIDDEN_ACTION_CLASS) {
+            current = current.delegate
+        }
+        return current
+    }
+
+    private fun unwrapAllDelegates(action: AnAction): AnAction {
+        var current = action
+        while (current is AnActionWrapper) {
+            current = current.delegate
+        }
+        return current
     }
 
     /**

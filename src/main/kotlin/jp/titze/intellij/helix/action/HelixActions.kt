@@ -71,9 +71,19 @@ object HelixActions {
         HelixRegisterActions.paste(editor, after, targetRegister)
     }
 
+    fun pasteCycle(editor: Editor, after: Boolean = true, register: Char? = null) {
+        val targetRegister = register ?: HelixStateManager.getOrCreate(editor).selectedRegister
+        HelixRegisterActions.paste(editor, after, targetRegister, cyclePieces = true)
+    }
+
     fun replaceWithClipboard(editor: Editor, register: Char? = null) {
         val targetRegister = register ?: HelixStateManager.getOrCreate(editor).selectedRegister
         HelixRegisterActions.replaceWithRegister(editor, targetRegister)
+    }
+
+    fun replaceWithClipboardCycle(editor: Editor, register: Char? = null) {
+        val targetRegister = register ?: HelixStateManager.getOrCreate(editor).selectedRegister
+        HelixRegisterActions.replaceWithRegister(editor, targetRegister, cyclePieces = true)
     }
 
     fun replaceChar(editor: Editor, replacement: Char, count: Int = 1) {

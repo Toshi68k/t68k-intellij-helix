@@ -360,7 +360,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
         targetEditor.document.text shouldBe "foo bar"
     }
 
-    fun testPieceWiseFallbackWhenCaretCountDiffers() {
+    fun testMultiPiecePasteWithSingleCaretPastesFirstPiece() {
         myFixture.configureByText("test.txt", "first\nsecond")
         val editor = myFixture.editor
         val states = listOf(
@@ -381,13 +381,13 @@ class HelixRegistersTest : BasePlatformTestCase() {
         // Yank 2 pieces ("first", "second")
         HelixKeyHandler.handleKey('y', editor)
 
-        // Target has single caret -> pastes joined text
+        // Target has single caret -> stock Helix pastes only the first piece
         myFixture.configureByText("test.txt", "result: ")
         val targetEditor = myFixture.editor
         targetEditor.caretModel.primaryCaret.moveToOffset(8)
 
         HelixKeyHandler.handleKey('p', targetEditor)
-        targetEditor.document.text shouldBe "result: \nfirst\nsecond"
+        targetEditor.document.text shouldBe "result: first"
     }
 
     fun testSelectionIndexRegisterHashNormalMode() {
@@ -787,5 +787,286 @@ class HelixRegistersTest : BasePlatformTestCase() {
 
         items.firstOrNull { it.key == "1-9" }?.snippet shouldBe "(empty)"
         items.firstOrNull { it.key == "a-z" }?.snippet shouldBe "(empty)"
+    }
+
+    fun testStandardPasteAndReplaceRepeatLastPieceLikeStockHelix() {
+        myFixture.configureByText("test.txt", "foo\nbar\n\n1:\n2:\n3:\n4:")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        // Select "foo" with e, copy caret down to "bar" with C, and yank with y
+        caretModel.primaryCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('e', editor)
+        HelixKeyHandler.handleKey('C', editor)
+        caretModel.caretCount shouldBe 2
+        HelixKeyHandler.handleKey('y', editor)
+
+        // Move to ':' after "1", spawn 3 more carets with C (total 4), and paste with p
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(11) // ':' in "1:"
+        HelixKeyHandler.handleKey('C', editor)
+        HelixKeyHandler.handleKey('C', editor)
+        HelixKeyHandler.handleKey('C', editor)
+        caretModel.caretCount shouldBe 4
+
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "foo\nbar\n\n1:foo\n2:bar\n3:bar\n4:bar"
+    }
+
+    fun testStandardPasteBeforeAndReplaceRepeatLastPieceAndFewerCaretsUsePrefix() {
+        myFixture.configureByText("test.txt", "1\n2\n3\n4")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixRegisterManager.recordYank(
+            text = "foo\nbar",
+            isLinewise = false,
+            pieces = listOf("foo", "bar"),
+        )
+
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(0), null, null),
+                CaretState(editor.offsetToLogicalPosition(2), null, null),
+                CaretState(editor.offsetToLogicalPosition(4), null, null),
+                CaretState(editor.offsetToLogicalPosition(6), null, null),
+            ),
+        )
+
+        HelixKeyHandler.handleKey('P', editor)
+        editor.document.text shouldBe "foo1\nbar2\nbar3\nbar4"
+
+        myFixture.configureByText("replace.txt", "x x x x")
+        val replaceEditor = myFixture.editor
+        replaceEditor.caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(
+                    replaceEditor.offsetToLogicalPosition(0),
+                    replaceEditor.offsetToLogicalPosition(0),
+                    replaceEditor.offsetToLogicalPosition(1),
+                ),
+                CaretState(
+                    replaceEditor.offsetToLogicalPosition(2),
+                    replaceEditor.offsetToLogicalPosition(2),
+                    replaceEditor.offsetToLogicalPosition(3),
+                ),
+                CaretState(
+                    replaceEditor.offsetToLogicalPosition(4),
+                    replaceEditor.offsetToLogicalPosition(4),
+                    replaceEditor.offsetToLogicalPosition(5),
+                ),
+                CaretState(
+                    replaceEditor.offsetToLogicalPosition(6),
+                    replaceEditor.offsetToLogicalPosition(6),
+                    replaceEditor.offsetToLogicalPosition(7),
+                ),
+            ),
+        )
+        HelixKeyHandler.handleKey('R', replaceEditor)
+        replaceEditor.document.text shouldBe "foo bar bar bar"
+
+        // Fewer carets than pieces uses the prefix of yanked pieces
+        HelixRegisterManager.recordYank(
+            text = "first\nsecond\nthird",
+            isLinewise = false,
+            pieces = listOf("first", "second", "third"),
+        )
+        myFixture.configureByText("fewer.txt", "a:\nb:")
+        val fewerEditor = myFixture.editor
+        fewerEditor.caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(fewerEditor.offsetToLogicalPosition(1), null, null),
+                CaretState(fewerEditor.offsetToLogicalPosition(4), null, null),
+            ),
+        )
+        HelixKeyHandler.handleKey('p', fewerEditor)
+        fewerEditor.document.text shouldBe "a:first\nb:second"
+    }
+
+    fun testPasteCycleAfterDistributesPiecesAcrossMoreCarets() {
+        myFixture.configureByText("test.txt", "a:\nb:\nc:\nd:")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixRegisterManager.recordYank(
+            text = "true\nfalse",
+            isLinewise = false,
+            pieces = listOf("true", "false"),
+        )
+
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(1), null, null),
+                CaretState(editor.offsetToLogicalPosition(4), null, null),
+                CaretState(editor.offsetToLogicalPosition(7), null, null),
+                CaretState(editor.offsetToLogicalPosition(10), null, null),
+            ),
+        )
+
+        jp.titze.intellij.helix.command.HelixCommands.execute("paste-cycle", editor)
+        editor.document.text shouldBe "a:true\nb:false\nc:true\nd:false"
+    }
+
+    fun testPasteCycleBeforeDistributesPiecesBeforeCarets() {
+        myFixture.configureByText("test.txt", "1\n2\n3\n4")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixRegisterManager.recordYank(
+            text = "A:\nB:",
+            isLinewise = false,
+            pieces = listOf("A:", "B:"),
+        )
+
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(0), null, null),
+                CaretState(editor.offsetToLogicalPosition(2), null, null),
+                CaretState(editor.offsetToLogicalPosition(4), null, null),
+                CaretState(editor.offsetToLogicalPosition(6), null, null),
+            ),
+        )
+
+        jp.titze.intellij.helix.command.HelixCommands.execute("paste-cycle-before", editor)
+        editor.document.text shouldBe "A:1\nB:2\nA:3\nB:4"
+    }
+
+    fun testReplaceCycleReplacesSelectionsWithCyclingPieces() {
+        myFixture.configureByText("test.txt", "x x x x")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixRegisterManager.recordYank(
+            text = "one\ntwo",
+            isLinewise = false,
+            pieces = listOf("one", "two"),
+        )
+
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(
+                    editor.offsetToLogicalPosition(0),
+                    editor.offsetToLogicalPosition(0),
+                    editor.offsetToLogicalPosition(1),
+                ),
+                CaretState(
+                    editor.offsetToLogicalPosition(2),
+                    editor.offsetToLogicalPosition(2),
+                    editor.offsetToLogicalPosition(3),
+                ),
+                CaretState(
+                    editor.offsetToLogicalPosition(4),
+                    editor.offsetToLogicalPosition(4),
+                    editor.offsetToLogicalPosition(5),
+                ),
+                CaretState(
+                    editor.offsetToLogicalPosition(6),
+                    editor.offsetToLogicalPosition(6),
+                    editor.offsetToLogicalPosition(7),
+                ),
+            ),
+        )
+
+        jp.titze.intellij.helix.command.HelixCommands.execute("replace-cycle", editor)
+        editor.document.text shouldBe "one two one two"
+    }
+
+    fun testPasteCycleWithFewerCaretsThanPiecesUsesPrefixOfPieces() {
+        myFixture.configureByText("test.txt", "a:\nb:")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixRegisterManager.recordYank(
+            text = "first\nsecond\nthird",
+            isLinewise = false,
+            pieces = listOf("first", "second", "third"),
+        )
+
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(1), null, null),
+                CaretState(editor.offsetToLogicalPosition(4), null, null),
+            ),
+        )
+
+        jp.titze.intellij.helix.command.HelixCommands.execute("paste-cycle", editor)
+        editor.document.text shouldBe "a:first\nb:second"
+    }
+
+    fun testPasteAndReplaceCycleAcceptRegisterArgumentAndKeymapRegistrySelectedRegister() {
+        myFixture.configureByText("test.txt", "x x x x")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        HelixRegisterManager.set(
+            'a',
+            jp.titze.intellij.helix.register.HelixRegisterEntry(
+                text = "alpha\nbeta",
+                pieces = listOf("alpha", "beta"),
+            ),
+        )
+        HelixRegisterManager.recordYank(
+            text = "default",
+            isLinewise = false,
+            pieces = listOf("default"),
+        )
+
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(
+                    editor.offsetToLogicalPosition(0),
+                    editor.offsetToLogicalPosition(0),
+                    editor.offsetToLogicalPosition(1),
+                ),
+                CaretState(
+                    editor.offsetToLogicalPosition(2),
+                    editor.offsetToLogicalPosition(2),
+                    editor.offsetToLogicalPosition(3),
+                ),
+                CaretState(
+                    editor.offsetToLogicalPosition(4),
+                    editor.offsetToLogicalPosition(4),
+                    editor.offsetToLogicalPosition(5),
+                ),
+                CaretState(
+                    editor.offsetToLogicalPosition(6),
+                    editor.offsetToLogicalPosition(6),
+                    editor.offsetToLogicalPosition(7),
+                ),
+            ),
+        )
+
+        jp.titze.intellij.helix.command.HelixCommands.execute("replace-cycle \"a", editor)
+        editor.document.text shouldBe "alpha beta alpha beta"
+
+        // Verify keymap binding via HelixCommandRegistry honors selectedRegister ("a)
+        HelixRegisterManager.set(
+            'b',
+            jp.titze.intellij.helix.register.HelixRegisterEntry(
+                text = "1\n2",
+                pieces = listOf("1", "2"),
+            ),
+        )
+        HelixStateManager.getOrCreate(editor).setSelectedRegister('b')
+        jp.titze.intellij.helix.keymap.HelixCommandRegistry.execute("replace_cycle_with_yanked", editor)
+        editor.document.text shouldBe "1 2 1 2"
+    }
+
+    fun testPasteCycleSinglePieceOrClipboardFallsBackToFullText() {
+        myFixture.configureByText("test.txt", "a:\nb:")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        setClipboardText("one\ntwo")
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(1), null, null),
+                CaretState(editor.offsetToLogicalPosition(4), null, null),
+            ),
+        )
+
+        jp.titze.intellij.helix.command.HelixCommands.execute("paste-cycle +", editor)
+        editor.document.text shouldBe "a:\none\ntwo\nb:\none\ntwo"
     }
 }

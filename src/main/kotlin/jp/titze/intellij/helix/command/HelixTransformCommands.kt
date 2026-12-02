@@ -73,5 +73,20 @@ internal object HelixTransformCommands {
             listOf("reverse_lines", "rev-lines"),
             "Reverse selected lines or whole buffer",
         ) { editor -> HelixActions.reverseLines(editor) },
+        HelixCommandItem(
+            "paste-cycle",
+            listOf("paste_cycle", "paste-cycle-after", "paste_cycle_after"),
+            "Paste after carets cycling through multi-caret register pieces (:paste-cycle [reg])",
+        ) { editor -> HelixActions.pasteCycle(editor, after = true) },
+        HelixCommandItem(
+            "paste-cycle-before",
+            listOf("paste_cycle_before"),
+            "Paste before carets cycling through multi-caret register pieces (:paste-cycle-before [reg])",
+        ) { editor -> HelixActions.pasteCycle(editor, after = false) },
+        HelixCommandItem(
+            "replace-cycle",
+            listOf("replace_cycle", "replace-cycle-with-yanked", "replace_cycle_with_yanked"),
+            "Replace selections cycling through multi-caret register pieces (:replace-cycle [reg])",
+        ) { editor -> HelixActions.replaceWithClipboardCycle(editor) },
     )
 }

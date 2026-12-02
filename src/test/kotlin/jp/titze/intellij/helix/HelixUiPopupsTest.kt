@@ -957,8 +957,128 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             executedActions.last() shouldBe "NewScratchFile"
             HelixCommandPopup.executeCommand("n", editor)
             executedActions.last() shouldBe "NewScratchFile"
+
+            val prevScratchMode = HelixSettings.instance.scratchSplitMode
+            try {
+                HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.EMPTY_BUFFER
+                HelixCommandPopup.executeCommand("new", editor)
+                executedActions.last() shouldBe "NewScratchBuffer"
+            } finally {
+                HelixSettings.instance.scratchSplitMode = prevScratchMode
+            }
+
+            HelixCommandPopup.executeCommand("new-buffer", editor)
+            executedActions.last() shouldBe "NewScratchBuffer"
+            HelixCommandPopup.executeCommand("scratch-buffer", editor)
+            executedActions.last() shouldBe "NewScratchBuffer"
+            HelixCommandPopup.executeCommand("new buffer", editor)
+            executedActions.last() shouldBe "NewScratchBuffer"
+            HelixCommandPopup.executeCommand("new file", editor)
+            executedActions.last() shouldBe "NewScratchFile"
         } finally {
             HelixActionDelegate.actionExecutor = originalExecutor
+        }
+    }
+
+    fun testNewScratchCommandRealActionExecution() {
+        myFixture.configureByText("test.txt", "sample")
+        val editor = myFixture.editor
+        val performed = mutableListOf<Pair<String, String>>()
+        val connection = com.intellij.openapi.application.ApplicationManager.getApplication()
+            .messageBus.connect(testRootDisposable)
+        connection.subscribe(
+            com.intellij.openapi.actionSystem.ex.AnActionListener.TOPIC,
+            object : com.intellij.openapi.actionSystem.ex.AnActionListener {
+                override fun beforeActionPerformed(
+                    action: com.intellij.openapi.actionSystem.AnAction,
+                    event: com.intellij.openapi.actionSystem.AnActionEvent,
+                ) {
+                    val id = com.intellij.openapi.actionSystem.ActionManager.getInstance().getId(action)
+                    if (id != null) performed.add(id to event.place)
+                }
+            },
+        )
+
+        val prevExecutor = HelixActionDelegate.actionExecutor
+        val prevScratchMode = HelixSettings.instance.scratchSplitMode
+        HelixActionDelegate.actionExecutor = null
+        try {
+            // Regression guard: NewScratchFile disables itself under ActionPlaces.EDITOR_POPUP without IDE_VIEW.
+            HelixActionDelegate.executeAction(
+                "NewScratchFile",
+                editor,
+                place = com.intellij.openapi.actionSystem.ActionPlaces.EDITOR_POPUP,
+            )
+            performed.any { it.first == "NewScratchFile" }.shouldBeFalse()
+
+            // Must dispatch with ActionPlaces.ACTION_SEARCH (not KEYBOARD_SHORTCUT, which
+            // IntelliJ 2026 disables inside Welcome Experience / IDEA Home frames).
+            HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.INTERACTIVE
+            HelixCommandPopup.executeCommand("new", editor)
+            com.intellij.openapi.ui.popup.JBPopupFactory.getInstance().getChildPopups(editor.component)
+                .forEach { it.cancel() }
+            performed.contains(
+                "NewScratchFile" to com.intellij.openapi.actionSystem.ActionPlaces.ACTION_SEARCH,
+            ).shouldBeTrue()
+
+            // Instant buffer mode creates and opens a real plain-text scratch buffer.
+            HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.EMPTY_BUFFER
+            HelixCommandPopup.executeCommand("new", editor)
+            performed.any { it.first == "NewScratchBuffer" }.shouldBeTrue()
+            val openFiles = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).openFiles
+            openFiles.any {
+                com.intellij.ide.scratch.ScratchUtil.isScratch(it)
+            }.shouldBeTrue()
+        } finally {
+            HelixSettings.instance.scratchSplitMode = prevScratchMode
+            HelixActionDelegate.actionExecutor = prevExecutor
+        }
+    }
+
+    fun testNewScratchUnwrapsDisabledWrapperAndFallsBack() {
+        myFixture.configureByText("test.txt", "sample")
+        val editor = myFixture.editor
+
+        val delegateInvoked = java.util.concurrent.atomic.AtomicInteger(0)
+        val innerAction = object : com.intellij.openapi.actionSystem.AnAction() {
+            override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) {
+                delegateInvoked.incrementAndGet()
+            }
+        }
+        val disabledWrapper = object : com.intellij.openapi.actionSystem.AnActionWrapper(innerAction) {
+            override fun update(e: com.intellij.openapi.actionSystem.AnActionEvent) {
+                e.presentation.isEnabledAndVisible = false
+            }
+        }
+        val testActionId = "HelixTestDisabledWrapperAction"
+        val actionManager = com.intellij.openapi.actionSystem.ActionManager.getInstance()
+        val prevExecutor = HelixActionDelegate.actionExecutor
+        HelixActionDelegate.actionExecutor = null
+        actionManager.registerAction(testActionId, disabledWrapper)
+        try {
+            val succeeded = HelixActionDelegate.executeActionChecked(
+                testActionId,
+                editor,
+                place = com.intellij.openapi.actionSystem.ActionPlaces.ACTION_SEARCH,
+            )
+            succeeded.shouldBeTrue()
+            delegateInvoked.get() shouldBe 1
+        } finally {
+            actionManager.unregisterAction(testActionId)
+            HelixActionDelegate.actionExecutor = prevExecutor
+        }
+
+        // Fallback to NewScratchBuffer when NewScratchFile execution is rejected.
+        val attempted = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { id, _ ->
+            attempted.add(id)
+            id != "NewScratchFile"
+        }
+        try {
+            jp.titze.intellij.helix.action.HelixSplitActions.openScratch(editor, "NewScratchFile").shouldBeTrue()
+            attempted shouldBe listOf("NewScratchFile", "NewScratchBuffer")
+        } finally {
+            HelixActionDelegate.actionExecutor = prevExecutor
         }
     }
 
