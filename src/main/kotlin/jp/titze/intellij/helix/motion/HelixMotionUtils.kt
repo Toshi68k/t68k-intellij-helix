@@ -6,8 +6,24 @@ package jp.titze.intellij.helix.motion
 import com.intellij.openapi.editor.Caret
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.util.Key
 
 internal object HelixMotionUtils {
+
+    private data class RecordedAnchor(val selStart: Int, val selEnd: Int, val offset: Int, val anchor: Int)
+
+    private val recordedAnchorKey = Key.create<RecordedAnchor>("HELIX_RECORDED_ANCHOR")
+
+    fun recordAnchor(caret: Caret, anchor: Int) {
+        if (!caret.hasSelection()) {
+            caret.putUserData(recordedAnchorKey, null)
+            return
+        }
+        caret.putUserData(
+            recordedAnchorKey,
+            RecordedAnchor(caret.selectionStart, caret.selectionEnd, caret.offset, anchor),
+        )
+    }
 
     fun runForEachCaret(editor: Editor, action: (Caret) -> Unit) {
         editor.caretModel.runForEachCaret(action)
@@ -15,12 +31,21 @@ internal object HelixMotionUtils {
 
     fun getHelixAnchor(caret: Caret): Int {
         if (!caret.hasSelection()) return caret.offset
-        return if (caret.offset <= caret.selectionStart) {
+        val recorded = caret.getUserData(recordedAnchorKey)
+        if (recorded != null && matchesRecordedState(recorded, caret)) {
+            return recorded.anchor
+        }
+        return if (caret.offset < caret.leadSelectionOffset) {
             caret.selectionEnd
         } else {
             caret.selectionStart
         }
     }
+
+    private fun matchesRecordedState(recorded: RecordedAnchor, caret: Caret): Boolean =
+        recorded.selStart == caret.selectionStart &&
+            recorded.selEnd == caret.selectionEnd &&
+            recorded.offset == caret.offset
 
     fun setInclusiveSelection(caret: Caret, anchor: Int, head: Int) {
         val docLen = caret.editor.document.textLength
@@ -35,14 +60,16 @@ internal object HelixMotionUtils {
         caret.moveToOffset(clampedHead)
         if (clampedHead >= clampedAnchor) {
             val endOffset = if (clampedHead < docLen) clampedHead + 1 else docLen
-            caret.setSelection(clampedAnchor, endOffset)
+            caret.setSelection(null, clampedAnchor, null, endOffset)
+            recordAnchor(caret, clampedAnchor)
         } else {
             val effectiveAnchor = if (!hadSelection && clampedAnchor < docLen) {
                 clampedAnchor + 1
             } else {
                 clampedAnchor
             }
-            caret.setSelection(effectiveAnchor, clampedHead)
+            caret.setSelection(null, effectiveAnchor, null, clampedHead)
+            recordAnchor(caret, effectiveAnchor)
         }
     }
 
@@ -61,7 +88,7 @@ internal object HelixMotionUtils {
         } else {
             caret.moveToOffset(targetOffset)
             if (anchor != targetOffset) {
-                caret.setSelection(anchor, targetOffset)
+                caret.setSelection(null, anchor, null, targetOffset)
             } else {
                 caret.removeSelection()
             }

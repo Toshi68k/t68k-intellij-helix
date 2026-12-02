@@ -260,16 +260,83 @@ class HelixMotionsTest : BasePlatformTestCase() {
     fun testLineSelectionMotion() {
         myFixture.configureByText("test.txt", "first line\nsecond line\nthird line\n")
         val editor = myFixture.editor
+        val doc = editor.document
         val caret = editor.caretModel.primaryCaret
         caret.moveToOffset(2)
 
-        // First 'x' selects current line including newline
+        // First 'x' selects current line including newline, caret at line 0's newline
         HelixMotions.selectLine(editor)
         caret.selectedText shouldBe "first line\n"
+        caret.offset shouldBe doc.getLineEndOffset(0)
 
-        // Second 'x' extends selection down to next line
+        // Second 'x' extends selection down to next line, caret at line 1's newline
         HelixMotions.selectLine(editor)
         caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+    }
+
+    fun testLineSelectionOnLastLineWithoutTrailingNewline() {
+        myFixture.configureByText("test.txt", "first\nsecond")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(doc.getLineStartOffset(1) + 1)
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "second"
+        caret.offset shouldBe doc.getLineEndOffset(1) - 1
+    }
+
+    fun testLineSelectionOnEmptyMiddleLineAndExtendInSelectMode() {
+        myFixture.configureByText("test.txt", "a\n\nb\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(doc.getLineStartOffset(1))
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+
+        // Entering Select mode and pressing 'j' must extend from the empty line start, not drop it
+        HelixKeyHandler.handleKey('v', editor)
+        HelixKeyHandler.handleKey('j', editor)
+        caret.selectedText shouldBe "\nb"
+    }
+
+    fun testFollowUpActionsAfterXOperateOnSelectedLine() {
+        myFixture.configureByText("test.txt", "first line\nsecond line\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(2)
+
+        // x then ; collapses to the end of line 0, not start of line 1
+        HelixKeyHandler.handleKey('x', editor)
+        HelixKeyHandler.handleKey(';', editor)
+        caret.hasSelection().shouldBeFalse()
+        caret.offset shouldBe doc.getLineEndOffset(0)
+
+        // x then j moves from line 0 to line 1 (not line 2)
+        caret.moveToOffset(2)
+        HelixKeyHandler.handleKey('x', editor)
+        HelixKeyHandler.handleKey('j', editor)
+        doc.getLineNumber(caret.offset) shouldBe 1
+
+        // x then A enters Insert mode at end of line 0 (not line 1)
+        caret.moveToOffset(2)
+        HelixKeyHandler.handleKey('x', editor)
+        HelixKeyHandler.handleKey('A', editor)
+        HelixStateManager.getOrCreate(editor).mode shouldBe HelixMode.INSERT
+        caret.offset shouldBe doc.getLineEndOffset(0)
+
+        // Reset to Normal mode, x then I enters Insert mode at start of line 0
+        HelixActions.enterNormalMode(editor)
+        caret.moveToOffset(2)
+        HelixKeyHandler.handleKey('x', editor)
+        HelixKeyHandler.handleKey('I', editor)
+        HelixStateManager.getOrCreate(editor).mode shouldBe HelixMode.INSERT
+        caret.offset shouldBe doc.getLineStartOffset(0)
     }
 
     fun testLineSelectionOnEmptyLastLine() {
@@ -1351,6 +1418,7 @@ class HelixMotionsTest : BasePlatformTestCase() {
     fun testSelectLineWithCount3x() {
         myFixture.configureByText("test.txt", "line 1\nline 2\nline 3\nline 4\nline 5\n")
         val editor = myFixture.editor
+        val doc = editor.document
         val caret = editor.caretModel.primaryCaret
         caret.moveToOffset(0)
 
@@ -1358,22 +1426,26 @@ class HelixMotionsTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('3', editor)
         HelixKeyHandler.handleKey('x', editor)
         caret.selectedText shouldBe "line 1\nline 2\nline 3\n"
+        caret.offset shouldBe doc.getLineEndOffset(2)
 
         // 2x extends selection by line 4 and line 5
         HelixKeyHandler.handleKey('2', editor)
         HelixKeyHandler.handleKey('x', editor)
         caret.selectedText shouldBe "line 1\nline 2\nline 3\nline 4\nline 5\n"
+        caret.offset shouldBe doc.getLineEndOffset(4)
     }
 
     fun testExtendToLineBoundsWithCount3X() {
         myFixture.configureByText("test.txt", "line 1\nline 2\nline 3\nline 4\n")
         val editor = myFixture.editor
+        val doc = editor.document
         val caret = editor.caretModel.primaryCaret
         caret.moveToOffset(2)
 
         HelixKeyHandler.handleKey('3', editor)
         HelixKeyHandler.handleKey('X', editor)
         caret.selectedText shouldBe "line 1\nline 2\nline 3\n"
+        caret.offset shouldBe doc.getLineEndOffset(2)
     }
 
     fun testWordMotionsWithCounts() {

@@ -54,6 +54,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Fixed `gw` leaving secondary carets behind when jumping to a word in Normal or Select mode; secondary carets now collapse cleanly on jump while remaining preserved if you cancel `gw`.
 - **Smart-Case Parity in Occurrence Selection (`add_selection_next`, `add_selection_prev`, `select_all_occurrences`)**:
   - Fixed occurrence matching ignoring `search.smart-case` (and project-local overrides)—all-lowercase selections now match case-insensitively (consistent with `/` and `n`) while mixed-case selections stay case-sensitive, and the lowercase query is preserved even after a mixed-case match becomes primary.
+- **Line Selection Caret Placement (`x` / `X`)**:
+  - Fixed `x` (`extend_line`) and `X` (`extend_to_line_bounds`) placing the caret at column `0` of the following line instead of on the last character of the newly selected line, keeping the block cursor, relative line numbers, and follow-up commands (`I`, `A`, `j`, `k`, `;`, `v`) on the selected lines.
 
 ## [0.10.1] - 2026-11-28
 
