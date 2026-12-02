@@ -40,6 +40,7 @@ object HelixSelectionMotions {
                     val newCursor = if (wasExclusive) end else (end - 1).coerceAtLeast(start)
                     caret.moveToOffset(newCursor)
                     caret.setSelection(null, start, null, end)
+                    HelixMotionUtils.recordAnchor(caret, start)
                 } else {
                     if (cursor == end) {
                         caret.putUserData(wasExclusiveKey, true)
@@ -48,6 +49,7 @@ object HelixSelectionMotions {
                     }
                     caret.moveToOffset(start)
                     caret.setSelection(null, end, null, start)
+                    HelixMotionUtils.recordAnchor(caret, end)
                 }
             }
         }
@@ -344,11 +346,14 @@ object HelixSelectionMotions {
             val newLineEnd = HelixMotionUtils.getLineEndWithNewline(doc, targetEndLine)
 
             if (isForward) {
-                caret.moveToOffset(newLineEnd)
-                caret.setSelection(newLineStart, newLineEnd)
+                val caretOffset = (newLineEnd - 1).coerceAtLeast(newLineStart)
+                caret.moveToOffset(caretOffset)
+                caret.setSelection(null, newLineStart, null, newLineEnd)
+                HelixMotionUtils.recordAnchor(caret, newLineStart)
             } else {
                 caret.moveToOffset(newLineStart)
-                caret.setSelection(newLineEnd, newLineStart)
+                caret.setSelection(null, newLineEnd, null, newLineStart)
+                HelixMotionUtils.recordAnchor(caret, newLineEnd)
             }
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)

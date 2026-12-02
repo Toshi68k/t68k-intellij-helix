@@ -67,10 +67,13 @@ object HelixMotions {
                 if (lineStart == lineEnd && line > 0) {
                     val prevLineEnd = doc.getLineEndOffset(line - 1)
                     caret.moveToOffset(lineStart)
-                    caret.setSelection(prevLineEnd, lineStart)
+                    caret.setSelection(null, prevLineEnd, null, lineStart)
+                    HelixMotionUtils.recordAnchor(caret, prevLineEnd)
                 } else {
-                    caret.moveToOffset(lineEnd)
-                    caret.setSelection(lineStart, lineEnd)
+                    val caretOffset = (lineEnd - 1).coerceAtLeast(lineStart)
+                    caret.moveToOffset(caretOffset)
+                    caret.setSelection(null, lineStart, null, lineEnd)
+                    HelixMotionUtils.recordAnchor(caret, lineStart)
                 }
             } else {
                 val selStart = caret.selectionStart
@@ -81,9 +84,11 @@ object HelixMotions {
                 val newEndLine = (curEndLine + steps).coerceAtMost(lineCount - 1)
                 val newEnd = HelixMotionUtils.getLineEndWithNewline(doc, newEndLine)
                 val startOffset = minOf(anchor, selStart)
+                val caretOffset = (newEnd - 1).coerceAtLeast(startOffset)
 
-                caret.moveToOffset(newEnd)
-                caret.setSelection(startOffset, newEnd)
+                caret.moveToOffset(caretOffset)
+                caret.setSelection(null, startOffset, null, newEnd)
+                HelixMotionUtils.recordAnchor(caret, startOffset)
             }
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
