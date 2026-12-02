@@ -3,6 +3,10 @@
 
 package jp.titze.intellij.helix.ui
 
+import com.intellij.ide.KeyboardAwareFocusOwner
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.UiDataProvider
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.util.Key
@@ -14,6 +18,7 @@ import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretSnapshot
 import jp.titze.intellij.helix.action.HelixRegexActions
 import jp.titze.intellij.helix.action.HelixShellActions
+import jp.titze.intellij.helix.state.HelixStateManager
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
@@ -51,10 +56,17 @@ enum class HelixPromptType(val badge: String) {
         get() = this in setOf(PIPE, INSERT_OUTPUT, APPEND_OUTPUT, KEEP_PIPE, PIPE_TO)
 }
 
-class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scale(8), 0)) {
+class HelixPromptBar(private val editor: Editor) :
+    JPanel(BorderLayout(JBUI.scale(8), 0)),
+    UiDataProvider {
 
     private val badgeBadge = KeycapBadge("search")
-    private val textField = JBTextField()
+    private val textField = object : JBTextField(), KeyboardAwareFocusOwner {
+        override fun skipKeyEventDispatcher(event: KeyEvent): Boolean = shouldSkipIdeKeyDispatcher(event)
+    }
+
+    internal val inputField: JBTextField
+        get() = textField
     private val statusLabel = JBLabel()
 
     private var currentType: HelixPromptType = HelixPromptType.SEARCH
@@ -185,11 +197,25 @@ class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scal
         })
     }
 
+    override fun uiDataSnapshot(sink: DataSink) {
+        sink.setNull(CommonDataKeys.EDITOR)
+        sink.setNull(CommonDataKeys.EDITOR_EVEN_IF_INACTIVE)
+        sink.setNull(CommonDataKeys.HOST_EDITOR)
+        sink.setNull(CommonDataKeys.CARET)
+    }
+
+    private fun isPureCtrl(e: KeyEvent): Boolean = e.isControlDown && !e.isMetaDown && !e.isAltDown
+
+    private fun shouldSkipIdeKeyDispatcher(e: KeyEvent): Boolean {
+        if (isCancelKey(e) || isHistoryUp(e) || isHistoryDown(e)) return true
+        return !e.isMetaDown && e.keyCode in PROMPT_TEXT_EDIT_KEYS
+    }
+
     private fun isCtrlCKey(e: KeyEvent): Boolean =
         e.keyCode == KeyEvent.VK_C || e.keyChar == 'c' || e.keyChar == 'C' || e.keyChar.code == 3
 
     private fun isCancelKey(e: KeyEvent): Boolean {
-        val isCtrl = e.isControlDown && !e.isMetaDown && !e.isAltDown
+        val isCtrl = isPureCtrl(e)
         val isEscape = e.keyCode == KeyEvent.VK_ESCAPE
         val isCtrlC = isCtrl && isCtrlCKey(e)
         val isCtrlBracket = isCtrl && e.keyCode == KeyEvent.VK_OPEN_BRACKET
@@ -376,10 +402,10 @@ class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scal
     }
 
     private fun isHistoryUp(e: KeyEvent): Boolean =
-        e.keyCode == KeyEvent.VK_UP || (e.isControlDown && e.keyCode == KeyEvent.VK_P)
+        e.keyCode == KeyEvent.VK_UP || (isPureCtrl(e) && e.keyCode == KeyEvent.VK_P)
 
     private fun isHistoryDown(e: KeyEvent): Boolean =
-        e.keyCode == KeyEvent.VK_DOWN || (e.isControlDown && e.keyCode == KeyEvent.VK_N)
+        e.keyCode == KeyEvent.VK_DOWN || (isPureCtrl(e) && e.keyCode == KeyEvent.VK_N)
 
     private fun setTextFromHistory(text: String) {
         textField.text = text
@@ -396,6 +422,18 @@ class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scal
     }
 
     companion object {
+        private val PROMPT_TEXT_EDIT_KEYS = setOf(
+            KeyEvent.VK_ENTER,
+            KeyEvent.VK_BACK_SPACE,
+            KeyEvent.VK_DELETE,
+            KeyEvent.VK_LEFT,
+            KeyEvent.VK_RIGHT,
+            KeyEvent.VK_UP,
+            KeyEvent.VK_DOWN,
+            KeyEvent.VK_HOME,
+            KeyEvent.VK_END,
+        )
+
         private val CARD_BG get() = HelixTheme.CARD_BG
         private val CARD_BORDER get() = HelixTheme.CARD_BORDER
         private val KEYCAP_BG get() = HelixTheme.KEYCAP_BG
@@ -408,12 +446,13 @@ class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scal
         private val PROMPT_BAR_KEY = Key.create<HelixPromptBar>("HelixPromptBar")
 
         fun getOrCreate(editor: Editor): HelixPromptBar {
-            var bar = editor.getUserData(PROMPT_BAR_KEY)
+            val hostEditor = HelixStateManager.resolveHostEditor(editor)
+            var bar = hostEditor.getUserData(PROMPT_BAR_KEY)
             if (bar == null) {
-                bar = HelixPromptBar(editor)
-                editor.putUserData(PROMPT_BAR_KEY, bar)
-                editor.component.add(bar, BorderLayout.SOUTH)
-                editor.component.revalidate()
+                bar = HelixPromptBar(hostEditor)
+                hostEditor.putUserData(PROMPT_BAR_KEY, bar)
+                hostEditor.component.add(bar, BorderLayout.SOUTH)
+                hostEditor.component.revalidate()
             }
             return bar
         }
@@ -437,8 +476,9 @@ class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scal
         }
 
         fun cancelActivePrompt(editor: Editor): Boolean {
-            if (editor.isDisposed) return false
-            val bar = editor.getUserData(PROMPT_BAR_KEY)
+            val hostEditor = HelixStateManager.resolveHostEditor(editor)
+            if (hostEditor.isDisposed) return false
+            val bar = hostEditor.getUserData(PROMPT_BAR_KEY)
             if (bar != null && bar.isVisible) {
                 bar.cancelAndClose()
                 return true
@@ -447,12 +487,14 @@ class HelixPromptBar(private val editor: Editor) : JPanel(BorderLayout(JBUI.scal
         }
 
         fun isPromptActive(editor: Editor): Boolean {
-            val bar = editor.getUserData(PROMPT_BAR_KEY)
+            val hostEditor = HelixStateManager.resolveHostEditor(editor)
+            val bar = hostEditor.getUserData(PROMPT_BAR_KEY)
             return bar != null && bar.isVisible
         }
 
         fun isPromptComponent(editor: Editor, component: Component): Boolean {
-            val bar = editor.getUserData(PROMPT_BAR_KEY) ?: return false
+            val hostEditor = HelixStateManager.resolveHostEditor(editor)
+            val bar = hostEditor.getUserData(PROMPT_BAR_KEY) ?: return false
             return bar.isVisible && (bar == component || SwingUtilities.isDescendingFrom(component, bar))
         }
     }

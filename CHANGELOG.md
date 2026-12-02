@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Inline Search & Regex Prompt Key Handling (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, `|`)**:
+  - Fixed cursor navigation (`Left`, `Right`, `Home`, `End`), history cycling (`Up` / `Down`, `Ctrl+P` / `Ctrl+N`), editing (`Backspace`, `Delete`), `Enter`, and cancellation (`Esc`, `Ctrl+C`, `Ctrl+[`) in the inline prompt bar being intercepted by the underlying editor or IDE shortcuts on some targets, including when triggered inside injected language fragments.
 - **Backward Selection Orientation & `Alt+;` Anchor Preservation**:
   - Fixed backward selections losing their anchor orientation after selection-grooming, rotation, trimming, alignment, case switching (`~`, `` ` ``, `Alt+` ``), number increment/decrement (`Ctrl+a` / `Ctrl+x`), shell pipe, and multi-caret transform commands—preserving expected behavior when flipping (`Alt+;`) or extending selections afterward.
   - Fixed `Alt+;` (`flip_selections`) leaving the internal anchor at the end when flipping a backward selection forward, which previously caused subsequent operations (`_`, `&`, `Alt+(` / `Alt+)`, or IDE `Shift+Arrow` extensions) to snap backward or shrink unexpectedly.

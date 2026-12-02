@@ -4,6 +4,14 @@
 package jp.titze.intellij.helix
 
 import com.intellij.find.EditorSearchSession
+import com.intellij.ide.DataManager
+import com.intellij.ide.KeyboardAwareFocusOwner
+import com.intellij.ide.impl.HeadlessDataManager
+import com.intellij.injected.editor.EditorWindow
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.UiDataProvider
+import com.intellij.openapi.editor.Editor
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -25,8 +33,11 @@ import jp.titze.intellij.helix.ui.HelixPromptCategory
 import jp.titze.intellij.helix.ui.HelixPromptHistory
 import jp.titze.intellij.helix.ui.HelixPromptHistoryNavigator
 import jp.titze.intellij.helix.ui.HelixPromptType
+import java.awt.BorderLayout
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
+import java.lang.reflect.Proxy
+import javax.swing.JPanel
 
 class HelixSearchAndRegexTest : BasePlatformTestCase() {
 
@@ -872,5 +883,229 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
 
         HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
         EditorSearchSession.get(editor).shouldBeNull()
+    }
+
+    fun testPromptBarHidesHostEditorFromDataContext() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+        val editorComponent = editor.component
+        val previousParent = editorComponent.parent
+
+        val headlessDataManager = DataManager.getInstance() as HeadlessDataManager
+        HeadlessDataManager.fallbackToProductionDataManager(testRootDisposable)
+        headlessDataManager.setTestDataProvider(null, testRootDisposable)
+
+        val textEditorWrapper = object : JPanel(BorderLayout()), UiDataProvider {
+            override fun uiDataSnapshot(sink: DataSink) {
+                sink[CommonDataKeys.EDITOR] = editor
+                sink[CommonDataKeys.HOST_EDITOR] = editor
+                sink[CommonDataKeys.CARET] = editor.caretModel.currentCaret
+            }
+        }
+        textEditorWrapper.add(editorComponent, BorderLayout.CENTER)
+        val bar = HelixPromptBar.getOrCreate(editor)
+        bar.show(HelixPromptType.SEARCH)
+
+        try {
+            val wrapperContext = DataManager.getInstance().getDataContext(textEditorWrapper)
+            wrapperContext.getData(CommonDataKeys.EDITOR) shouldBe editor
+
+            val promptContext = DataManager.getInstance().getDataContext(bar.inputField)
+            promptContext.getData(CommonDataKeys.EDITOR).shouldBeNull()
+            promptContext.getData(CommonDataKeys.EDITOR_EVEN_IF_INACTIVE).shouldBeNull()
+            promptContext.getData(CommonDataKeys.HOST_EDITOR).shouldBeNull()
+            promptContext.getData(CommonDataKeys.CARET).shouldBeNull()
+        } finally {
+            bar.cancelAndClose()
+            textEditorWrapper.remove(editorComponent)
+            if (previousParent != null) {
+                previousParent.add(editorComponent)
+            }
+        }
+    }
+
+    fun testPromptBarInputFieldSkipsIdeKeyDispatcherForNavigationAndHistoryKeys() {
+        myFixture.configureByText("test.txt", "alpha beta")
+        val editor = myFixture.editor
+        val bar = HelixPromptBar.getOrCreate(editor)
+        bar.show(HelixPromptType.SEARCH)
+
+        try {
+            val focusOwner = bar.inputField as? KeyboardAwareFocusOwner
+            focusOwner.shouldNotBeNull()
+
+            val navKeys = listOf(
+                KeyEvent.VK_LEFT,
+                KeyEvent.VK_RIGHT,
+                KeyEvent.VK_UP,
+                KeyEvent.VK_DOWN,
+                KeyEvent.VK_HOME,
+                KeyEvent.VK_END,
+                KeyEvent.VK_ENTER,
+                KeyEvent.VK_BACK_SPACE,
+                KeyEvent.VK_DELETE,
+                KeyEvent.VK_ESCAPE,
+            )
+            for (code in navKeys) {
+                val event = KeyEvent(bar.inputField, KeyEvent.KEY_PRESSED, 0L, 0, code, KeyEvent.CHAR_UNDEFINED)
+                focusOwner.skipKeyEventDispatcher(event).shouldBeTrue()
+            }
+
+            val ctrlP = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                0L,
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_P,
+                'p',
+            )
+            val ctrlN = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                0L,
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_N,
+                'n',
+            )
+            val ctrlC = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                0L,
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_C,
+                'c',
+            )
+            val ctrlBracket = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                0L,
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_OPEN_BRACKET,
+                '[',
+            )
+            focusOwner.skipKeyEventDispatcher(ctrlP).shouldBeTrue()
+            focusOwner.skipKeyEventDispatcher(ctrlN).shouldBeTrue()
+            focusOwner.skipKeyEventDispatcher(ctrlC).shouldBeTrue()
+            focusOwner.skipKeyEventDispatcher(ctrlBracket).shouldBeTrue()
+
+            val cmdW = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                0L,
+                InputEvent.META_DOWN_MASK,
+                KeyEvent.VK_W,
+                'w',
+            )
+            val plainA = KeyEvent(bar.inputField, KeyEvent.KEY_PRESSED, 0L, 0, KeyEvent.VK_A, 'a')
+            focusOwner.skipKeyEventDispatcher(cmdW).shouldBeFalse()
+            focusOwner.skipKeyEventDispatcher(plainA).shouldBeFalse()
+        } finally {
+            bar.cancelAndClose()
+        }
+    }
+
+    fun testPromptBarArrowHistoryAndEnterWorkOnInputField() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+        HelixPromptHistory.add(HelixPromptCategory.SEARCH, "alpha")
+        HelixPromptHistory.add(HelixPromptCategory.SEARCH, "beta")
+
+        val bar = HelixPromptBar.getOrCreate(editor)
+        bar.show(HelixPromptType.SEARCH)
+
+        try {
+            bar.inputField.text = "gam"
+
+            val upEvent = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_UP,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            bar.inputField.keyListeners.forEach { it.keyPressed(upEvent) }
+            upEvent.isConsumed.shouldBeTrue()
+            bar.inputField.text shouldBe "beta"
+
+            val downEvent = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_DOWN,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            bar.inputField.keyListeners.forEach { it.keyPressed(downEvent) }
+            downEvent.isConsumed.shouldBeTrue()
+            bar.inputField.text shouldBe "gam"
+
+            val enterEvent = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ENTER,
+                '\n',
+            )
+            bar.inputField.keyListeners.forEach { it.keyPressed(enterEvent) }
+            enterEvent.isConsumed.shouldBeTrue()
+            HelixPromptBar.isPromptActive(editor).shouldBeFalse()
+            HelixActions.lastSearchPattern shouldBe "gam"
+        } finally {
+            bar.cancelAndClose()
+        }
+    }
+
+    fun testPromptBarResolvesHostEditorForInjectedEditorWindow() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val hostEditor = myFixture.editor
+        val mockInjectedEditor = Proxy.newProxyInstance(
+            EditorWindow::class.java.classLoader,
+            arrayOf(EditorWindow::class.java, Editor::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getDelegate" -> hostEditor
+
+                "isDisposed" -> hostEditor.isDisposed
+
+                "getUserData" -> null
+
+                "putUserData" -> null
+
+                else -> {
+                    val target = try {
+                        hostEditor.javaClass.getMethod(method.name, *(method.parameterTypes ?: emptyArray()))
+                    } catch (_: NoSuchMethodException) {
+                        null
+                    }
+                    target?.invoke(hostEditor, *(args ?: emptyArray()))
+                }
+            }
+        } as EditorWindow
+
+        val bar = HelixPromptBar.getOrCreate(mockInjectedEditor)
+        bar.show(HelixPromptType.SEARCH)
+
+        try {
+            HelixPromptBar.isPromptActive(hostEditor).shouldBeTrue()
+            HelixPromptBar.isPromptActive(mockInjectedEditor).shouldBeTrue()
+            HelixPromptBar.isPromptComponent(hostEditor, bar.inputField).shouldBeTrue()
+
+            val dispatcher = HelixEventDispatcher()
+            val escapeEvent = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ESCAPE,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(escapeEvent).shouldBeTrue()
+            escapeEvent.isConsumed.shouldBeTrue()
+            HelixPromptBar.isPromptActive(hostEditor).shouldBeFalse()
+        } finally {
+            HelixPromptBar.cancelActivePrompt(hostEditor)
+        }
     }
 }
