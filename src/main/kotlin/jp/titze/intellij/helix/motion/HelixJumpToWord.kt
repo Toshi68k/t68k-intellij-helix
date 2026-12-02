@@ -18,7 +18,6 @@ import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixStatusBarWidget
 import java.awt.Graphics
 import java.awt.Graphics2D
-import java.awt.Point
 import java.awt.Rectangle
 import java.awt.RenderingHints
 import java.awt.event.MouseAdapter
@@ -61,9 +60,10 @@ object HelixJumpToWord {
 
     class JumpSession(
         val editor: Editor,
-        val targets: List<JumpTarget>,
+        var targets: List<JumpTarget>,
         val overlay: JumpOverlay,
         val mode: JumpMode = JumpMode.GOTO_WORD,
+        var targetKind: JumpTargetKind = JumpTargetKind.WORD,
         val typedPrefix: StringBuilder = StringBuilder(),
         val undoStack: ArrayDeque<List<HelixCaretSnapshot>> = ArrayDeque(),
     )
@@ -72,25 +72,28 @@ object HelixJumpToWord {
 
     fun activeMode(editor: Editor): JumpMode? = editor.getUserData(SESSION_KEY)?.mode
 
+    fun activeTargetKind(editor: Editor): JumpTargetKind? = editor.getUserData(SESSION_KEY)?.targetKind
+
     internal fun activeSession(editor: Editor): JumpSession? = editor.getUserData(SESSION_KEY)
 
-    fun start(editor: Editor, mode: JumpMode = JumpMode.GOTO_WORD): Boolean {
+    fun start(
+        editor: Editor,
+        mode: JumpMode = JumpMode.GOTO_WORD,
+        targetKind: JumpTargetKind = JumpTargetKind.WORD,
+    ): Boolean {
         cancel(editor)
 
-        val wordRanges = findVisibleWordRanges(editor)
-        if (wordRanges.isEmpty()) return false
+        val ranges = HelixJumpTargets.findVisibleTargets(editor, targetKind)
+        if (ranges.isEmpty()) return false
 
-        val labels = generateLabels(wordRanges.size)
-        val targets = wordRanges.zip(labels) { (start, end), label ->
-            JumpTarget(start, end, label)
-        }
-
+        val targets = buildTargets(ranges)
         val overlay = JumpOverlay(editor)
         val session = JumpSession(
             editor = editor,
             targets = targets,
             overlay = overlay,
             mode = mode,
+            targetKind = targetKind,
         )
         editor.putUserData(SESSION_KEY, session)
         editor.contentComponent.add(overlay)
@@ -99,6 +102,35 @@ object HelixJumpToWord {
         overlay.repaint()
         HelixStatusBarWidget.updateAllWidgets()
         return true
+    }
+
+    fun cycleTargetKind(editor: Editor, backward: Boolean = false): Boolean {
+        val session = editor.getUserData(SESSION_KEY) ?: return false
+        val kinds = JumpTargetKind.entries
+        val step = if (backward) -1 else 1
+        val startIdx = kinds.indexOf(session.targetKind)
+
+        for (attempt in 1..kinds.size) {
+            val nextIdx = (startIdx + attempt * step + kinds.size) % kinds.size
+            val nextKind = kinds[nextIdx]
+            val ranges = HelixJumpTargets.findVisibleTargets(editor, nextKind)
+            if (ranges.isNotEmpty()) {
+                session.targetKind = nextKind
+                session.targets = buildTargets(ranges)
+                session.typedPrefix.clear()
+                session.overlay.repaint()
+                HelixStatusBarWidget.updateAllWidgets()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun buildTargets(ranges: List<Pair<Int, Int>>): List<JumpTarget> {
+        val labels = generateLabels(ranges.size)
+        return ranges.zip(labels) { (start, end), label ->
+            JumpTarget(start, end, label)
+        }
     }
 
     fun handleKey(charTyped: Char, editor: Editor): Boolean {
@@ -173,10 +205,9 @@ object HelixJumpToWord {
             if (existing != primary || editor.caretModel.caretCount > 1) {
                 session.undoStack.addLast(HelixCaretUtils.captureCarets(editor))
                 editor.caretModel.removeCaret(existing)
-            } else if (!existing.hasSelection()) {
+            } else if (!existing.hasSelection() && target.endOffset > target.offset) {
                 session.undoStack.addLast(HelixCaretUtils.captureCarets(editor))
-                existing.moveToOffset(target.endOffset)
-                existing.setSelection(target.offset, target.endOffset)
+                applyTargetToCaret(existing, target)
             }
             return
         }
@@ -185,17 +216,24 @@ object HelixJumpToWord {
         if (!primary.hasSelection()) {
             val primaryTarget = session.targets.firstOrNull { isCaretOnTarget(editor, primary, it) }
             if (primaryTarget != null) {
-                primary.moveToOffset(primaryTarget.endOffset)
-                primary.setSelection(primaryTarget.offset, primaryTarget.endOffset)
+                applyTargetToCaret(primary, primaryTarget)
             }
         }
         val newCaret = editor.caretModel.addCaret(editor.offsetToVisualPosition(target.endOffset), false)
         if (newCaret != null) {
-            newCaret.moveToOffset(target.endOffset)
-            newCaret.setSelection(target.offset, target.endOffset)
+            applyTargetToCaret(newCaret, target)
             session.undoStack.addLast(before)
         } else {
             HelixCaretUtils.restoreCarets(editor, before, scrollToCaret = false)
+        }
+    }
+
+    private fun applyTargetToCaret(caret: Caret, target: JumpTarget) {
+        caret.moveToOffset(target.endOffset)
+        if (target.endOffset > target.offset) {
+            caret.setSelection(target.offset, target.endOffset)
+        } else {
+            caret.removeSelection()
         }
     }
 
@@ -203,6 +241,9 @@ object HelixJumpToWord {
         editor.caretModel.allCarets.firstOrNull { isCaretOnTarget(editor, it, target) }
 
     private fun isCaretOnTarget(editor: Editor, caret: Caret, target: JumpTarget): Boolean {
+        if (target.offset == target.endOffset) {
+            return caret.offset == target.offset
+        }
         if (caret.hasSelection()) {
             return caret.selectionStart < target.endOffset && caret.selectionEnd > target.offset
         }
@@ -218,28 +259,35 @@ object HelixJumpToWord {
         val caret = editor.caretModel.primaryCaret
 
         if (isSelect) {
-            val hadSelection = caret.hasSelection()
-            val anchor = HelixMotionUtils.getHelixAnchor(caret)
-            val docLen = editor.document.textLength
-            val isBackward = target.offset < anchor
-
-            if (isBackward) {
-                val effectiveAnchor = if (!hadSelection && anchor < docLen) anchor + 1 else anchor
-                caret.moveToOffset(target.offset)
-                caret.setSelection(effectiveAnchor, target.offset)
-            } else if (target.offset > anchor) {
-                caret.moveToOffset(target.endOffset)
-                caret.setSelection(anchor, target.endOffset)
+            if (target.offset == target.endOffset) {
+                val anchor = HelixMotionUtils.getHelixAnchor(caret)
+                HelixMotionUtils.setInclusiveSelection(caret, anchor, target.offset)
             } else {
-                // target.offset == anchor (jumping to the current word where cursor started)
-                caret.moveToOffset(target.endOffset)
-                caret.setSelection(target.offset, target.endOffset)
+                executeSelectJump(editor, caret, target)
             }
         } else {
-            caret.moveToOffset(target.endOffset)
-            caret.setSelection(target.offset, target.endOffset)
+            applyTargetToCaret(caret, target)
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+    }
+
+    private fun executeSelectJump(editor: Editor, caret: Caret, target: JumpTarget) {
+        val hadSelection = caret.hasSelection()
+        val anchor = HelixMotionUtils.getHelixAnchor(caret)
+        val docLen = editor.document.textLength
+        val isBackward = target.offset < anchor
+
+        if (isBackward) {
+            val effectiveAnchor = if (!hadSelection && anchor < docLen) anchor + 1 else anchor
+            caret.moveToOffset(target.offset)
+            caret.setSelection(effectiveAnchor, target.offset)
+        } else if (target.offset > anchor) {
+            caret.moveToOffset(target.endOffset)
+            caret.setSelection(anchor, target.endOffset)
+        } else {
+            // target.offset == anchor (jumping to the current target where cursor started)
+            applyTargetToCaret(caret, target)
+        }
     }
 
     internal fun generateLabels(
@@ -260,60 +308,6 @@ object HelixJumpToWord {
             }
         }
         return labels
-    }
-
-    private fun findVisibleWordRanges(editor: Editor): List<Pair<Int, Int>> {
-        val document = editor.document
-        val text = document.charsSequence
-        val textLen = text.length
-        if (textLen == 0) return emptyList()
-
-        val visibleArea = editor.scrollingModel.visibleArea
-        val (startLine, endLine) = if (visibleArea.height > 0) {
-            val startY = visibleArea.y
-            val endY = visibleArea.y + visibleArea.height
-            val startL = editor.xyToLogicalPosition(Point(0, startY)).line
-            val endL = editor.xyToLogicalPosition(Point(0, endY)).line
-            Pair(
-                startL.coerceIn(0, document.lineCount - 1),
-                endL.coerceIn(0, document.lineCount - 1),
-            )
-        } else {
-            // Headless / unit test fallback: scan document lines
-            Pair(0, document.lineCount - 1)
-        }
-
-        val wordRegex = Regex("""\b\w+""")
-        val result = mutableListOf<Pair<Int, Int>>()
-
-        for (line in startLine..endLine) {
-            val lineStart = document.getLineStartOffset(line)
-            val lineEnd = document.getLineEndOffset(line)
-            if (!isLineVisible(editor, lineStart, lineEnd)) continue
-
-            val lineText = text.subSequence(lineStart, lineEnd)
-            for (match in wordRegex.findAll(lineText)) {
-                val wordOffset = lineStart + match.range.first
-                val wordEndOffset = lineStart + match.range.last + 1
-                if (isWordVisible(editor, wordOffset, visibleArea.width, visibleArea.x)) {
-                    result.add(Pair(wordOffset, wordEndOffset))
-                }
-            }
-        }
-        return result
-    }
-
-    private fun isLineVisible(editor: Editor, lineStart: Int, lineEnd: Int): Boolean {
-        if (lineEnd <= lineStart) return false
-        val folding = editor.foldingModel
-        return !(folding.isOffsetCollapsed(lineStart) && folding.isOffsetCollapsed(lineEnd - 1))
-    }
-
-    private fun isWordVisible(editor: Editor, offset: Int, visibleWidth: Int, visibleX: Int): Boolean {
-        if (editor.foldingModel.isOffsetCollapsed(offset)) return false
-        if (visibleWidth <= 0) return true
-        val p = editor.offsetToPoint2D(offset)
-        return p.x >= visibleX && p.x <= visibleX + visibleWidth
     }
 
     class JumpOverlay(private val editor: Editor) : JComponent() {

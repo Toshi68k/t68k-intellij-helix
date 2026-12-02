@@ -242,11 +242,7 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         val countStr = if (count != null) " $count" else ""
         val seq = state.pendingSequence
         val prefix = if (seq.isNotEmpty()) " $seq-" else ""
-        val jumpStr = when (jp.titze.intellij.helix.motion.HelixJumpToWord.activeMode(editor)) {
-            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD -> " gw"
-            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET -> " gW (+caret)"
-            null -> ""
-        }
+        val jumpStr = formatJumpStatusText(editor)
 
         val colorModes = jp.titze.intellij.helix.settings.HelixEffectiveSettings.colorModes
         val modeStr = if (colorModes) "" else state.mode.shortCode
@@ -278,16 +274,58 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
             parts.add("Pending: ${state.pendingSequence}-")
         }
         if (editor != null) {
-            when (jp.titze.intellij.helix.motion.HelixJumpToWord.activeMode(editor)) {
-                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD -> parts.add("Jump to word (gw)")
-
-                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET ->
-                    parts.add("Add caret to word (gW, Esc to finish)")
-
-                null -> Unit
-            }
+            formatJumpTooltip(editor)?.let { parts.add(it) }
         }
         return parts.joinToString(" | ")
+    }
+
+    private fun formatJumpStatusText(editor: Editor): String {
+        val mode = jp.titze.intellij.helix.motion.HelixJumpToWord.activeMode(editor) ?: return ""
+        val kind = jp.titze.intellij.helix.motion.HelixJumpToWord.activeTargetKind(editor)
+            ?: jp.titze.intellij.helix.motion.JumpTargetKind.WORD
+        return when (mode) {
+            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD -> when (kind) {
+                jp.titze.intellij.helix.motion.JumpTargetKind.WORD -> " gw"
+                jp.titze.intellij.helix.motion.JumpTargetKind.SUBWORD -> " gw (subword)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_START -> " gw (line-start)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_END -> " gw (line-end)"
+            }
+
+            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET -> when (kind) {
+                jp.titze.intellij.helix.motion.JumpTargetKind.WORD -> " gW (+caret)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.SUBWORD -> " gW (+subword)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_START -> " gW (+line-start)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_END -> " gW (+line-end)"
+            }
+        }
+    }
+
+    private fun formatJumpTooltip(editor: Editor): String? {
+        val mode = jp.titze.intellij.helix.motion.HelixJumpToWord.activeMode(editor) ?: return null
+        val kind = jp.titze.intellij.helix.motion.HelixJumpToWord.activeTargetKind(editor)
+            ?: jp.titze.intellij.helix.motion.JumpTargetKind.WORD
+        return when (mode) {
+            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD -> when (kind) {
+                jp.titze.intellij.helix.motion.JumpTargetKind.WORD -> "Jump to word (gw, Tab to switch)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.SUBWORD -> "Jump to subword (Tab to switch)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_START -> "Jump to line start (Tab to switch)"
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_END -> "Jump to line end (Tab to switch)"
+            }
+
+            jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET -> when (kind) {
+                jp.titze.intellij.helix.motion.JumpTargetKind.WORD ->
+                    "Add caret to word (gW, Tab: switch, Esc: finish)"
+
+                jp.titze.intellij.helix.motion.JumpTargetKind.SUBWORD ->
+                    "Add caret to subword (Tab: switch, Esc: finish)"
+
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_START ->
+                    "Add caret to line start (Tab: switch, Esc: finish)"
+
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_END ->
+                    "Add caret to line end (Tab: switch, Esc: finish)"
+            }
+        }
     }
 
     private fun primaryCaretIndex(editor: Editor): Int {
