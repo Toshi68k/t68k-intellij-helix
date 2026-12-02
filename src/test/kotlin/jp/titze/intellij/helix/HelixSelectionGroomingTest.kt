@@ -644,4 +644,172 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
         keptPrimary.leadSelectionOffset shouldBe 3
         keptPrimary.leadSelectionPosition shouldBe uniqEditor.offsetToVisualPosition(3)
     }
+
+    fun testKeepEveryDefaultAndOffsetFiltering() {
+        myFixture.configureByText("test.txt", "c0 c1 c2 c3 c4 c5")
+        val editor = myFixture.editor
+        val offsets = listOf(0 to 2, 3 to 5, 6 to 8, 9 to 11, 12 to 14, 15 to 17)
+        val states = offsets.map { (start, end) ->
+            CaretState(
+                editor.offsetToLogicalPosition(end),
+                editor.offsetToLogicalPosition(start),
+                editor.offsetToLogicalPosition(end),
+            )
+        }
+        editor.caretModel.setCaretsAndSelections(states)
+
+        HelixCommands.execute("keep-every 2", editor)
+        val evenCarets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        evenCarets.map { it.selectedText } shouldBe listOf("c0", "c2", "c4")
+
+        // Reset and test odd indices with offset = 1
+        editor.caretModel.setCaretsAndSelections(states)
+        HelixCommands.execute("keep-every 2 1", editor)
+        val oddCarets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        oddCarets.map { it.selectedText } shouldBe listOf("c1", "c3", "c5")
+
+        // Offset >= step starts at offset without wrapping backward to 0
+        editor.caretModel.setCaretsAndSelections(states)
+        HelixCommands.execute("keep-every 2 2", editor)
+        val offsetCarets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        offsetCarets.map { it.selectedText } shouldBe listOf("c2", "c4")
+    }
+
+    fun testDropEveryFilteringAndInverseParity() {
+        myFixture.configureByText("test.txt", "a0 a1 a2 a3 a4")
+        val editor = myFixture.editor
+        val offsets = listOf(0 to 2, 3 to 5, 6 to 8, 9 to 11, 12 to 14)
+        val states = offsets.map { (start, end) ->
+            CaretState(
+                editor.offsetToLogicalPosition(end),
+                editor.offsetToLogicalPosition(start),
+                editor.offsetToLogicalPosition(end),
+            )
+        }
+        editor.caretModel.setCaretsAndSelections(states)
+
+        HelixCommands.execute("drop-every 2", editor)
+        editor.caretModel.allCarets.sortedBy { it.selectionStart }.map { it.selectedText } shouldBe listOf("a1", "a3")
+
+        editor.caretModel.setCaretsAndSelections(states)
+        HelixCommands.execute("drop-every 2 1", editor)
+        editor.caretModel.allCarets.sortedBy { it.selectionStart }.map { it.selectedText } shouldBe
+            listOf("a0", "a2", "a4")
+    }
+
+    fun testKeepAndDropEverySortDocumentOrderAndPreserveOrientationAndPrimary() {
+        myFixture.configureByText("test.txt", "zero  one   two     three")
+        val editor = myFixture.editor
+
+        // Add carets out of document order; primary is "one" (6..9, backward), closer to "zero" (0..4) than "three"
+        editor.caretModel.primaryCaret.setSelection(20, 25) // "three"
+        editor.caretModel.primaryCaret.moveToOffset(25)
+        val c0 = editor.caretModel.addCaret(editor.offsetToVisualPosition(4))!!
+        c0.setSelection(0, 4) // "zero" (index 0)
+        c0.moveToOffset(4)
+        val c2 = editor.caretModel.addCaret(editor.offsetToVisualPosition(12))!!
+        c2.setSelection(15, 12) // "two" backward (index 2)
+        c2.moveToOffset(12)
+        val primaryOne = editor.caretModel.addCaret(editor.offsetToVisualPosition(6))!!
+        primaryOne.setSelection(9, 6) // "one" backward (index 1, primary)
+        primaryOne.moveToOffset(6)
+
+        editor.caretModel.primaryCaret.selectedText shouldBe "one"
+
+        // Drop index 1 ("one") and 3 ("three") via :keep-every 2 -> keeps index 0 ("zero") & 2 ("two")
+        // Distance from "one" (offset 6) to "zero" (offset 0) is 6, same as "two" (offset 12); tie breaks to index 0
+        HelixCommands.execute("keep-every 2", editor)
+        val kept = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        kept.map { it.selectedText } shouldBe listOf("zero", "two")
+        kept[1].offset shouldBe 12
+        kept[1].leadSelectionOffset shouldBe 15
+        editor.caretModel.primaryCaret.selectedText shouldBe "zero"
+
+        // Now test promoting closer right-hand neighbor when primary is closer to it
+        myFixture.configureByText("near.txt", "aa          bb cc")
+        val nearEd = myFixture.editor
+        nearEd.caretModel.primaryCaret.setSelection(0, 2) // "aa" at 0
+        nearEd.caretModel.primaryCaret.moveToOffset(2)
+        val cc = nearEd.caretModel.addCaret(nearEd.offsetToVisualPosition(17))!!
+        cc.setSelection(15, 17) // "cc" at 15
+        cc.moveToOffset(17)
+        val bbPrimary = nearEd.caretModel.addCaret(nearEd.offsetToVisualPosition(14))!!
+        bbPrimary.setSelection(12, 14) // "bb" at 12 (primary; dist to aa=12, dist to cc=3)
+        bbPrimary.moveToOffset(14)
+
+        HelixCommands.execute("drop-every 3 1", nearEd) // drops index 1 ("bb")
+        nearEd.caretModel.allCarets.sortedBy { it.selectionStart }.map { it.selectedText } shouldBe listOf("aa", "cc")
+        nearEd.caretModel.primaryCaret.selectedText shouldBe "cc"
+
+        // Surviving primary stays primary
+        HelixCommands.execute("keep-every 2 1", nearEd) // keeps index 1 ("cc")
+        nearEd.caretModel.caretCount shouldBe 1
+        nearEd.caretModel.primaryCaret.selectedText shouldBe "cc"
+    }
+
+    fun testKeepAndDropEveryAbortWhenZeroRemainingOrInvalidArgs() {
+        myFixture.configureByText("test.txt", "one two")
+        val editor = myFixture.editor as com.intellij.openapi.editor.ex.EditorEx
+        val states = listOf(
+            CaretState(
+                editor.offsetToLogicalPosition(3),
+                editor.offsetToLogicalPosition(0),
+                editor.offsetToLogicalPosition(3),
+            ),
+            CaretState(
+                editor.offsetToLogicalPosition(7),
+                editor.offsetToLogicalPosition(4),
+                editor.offsetToLogicalPosition(7),
+            ),
+        )
+        editor.caretModel.setCaretsAndSelections(states)
+        val state = HelixStateManager.getOrCreate(editor)
+        state.setMode(HelixMode.SELECT)
+
+        // All of these must abort cleanly without changing carets or leaving SELECT mode
+        HelixActions.dropEveryCaret(editor, "1").shouldBeFalse()
+        HelixActions.keepEveryCaret(editor, "5 2").shouldBeFalse()
+        HelixActions.keepEveryCaret(editor, "").shouldBeFalse()
+        HelixActions.keepEveryCaret(editor, "0").shouldBeFalse()
+        HelixActions.keepEveryCaret(editor, "-2").shouldBeFalse()
+        HelixActions.keepEveryCaret(editor, "2 -1").shouldBeFalse()
+        HelixActions.keepEveryCaret(editor, "abc").shouldBeFalse()
+        HelixActions.dropEveryCaret(editor, "2 1 0").shouldBeFalse()
+
+        editor.caretModel.caretCount shouldBe 2
+        state.mode shouldBe HelixMode.SELECT
+
+        // Works in read-only editors and transitions SELECT -> NORMAL on success
+        editor.document.setReadOnly(true)
+        try {
+            HelixActions.keepEveryCaret(editor, "2").shouldBeTrue()
+            editor.caretModel.caretCount shouldBe 1
+            editor.caretModel.primaryCaret.selectedText shouldBe "one"
+            state.mode shouldBe HelixMode.NORMAL
+        } finally {
+            editor.document.setReadOnly(false)
+        }
+    }
+
+    fun testKeepAndDropEveryPaletteDiscoveryAndRegistry() {
+        val names = jp.titze.intellij.helix.command.HelixCommandPopup.COMMANDS.map { it.name }
+        names.contains("keep-every").shouldBeTrue()
+        names.contains("drop-every").shouldBeTrue()
+
+        myFixture.configureByText("test.txt", "w0 w1 w2 w3")
+        val editor = myFixture.editor
+        val offsets = listOf(0 to 2, 3 to 5, 6 to 8, 9 to 11)
+        editor.caretModel.setCaretsAndSelections(
+            offsets.map { (s, e) ->
+                CaretState(
+                    editor.offsetToLogicalPosition(e),
+                    editor.offsetToLogicalPosition(s),
+                    editor.offsetToLogicalPosition(e),
+                )
+            },
+        )
+
+        jp.titze.intellij.helix.keymap.HelixCommandRegistry.execute("keep_every", editor, count = 2).shouldBeTrue()
+        editor.caretModel.allCarets.sortedBy { it.selectionStart }.map { it.selectedText } shouldBe listOf("w0", "w2")
+    }
 }

@@ -512,6 +512,12 @@ object HelixActions {
 
     fun uniqueSelections(editor: Editor) = HelixSelectionActions.uniqueSelections(editor)
 
+    @JvmOverloads
+    fun keepEveryCaret(editor: Editor, arg: String = ""): Boolean = HelixSelectionActions.keepEveryCaret(editor, arg)
+
+    @JvmOverloads
+    fun dropEveryCaret(editor: Editor, arg: String = ""): Boolean = HelixSelectionActions.dropEveryCaret(editor, arg)
+
     fun previewFilterSelectionsRegex(
         editor: Editor,
         pattern: String,

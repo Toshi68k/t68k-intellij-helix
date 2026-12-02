@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Command Palette `Tab` Completion into Parameter Entry**:
+  - Fixed <kbd>Tab</kbd> in the `:` Command Palette being captured by focus traversal and updated it to accept the highlighted command with a trailing space (e.g. typing `drop` + <kbd>Tab</kbd> completes `drop-every ` ready for parameter input without overwriting existing arguments), while keeping the active command and parameter syntax hint visible as you type arguments.
+- **Positional Nth-Caret Filtering (`:keep-every`, `:drop-every`)**:
+  - Added `:keep-every <N> [offset]` and `:drop-every <N> [offset]` (also bindable in `intellij.toml` as `keep_every` / `drop_every`) to keep or drop every Nth active caret in 0-based document order (for example `:keep-every 2` for `0, 2, 4…` or `:keep-every 2 1` for `1, 3, 5…`), preserving selection direction and promoting the nearest surviving caret if the primary caret is dropped while safely aborting any rule that would remove all carets.
 - **Cycling Piece-Wise Paste & Replace (`:paste-cycle`, `:paste-cycle-before`, `:replace-cycle`)**:
   - Added `:paste-cycle [reg]` (`paste_cycle_after`), `:paste-cycle-before [reg]` (`paste_cycle_before`), and `:replace-cycle [reg]` (`replace_cycle_with_yanked`) to cycle multi-caret yanked pieces across a different number of carets (for example, alternating two yanked values across four or six cursors) while keeping standard `p`, `P`, and `R` 100% stock-Helix-compatible.
 - **Instant Plain-Text Scratch Buffer Command (`:new-buffer` / `:new buffer`)**:
@@ -25,7 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Added `skip_selection_next` (`:skip-next-occurrence`, `:skip-next`) and `skip_selection_prev` (`:skip-prev-occurrence`, `:skip-prev`) to drop an unwanted primary occurrence and jump directly to the next or previous unselected occurrence (or advance a single selection without spawning another caret), making occurrence-by-occurrence selection fluid.
   - Registered both commands in the Command Palette and for custom shortcuts in `intellij.toml` / `config.toml`.
 - **Configurable `Escape` Key Behavior (`Escape Key Behavior` & `escape-mode`)**:
-  - Added **Escape Key Behavior** under **Settings → Tools → Helix Keymap → Behavior & Navigation** with three modes:
+  - Added **Escape Key Behavior in Normal Mode** under **Settings → Tools → Helix Keymap → Behavior** with three modes:
     - **Stock Helix (Default)**: Pressing `Escape` enters Normal mode without clearing selections or secondary carets (use `;` and `,` to clear them manually).
     - **Progressive (Vim-style)**: Pressing `Escape` in Normal mode collapses active selections first, and a subsequent `Escape` drops secondary carets.
     - **Collapse & Keep Primary**: A single `Escape` in Normal mode collapses active selections and drops secondary carets together.

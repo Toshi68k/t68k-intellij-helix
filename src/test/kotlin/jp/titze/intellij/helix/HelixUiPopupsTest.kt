@@ -8,6 +8,7 @@ import com.intellij.ui.CollectionListModel
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -3087,6 +3088,55 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
         list.ui.shouldBeInstanceOf<HelixListUI>()
         list.selectionBackground.alpha shouldBe 0
+    }
+
+    fun testCommandPopupInputFieldDisablesFocusTraversal() {
+        val textField = HelixCommandPopup.createCommandInputField()
+        textField.focusTraversalKeysEnabled.shouldBeFalse()
+    }
+
+    fun testCommandPopupTabCompletionEntersParameterMode() {
+        val dropEvery = HelixCommands.COMMANDS.first { it.name == "drop-every" }
+
+        HelixCommandPopup.completeSelectedCommand("drop", dropEvery) shouldBe "drop-every "
+        HelixCommandPopup.completeSelectedCommand(":drop", dropEvery) shouldBe "drop-every "
+        HelixCommandPopup.completeSelectedCommand("", dropEvery) shouldBe "drop-every "
+        HelixCommandPopup.completeSelectedCommand("drop-every ", dropEvery).shouldBeNull()
+        HelixCommandPopup.completeSelectedCommand("drop-every 2", dropEvery).shouldBeNull()
+        HelixCommandPopup.completeSelectedCommand("drop", null).shouldBeNull()
+    }
+
+    fun testFilterCommandsRetainsActiveCommandWhileTypingParameters() {
+        val withTrailingSpace = HelixCommands.filterCommands("drop-every ")
+        withTrailingSpace.shouldNotBeEmpty()
+        withTrailingSpace.first().name shouldBe "drop-every"
+
+        val withParameter = HelixCommands.filterCommands("drop-every 2 1")
+        withParameter.shouldNotBeEmpty()
+        withParameter.first().name shouldBe "drop-every"
+
+        // Multi-word description searches prefer exact phrase matches before token fallback
+        val phraseMatches = HelixCommands.filterCommands("every nth caret")
+        phraseMatches.map { it.name }.toSet() shouldBe setOf("keep-every", "drop-every")
+    }
+
+    fun testExecuteCommandWithTrailingSpaceFromTabCompletion() {
+        myFixture.configureByText("carets.txt", "one\ntwo\nthree\nfour\n")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val doc = editor.document
+        caretModel.caretsAndSelections = (0..3).map { line ->
+            val start = doc.getLineStartOffset(line)
+            com.intellij.openapi.editor.CaretState(
+                editor.offsetToLogicalPosition(start),
+                editor.offsetToLogicalPosition(start),
+                editor.offsetToLogicalPosition(start + 1),
+            )
+        }
+        caretModel.caretCount shouldBe 4
+
+        HelixCommandPopup.executeCommand("drop-every 2 ", editor)
+        caretModel.caretCount shouldBe 2
     }
 
     fun testHelixScrollBarUIConfiguresListTransparentSelection() {

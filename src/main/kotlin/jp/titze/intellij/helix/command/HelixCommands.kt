@@ -123,15 +123,23 @@ object HelixCommands {
         val q = query.trim().removePrefix(":")
         if (q.isEmpty()) return COMMANDS
         val qLower = q.lowercase()
-        return COMMANDS
-            .mapNotNull { cmd ->
-                if (!cmd.matchesNormalized(qLower)) return@mapNotNull null
-                val score = cmd.matchScoreNormalized(qLower)
-                if (score != Int.MAX_VALUE) cmd to score else null
-            }
-            .sortedBy { it.second }
-            .map { it.first }
+        val fullMatches = filterCommandsNormalized(qLower)
+        if (fullMatches.isNotEmpty() || !qLower.contains(' ')) {
+            return fullMatches
+        }
+        val baseToken = qLower.substringBefore(' ')
+        if (baseToken.isEmpty()) return COMMANDS
+        return filterCommandsNormalized(baseToken)
     }
+
+    private fun filterCommandsNormalized(qLower: String): List<HelixCommandItem> = COMMANDS
+        .mapNotNull { cmd ->
+            if (!cmd.matchesNormalized(qLower)) return@mapNotNull null
+            val score = cmd.matchScoreNormalized(qLower)
+            if (score != Int.MAX_VALUE) cmd to score else null
+        }
+        .sortedBy { it.second }
+        .map { it.first }
 
     fun execute(cmd: String, editor: Editor) {
         val cleanCmd = cmd.trim().removePrefix(":")
@@ -221,6 +229,10 @@ object HelixCommands {
             "replace-cycle", "replace_cycle", "replace-cycle-with-yanked", "replace_cycle_with_yanked" -> {
                 HelixActions.replaceWithClipboardCycle(editor, register = parseRegisterArg(arg))
             }
+
+            "keep-every", "keep_every" -> HelixActions.keepEveryCaret(editor, arg)
+
+            "drop-every", "drop_every" -> HelixActions.dropEveryCaret(editor, arg)
 
             else -> return false
         }
