@@ -88,5 +88,15 @@ internal object HelixTransformCommands {
             listOf("replace_cycle", "replace-cycle-with-yanked", "replace_cycle_with_yanked"),
             "Replace selections cycling through multi-caret register pieces (:replace-cycle [reg])",
         ) { editor -> HelixActions.replaceWithClipboardCycle(editor) },
+        HelixCommandItem(
+            "keep-every",
+            listOf("keep_every"),
+            "Keep every Nth caret in document order (:keep-every <N> [offset])",
+        ) { editor -> HelixActions.keepEveryCaret(editor) },
+        HelixCommandItem(
+            "drop-every",
+            listOf("drop_every"),
+            "Drop every Nth caret in document order (:drop-every <N> [offset])",
+        ) { editor -> HelixActions.dropEveryCaret(editor) },
     )
 }

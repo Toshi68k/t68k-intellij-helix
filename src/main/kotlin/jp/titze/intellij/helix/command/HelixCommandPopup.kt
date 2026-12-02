@@ -153,13 +153,7 @@ object HelixCommandPopup {
         val promptBadge = KeycapBadge(":")
         inputPanel.add(promptBadge, BorderLayout.WEST)
 
-        val textField = JBTextField()
-        textField.isOpaque = false
-        textField.border = JBUI.Borders.empty(0, 4)
-        textField.font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(13f))
-        textField.foreground = ITEM_TEXT_COLOR
-        textField.caretColor = TITLE_COLOR
-        textField.emptyText.text = HelixBundle.message("popup.command.placeholder")
+        val textField = createCommandInputField()
         inputPanel.add(textField, BorderLayout.CENTER)
         inputContainer.add(inputPanel, BorderLayout.CENTER)
         northPanel.add(inputContainer, BorderLayout.CENTER)
@@ -305,9 +299,10 @@ object HelixCommandPopup {
                     }
 
                     KeyEvent.VK_TAB -> {
-                        val selected = list.selectedValue
-                        if (selected != null) {
-                            textField.text = selected.name
+                        val completed = completeSelectedCommand(textField.text, list.selectedValue)
+                        if (completed != null) {
+                            textField.text = completed
+                            textField.caretPosition = completed.length
                         }
                         e.consume()
                     }
@@ -377,6 +372,23 @@ object HelixCommandPopup {
         } else {
             popup.showInBestPositionFor(editor)
         }
+    }
+
+    internal fun createCommandInputField(): JBTextField = JBTextField().apply {
+        focusTraversalKeysEnabled = false
+        isOpaque = false
+        border = JBUI.Borders.empty(0, 4)
+        font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(13f))
+        foreground = ITEM_TEXT_COLOR
+        caretColor = TITLE_COLOR
+        emptyText.text = HelixBundle.message("popup.command.placeholder")
+    }
+
+    internal fun completeSelectedCommand(currentText: String, selected: HelixCommandItem?): String? {
+        if (selected == null) return null
+        val normalized = currentText.removePrefix(":").trimStart()
+        if (normalized.contains(' ')) return null
+        return "${selected.name} "
     }
 
     internal fun createCommandList(listModel: CollectionListModel<HelixCommandItem>): JBList<HelixCommandItem> {

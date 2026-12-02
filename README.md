@@ -678,8 +678,8 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 #### Command Picker (`:`)
 
 Press `:` in Normal mode to open the interactive **Helix Command Picker**, styled with the signature cyan prompt (`:`),
-live fuzzy suggestions, and keyboard navigation (<kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Tab</kbd> to complete, <kbd>Enter</kbd>
-to execute):
+live fuzzy suggestions, and keyboard navigation (<kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Tab</kbd> to complete a command and enter
+its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 
 - `:w` / `:write` &rarr; Save all files (`SaveAll`)
 - `:update` / `:u` &rarr; Save all modified files (`SaveAll`)
@@ -822,6 +822,8 @@ to execute):
 - `:uuid [--upper|-u] [--compact|-c]` &rarr; Insert or replace a fresh random UUID v4 at every caret
 - `:unique` / `:uniq` &rarr; Keep only the first caret per unique text in multi-caret mode, or deduplicate lines in single-caret / whole-buffer mode
 - `:unique-lines` &rarr; Deduplicate selected lines (or whole buffer) preserving first occurrence order
+- `:keep-every <N> [offset]` &rarr; Keep every Nth caret in document order (0-based, e.g. `:keep-every 2` keeps `0, 2, 4…`; `:keep-every 2 1` keeps `1, 3, 5…`), preserving or promoting the nearest primary caret
+- `:drop-every <N> [offset]` &rarr; Drop every Nth caret in document order (inverse of `:keep-every`), aborting safely if all carets would be removed
 - `:reverse` / `:rev` &rarr; Reverse text across carets in multi-caret mode, characters in a single-line selection, or line order in multi-line / whole-buffer mode
 - `:reverse-lines` &rarr; Reverse selected lines (or whole buffer) line order
 - `:paste-cycle [reg]` / `:paste-cycle-before [reg]` &rarr; Paste after/before carets cycling through multi-caret register pieces (`pieces[i % size]`), leaving `p` / `P` stock-Helix-compatible

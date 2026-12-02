@@ -10,12 +10,14 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
+import jp.titze.intellij.helix.command.HelixDirectoryManager
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
+import kotlin.math.abs
 
 object HelixSelectionActions {
 
@@ -371,6 +373,103 @@ object HelixSelectionActions {
         caret.hasSelection() -> doc.getText(TextRange(caret.selectionStart, caret.selectionEnd))
         caret.offset < doc.textLength -> doc.getText(TextRange(caret.offset, caret.offset + 1))
         else -> ""
+    }
+
+    fun keepEveryCaret(editor: Editor, arg: String = ""): Boolean =
+        filterCaretsByStep(editor, arg, keepMatching = true, commandName = "keep-every")
+
+    fun dropEveryCaret(editor: Editor, arg: String = ""): Boolean =
+        filterCaretsByStep(editor, arg, keepMatching = false, commandName = "drop-every")
+
+    private fun filterCaretsByStep(editor: Editor, arg: String, keepMatching: Boolean, commandName: String): Boolean {
+        val (step, offset) = parseStepAndOffset(editor, arg, commandName) ?: return false
+        val allCarets = editor.caretModel.allCarets
+        if (allCarets.isEmpty()) return false
+
+        val primaryCaret = editor.caretModel.primaryCaret
+        val sortedCarets = allCarets.sortedWith(
+            compareBy<Caret>(
+                { caretAnchorOffset(it) },
+                { it.selectionEnd },
+                { it.offset },
+            ),
+        )
+        val primaryIndex = sortedCarets.indexOf(primaryCaret).coerceAtLeast(0)
+        val keptIndices = sortedCarets.indices.filter { index ->
+            val matchesRule = index >= offset && (index - offset) % step == 0
+            if (keepMatching) matchesRule else !matchesRule
+        }
+
+        if (keptIndices.isEmpty()) {
+            HelixDirectoryManager.setStatus(
+                editor,
+                ":$commandName would drop all ${sortedCarets.size} caret(s); keeping existing selection(s)",
+            )
+            return false
+        }
+
+        if (keptIndices.size < sortedCarets.size) {
+            val promotedPrimaryIndex = resolveSurvivingPrimaryIndex(sortedCarets, keptIndices, primaryIndex)
+            val snapshots = keptIndices.map { index ->
+                snapshotForCaret(sortedCarets[index], isPrimary = index == promotedPrimaryIndex)
+            }
+            HelixCaretUtils.restoreCarets(editor, snapshots)
+        }
+
+        val state = HelixStateManager.getOrCreate(editor)
+        if (state.mode == HelixMode.SELECT) {
+            state.setMode(HelixMode.NORMAL)
+        }
+        return true
+    }
+
+    private fun parseStepAndOffset(editor: Editor, arg: String, commandName: String): Pair<Int, Int>? {
+        val tokens = arg.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty() || tokens.size > 2) {
+            HelixDirectoryManager.setStatus(editor, "Usage: :$commandName <N> [offset]")
+            return null
+        }
+        val step = tokens[0].toIntOrNull()
+        if (step == null || step < 1) {
+            HelixDirectoryManager.setStatus(editor, "Invalid :$commandName step (must be >= 1): ${tokens[0]}")
+            return null
+        }
+        val offsetToken = tokens.getOrNull(1) ?: return Pair(step, 0)
+        val offset = offsetToken.toIntOrNull()
+        if (offset == null || offset < 0) {
+            HelixDirectoryManager.setStatus(editor, "Invalid :$commandName offset (must be >= 0): $offsetToken")
+            return null
+        }
+        return Pair(step, offset)
+    }
+
+    private fun resolveSurvivingPrimaryIndex(
+        sortedCarets: List<Caret>,
+        keptIndices: List<Int>,
+        primaryIndex: Int,
+    ): Int {
+        if (primaryIndex in keptIndices) return primaryIndex
+        val primaryAnchor = caretAnchorOffset(sortedCarets[primaryIndex])
+        return keptIndices.minWith(
+            compareBy(
+                { abs(caretAnchorOffset(sortedCarets[it]) - primaryAnchor) },
+                { abs(it - primaryIndex) },
+                { it },
+            ),
+        )
+    }
+
+    private fun caretAnchorOffset(caret: Caret): Int = if (caret.hasSelection()) caret.selectionStart else caret.offset
+
+    private fun snapshotForCaret(caret: Caret, isPrimary: Boolean): HelixCaretSnapshot {
+        val hasSelection = caret.hasSelection()
+        return HelixCaretSnapshot(
+            offset = caret.offset,
+            selectionStart = if (hasSelection) caret.selectionStart else caret.offset,
+            selectionEnd = if (hasSelection) caret.selectionEnd else caret.offset,
+            isForward = !hasSelection || caret.offset >= caret.leadSelectionOffset,
+            isPrimary = isPrimary,
+        )
     }
 
     private fun transformSelectionsContents(editor: Editor, transform: (List<String>) -> List<String>) {

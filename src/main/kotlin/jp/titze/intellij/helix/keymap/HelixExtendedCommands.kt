@@ -909,5 +909,19 @@ internal object HelixExtendedCommands {
             HelixActions.reverseLines(ed)
             true
         }
+        HelixCommandRegistry.register(
+            "keep_every",
+            "Keep every Nth caret in document order",
+        ) { ed, cnt ->
+            val step = if (cnt > 1) cnt else 2
+            HelixActions.keepEveryCaret(ed, step.toString())
+        }
+        HelixCommandRegistry.register(
+            "drop_every",
+            "Drop every Nth caret in document order",
+        ) { ed, cnt ->
+            val step = if (cnt > 1) cnt else 2
+            HelixActions.dropEveryCaret(ed, step.toString())
+        }
     }
 }
