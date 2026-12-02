@@ -8,18 +8,23 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.command.HelixCommands
 import jp.titze.intellij.helix.editor.HelixEditorActionHandler
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
+import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
+import jp.titze.intellij.helix.motion.JumpTargetKind
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixStatusBarWidget
 import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 
 class HelixJumpToWordTest : BasePlatformTestCase() {
 
@@ -697,5 +702,226 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
 
         editor.caretModel.caretCount shouldBe 2
         editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("alpha", "gamma")
+    }
+
+    fun testGotoSubwordSplitsCamelSnakeAndAcronyms() {
+        val text = "myCamelCase HTTPServer foo_bar_baz v2Beta\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixCommands.execute("goto-subword", editor)
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        HelixJumpToWord.activeMode(editor) shouldBe HelixJumpToWord.JumpMode.GOTO_WORD
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.SUBWORD
+
+        // Subwords: my(j), Camel(f), Case(k), HTTP(d), Server(l), foo(s), bar(a), baz(u), v2(r), Beta(i)
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+        editor.caretModel.primaryCaret.selectedText shouldBe "Server"
+
+        HelixCommands.execute("goto-subword", editor)
+        HelixKeyHandler.handleKey('a', editor).shouldBeTrue()
+        editor.caretModel.primaryCaret.selectedText shouldBe "bar"
+    }
+
+    fun testAddCaretSubwordMultiTargetsAndBackspace() {
+        val text = "myCamelCase foo_bar_baz v2Beta\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+        primary.moveToOffset(0)
+
+        HelixCommands.execute("add-caret-subword", editor)
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        HelixJumpToWord.activeMode(editor) shouldBe HelixJumpToWord.JumpMode.ADD_CARET
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.SUBWORD
+
+        // Subwords: my(j), Camel(f), Case(k), foo(d), bar(l), baz(s), v2(a), Beta(u)
+        HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('u', editor).shouldBeTrue()
+
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("my", "Camel", "bar", "Beta")
+
+        // Backspace undoes "Beta"
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("my", "Camel", "bar")
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        HelixJumpToWord.isActive(editor).shouldBeFalse()
+    }
+
+    fun testAddCaretLineEndSkipsBlankLinesTogglesAndAppendsCleanly() {
+        val text = "val a = 1\n\n   \nval b = 2\nval c = 3\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+        val line1End = "val a = 1".length
+        val line4End = text.indexOf("val b = 2") + "val b = 2".length
+        val line5End = text.indexOf("val c = 3") + "val c = 3".length
+
+        primary.moveToOffset(line1End)
+        val widget = HelixStatusBarWidget(myFixture.project)
+        widget.attachEditor(editor)
+
+        HelixCommands.execute("add-caret-line-end", editor)
+        HelixJumpToWord.isActive(editor).shouldBeTrue()
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.LINE_END
+        widget.updateComponent()
+        widget.getText().contains("gW (+line-end)").shouldBeTrue()
+
+        val session = HelixJumpToWord.activeSession(editor)!!
+        session.targets.map { it.offset to it.endOffset } shouldBe listOf(
+            line1End to line1End,
+            line4End to line4End,
+            line5End to line5End,
+        )
+        session.overlay.resolveBadgeColors(session, session.targets[0]).first shouldBe
+            HelixJumpToWord.PRIMARY_CARET_BADGE_BG
+
+        // Re-picking sole 0-width primary caret is a no-op and pushes nothing to undoStack
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        session.undoStack.isEmpty().shouldBeTrue()
+
+        // Spawn line 5 ('k'), toggle line 1 primary off ('j'), undo line 1 removal, then add line 4 ('f')
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.offset } shouldBe listOf(line1End, line5End)
+
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.offset } shouldBe listOf(line5End)
+
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.offset } shouldBe listOf(line1End, line5End)
+
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+        editor.caretModel.allCarets.all { !it.hasSelection() }.shouldBeTrue()
+
+        // Pressing 'i' at line ends appends ';' cleanly to both picked lines
+        HelixActions.enterInsert(editor)
+        myFixture.type(';')
+        editor.document.text shouldBe "val a = 1;\n\n   \nval b = 2\nval c = 3;\n"
+    }
+
+    fun testAddCaretLineStartSkipsBlankLinesAndSelectJump() {
+        val text = "  alpha\n\n    beta\ngamma\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val primary = editor.caretModel.primaryCaret
+        primary.moveToOffset(0)
+
+        HelixCommands.execute("add-caret-line-start", editor)
+        val session = HelixJumpToWord.activeSession(editor)!!
+        session.targets.map { it.offset to it.endOffset } shouldBe listOf(
+            text.indexOf("alpha") to text.indexOf("alpha"),
+            text.indexOf("beta") to text.indexOf("beta"),
+            text.indexOf("gamma") to text.indexOf("gamma"),
+        )
+
+        HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('k', editor).shouldBeTrue()
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+
+        editor.caretModel.allCarets.map { it.offset } shouldBe listOf(
+            0,
+            text.indexOf("beta"),
+            text.indexOf("gamma"),
+        )
+        editor.caretModel.allCarets.all { !it.hasSelection() }.shouldBeTrue()
+
+        // Single-jump to 0-width target in SELECT mode extends selection inclusively
+        editor.caretModel.removeSecondaryCarets()
+        primary.removeSelection()
+        primary.moveToOffset(0)
+        HelixStateManager.getOrCreate(editor).setMode(HelixMode.SELECT)
+        HelixJumpToWord.start(editor, HelixJumpToWord.JumpMode.GOTO_WORD, JumpTargetKind.LINE_END)
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        primary.selectedText shouldBe "  alpha\n"
+    }
+
+    fun testTabAndShiftTabCycleTargetKindViaEventDispatcher() {
+        val paddingWords = (1..22).joinToString(" ") { "w$it" }
+        val text = "myCamelCase foo_bar $paddingWords\nnextLine\n"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.WORD
+
+        // Spawn "foo_bar" ("jf") in WORD mode, then type partial prefix 'j'
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('f', editor).shouldBeTrue()
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("myCamelCase", "foo_bar")
+        HelixKeyHandler.handleKey('j', editor).shouldBeTrue()
+        HelixJumpToWord.activeSession(editor)!!.typedPrefix.toString() shouldBe "j"
+
+        val dispatcher = HelixEventDispatcher()
+        val tabPress = KeyEvent(
+            editor.contentComponent,
+            KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_TAB,
+            '\t',
+        )
+        dispatcher.dispatch(tabPress).shouldBeTrue()
+        tabPress.isConsumed.shouldBeTrue()
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.SUBWORD
+        HelixJumpToWord.activeSession(editor)!!.typedPrefix.isEmpty().shouldBeTrue()
+
+        val tabTyped = KeyEvent(
+            editor.contentComponent,
+            KeyEvent.KEY_TYPED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_UNDEFINED,
+            '\t',
+        )
+        dispatcher.dispatch(tabTyped).shouldBeTrue()
+        tabTyped.isConsumed.shouldBeTrue()
+
+        // Tab -> LINE_START, Tab -> LINE_END, Shift+Tab -> LINE_START
+        dispatcher.dispatch(
+            KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_TAB,
+                '\t',
+            ),
+        ).shouldBeTrue()
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.LINE_START
+
+        dispatcher.dispatch(
+            KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_TAB,
+                '\t',
+            ),
+        ).shouldBeTrue()
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.LINE_END
+
+        dispatcher.dispatch(
+            KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_TAB,
+                '\t',
+            ),
+        ).shouldBeTrue()
+        HelixJumpToWord.activeTargetKind(editor) shouldBe JumpTargetKind.LINE_START
+
+        // Spawned carets and undoStack survived cycling across modes
+        editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("myCamelCase", "foo_bar")
+        HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
+        editor.caretModel.caretCount shouldBe 1
     }
 }

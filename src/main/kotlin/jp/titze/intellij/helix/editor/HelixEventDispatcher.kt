@@ -22,6 +22,7 @@ import jp.titze.intellij.helix.keymap.HelixKeyStroke
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixKeymapResult
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
+import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.state.HelixEditorState
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -46,6 +47,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
     override fun dispatch(e: AWTEvent): Boolean {
         if (e !is KeyEvent) return false
         if (handleWhichKeyPopupEvent(e) || handleSearchPopupEvent(e)) return true
+        if (handleJumpToWordTabEvent(e)) return true
 
         val preHandled = handlePreDispatch(e)
         if (preHandled != null) return preHandled
@@ -268,6 +270,31 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         }
         return false
     }
+
+    private fun handleJumpToWordTabEvent(e: KeyEvent): Boolean {
+        val isPressed = isTabKeyPressed(e)
+        if (!isPressed && !isTabKeyTyped(e)) return false
+
+        val editor = findFocusedEditor(e) ?: return false
+        if (!HelixEditorEligibility.isActive(editor) || HelixPromptBar.isPromptActive(editor)) return false
+        if (!HelixJumpToWord.isActive(editor)) return false
+
+        if (isPressed) {
+            HelixReadAction.runWriteIntent {
+                HelixJumpToWord.cycleTargetKind(editor, backward = e.isShiftDown)
+            }
+        }
+        e.consume()
+        return true
+    }
+
+    private fun isTabKeyPressed(e: KeyEvent): Boolean =
+        e.id == KeyEvent.KEY_PRESSED && e.keyCode == KeyEvent.VK_TAB && !hasNonShiftModifier(e)
+
+    private fun isTabKeyTyped(e: KeyEvent): Boolean =
+        e.id == KeyEvent.KEY_TYPED && e.keyChar == '\t' && !hasNonShiftModifier(e)
+
+    private fun hasNonShiftModifier(e: KeyEvent): Boolean = e.isControlDown || e.isMetaDown || e.isAltDown
 
     private fun handleSearchPopupEvent(e: KeyEvent): Boolean {
         if (e.id != KeyEvent.KEY_PRESSED) return false

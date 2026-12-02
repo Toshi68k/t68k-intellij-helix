@@ -175,50 +175,50 @@ Helix relies on several `Ctrl` chords for navigation (`Ctrl-d`, `Ctrl-u`, `Ctrl-
 
 ### Motions (Create / Extend Selections)
 
-| Key                                      | Description                                                                                                |
-|------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `[count]<motion>`                        | Repeat motion N times (e.g. `5j`, `3x`, `2w`, `2fa`, `100gg`, `15g\|`)                                     |
-| `f<char>`                                | Move to next occurrence of `<char>` (inclusive, searches across lines)                                     |
-| `t<char>`                                | Move till next occurrence of `<char>` (exclusive, stops before `<char>`, supports `<Enter>`)               |
-| `F<char>`                                | Move to previous occurrence of `<char>` (backward, inclusive)                                              |
-| `T<char>`                                | Move till previous occurrence of `<char>` (backward, exclusive, stops after `<char>`)                      |
-| `Alt+.`                                  | Repeat last motion (`f`, `t`, `F`, `T`, `mm`, `[`/`]`) (`repeat_last_motion`)                              |
-| `/`                                      | Search forward for regex pattern (`search`)                                                                |
-| `?`                                      | Search backward for regex pattern (`rsearch`)                                                              |
-| `n`                                      | Jump to next match (`search_next`; in Select mode extends carets `extend_search_next`)                     |
-| `N`                                      | Jump to previous match (`search_prev`; in Select mode extends carets `extend_search_prev`)                 |
-| `*`                                      | Search for selection or word under cursor with word boundaries (`search_selection`)                        |
-| `Alt+*`                                  | Search for selection or word under cursor without word boundaries                                          |
-| `w`                                      | Advance to the start of the next word                                                                      |
-| `b`                                      | Move backward to the start of the previous word                                                            |
-| `e`                                      | Advance to the end of the current/next word                                                                |
-| `W`                                      | Advance to the start of the next WORD (non-whitespace chunk)                                               |
-| `B`                                      | Move backward to the start of the previous WORD                                                            |
-| `E`                                      | Advance to the end of the current/next WORD                                                                |
-| `ge`                                     | Move backward to the end of the previous word                                                              |
-| `x`                                      | Select current line (including newline); pressing `x` again extends to the next line (`extend_line_below`) |
-| `X`                                      | Extend selection to whole line bounds including trailing newline (`extend_to_line_bounds`)                 |
-| `Alt+x`                                  | Shrink selection to line bounds excluding trailing line breaks (`shrink_to_line_bounds`)                   |
-| `%`                                      | Select entire buffer                                                                                       |
-| `h` / `j` / `k` / `l`                    | Move left / down / up / right (`j`/`k` visual line by default; mode-aware selection)                       |
-| `<Left>` / `<Down>` / `<Up>` / `<Right>` | Directional arrows matching `h`/`j`/`k`/`l` (mode and visual-line aware)                                   |
-| `<Home>` / `<End>`                       | Move to line start / line end (mode-aware selection)                                                       |
-| `gj` / `gk`                              | Move down / up by physical document line (Stock Helix default)                                             |
-| `gh`                                     | Move to line start (actual first character)                                                                |
-| `gs`                                     | Move to first non-whitespace character of line                                                             |
-| `gl`                                     | Move to line end                                                                                           |
-| `gw`                                     | Jump to visible word with 2-letter badge overlays (`goto_word`; mode-aware selection)                       |
-| `gW`                                     | Sticky multi-caret mode: spawn carets at visible words via jump badges (`add_caret_to_word`, until `Esc`)   |
-| `gg`                                     | Move to the top of the buffer                                                                              |
-| `ge` *(in `g` menu)*                     | Move to the end of the buffer                                                                              |
-| `gt`                                     | Move to top line of visible window viewport (`goto_window_top`)                                            |
-| `gc`                                     | Move to center line of visible window viewport (`goto_window_center`)                                      |
-| `gb`                                     | Move to bottom line of visible window viewport (`goto_window_bottom`)                                      |
-| `g\|` / `<count>\|`                      | Move to column within line (1-indexed, default start) (`goto_column`)                                      |
-| `Ctrl+f` / `PageDown`                    | Move page down                                                                                             |
-| `Ctrl+b` / `PageUp`                      | Move page up                                                                                               |
-| `Ctrl+d`                                 | Move half page down                                                                                        |
-| `Ctrl+u`                                 | Move half page up                                                                                          |
+| Key                                      | Description                                                                                                                          |
+|------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `[count]<motion>`                        | Repeat motion N times (e.g. `5j`, `3x`, `2w`, `2fa`, `100gg`, `15g\|`)                                                               |
+| `f<char>`                                | Move to next occurrence of `<char>` (inclusive, searches across lines)                                                               |
+| `t<char>`                                | Move till next occurrence of `<char>` (exclusive, stops before `<char>`, supports `<Enter>`)                                         |
+| `F<char>`                                | Move to previous occurrence of `<char>` (backward, inclusive)                                                                        |
+| `T<char>`                                | Move till previous occurrence of `<char>` (backward, exclusive, stops after `<char>`)                                                |
+| `Alt+.`                                  | Repeat last motion (`f`, `t`, `F`, `T`, `mm`, `[`/`]`) (`repeat_last_motion`)                                                        |
+| `/`                                      | Search forward for regex pattern (`search`)                                                                                          |
+| `?`                                      | Search backward for regex pattern (`rsearch`)                                                                                        |
+| `n`                                      | Jump to next match (`search_next`; in Select mode extends carets `extend_search_next`)                                               |
+| `N`                                      | Jump to previous match (`search_prev`; in Select mode extends carets `extend_search_prev`)                                           |
+| `*`                                      | Search for selection or word under cursor with word boundaries (`search_selection`)                                                  |
+| `Alt+*`                                  | Search for selection or word under cursor without word boundaries                                                                    |
+| `w`                                      | Advance to the start of the next word                                                                                                |
+| `b`                                      | Move backward to the start of the previous word                                                                                      |
+| `e`                                      | Advance to the end of the current/next word                                                                                          |
+| `W`                                      | Advance to the start of the next WORD (non-whitespace chunk)                                                                         |
+| `B`                                      | Move backward to the start of the previous WORD                                                                                      |
+| `E`                                      | Advance to the end of the current/next WORD                                                                                          |
+| `ge`                                     | Move backward to the end of the previous word                                                                                        |
+| `x`                                      | Select current line (including newline); pressing `x` again extends to the next line (`extend_line_below`)                           |
+| `X`                                      | Extend selection to whole line bounds including trailing newline (`extend_to_line_bounds`)                                           |
+| `Alt+x`                                  | Shrink selection to line bounds excluding trailing line breaks (`shrink_to_line_bounds`)                                             |
+| `%`                                      | Select entire buffer                                                                                                                 |
+| `h` / `j` / `k` / `l`                    | Move left / down / up / right (`j`/`k` visual line by default; mode-aware selection)                                                 |
+| `<Left>` / `<Down>` / `<Up>` / `<Right>` | Directional arrows matching `h`/`j`/`k`/`l` (mode and visual-line aware)                                                             |
+| `<Home>` / `<End>`                       | Move to line start / line end (mode-aware selection)                                                                                 |
+| `gj` / `gk`                              | Move down / up by physical document line (Stock Helix default)                                                                       |
+| `gh`                                     | Move to line start (actual first character)                                                                                          |
+| `gs`                                     | Move to first non-whitespace character of line                                                                                       |
+| `gl`                                     | Move to line end                                                                                                                     |
+| `gw`                                     | Jump to visible word with 2-letter badge overlays (`goto_word`; `Tab` cycles subword/line targets)                                   |
+| `gW`                                     | Sticky multi-caret mode: spawn carets at visible targets via jump badges (`add_caret_to_word`, `Tab` cycles targets, `Esc` finishes) |
+| `gg`                                     | Move to the top of the buffer                                                                                                        |
+| `ge` *(in `g` menu)*                     | Move to the end of the buffer                                                                                                        |
+| `gt`                                     | Move to top line of visible window viewport (`goto_window_top`)                                                                      |
+| `gc`                                     | Move to center line of visible window viewport (`goto_window_center`)                                                                |
+| `gb`                                     | Move to bottom line of visible window viewport (`goto_window_bottom`)                                                                |
+| `g\|` / `<count>\|`                      | Move to column within line (1-indexed, default start) (`goto_column`)                                                                |
+| `Ctrl+f` / `PageDown`                    | Move page down                                                                                                                       |
+| `Ctrl+b` / `PageUp`                      | Move page up                                                                                                                         |
+| `Ctrl+d`                                 | Move half page down                                                                                                                  |
+| `Ctrl+u`                                 | Move half page up                                                                                                                    |
 
 #### Numeric Count Prefixes (`[count]`)
 
@@ -812,6 +812,7 @@ to execute):
 - `:record-macro` / `:macro-record` &rarr; Start or stop recording a keyboard macro (`Q`)
 - `:replay-macro` / `:macro-play` &rarr; Replay the last recorded keyboard macro (`q`)
 - `:macros` / `:macro` &rarr; Open interactive macros picker popup to preview, filter, and run recorded macros
+- `:add-caret-word` / `:goto-subword` / `:add-caret-subword` / `:add-caret-line-start` / `:add-caret-line-end` &rarr; Jump or drop sticky multi-carets across words, CamelCase/snake_case subwords, line starts, or line ends (press `Tab` / `Shift+Tab` inside `gw`/`gW` to cycle target modes)
 - `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selection contents across carets in multi-caret mode, or sort selected lines / whole buffer alphabetically or numerically
 - `:sort-lines` / `:sort-lines -r` / `:sort-lines -n` / `:sort-lines -rn` &rarr; Sort selected lines or whole buffer alphabetically or numerically (even when multiple carets are active)
 - `:case-camel` / `:case-snake` / `:case-kebab` / `:case-pascal` / `:case-screaming` &rarr; Zero-fork identifier case conversion across all active selections or identifiers under carets (`camelCase`, `snake_case`, `kebab-case`, `PascalCase`, `SCREAMING_SNAKE_CASE`)

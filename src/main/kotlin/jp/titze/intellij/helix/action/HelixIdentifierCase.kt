@@ -107,7 +107,7 @@ object HelixIdentifierCase {
         out.add(chunk.substring(wordStart))
     }
 
-    private fun isCamelBoundary(prev: Char, curr: Char, next: Char?): Boolean {
+    internal fun isCamelBoundary(prev: Char, curr: Char, next: Char?): Boolean {
         val lowerOrDigitToUpper = (prev.isLowerCase() || prev.isDigit()) && curr.isUpperCase()
         val acronymBoundary = prev.isUpperCase() && curr.isUpperCase() && next != null && next.isLowerCase()
         return lowerOrDigitToUpper || acronymBoundary

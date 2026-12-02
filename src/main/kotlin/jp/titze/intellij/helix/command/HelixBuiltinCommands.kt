@@ -521,11 +521,55 @@ internal object HelixBuiltinCommands {
         HelixCommandItem(
             "add-caret-word",
             listOf("add_caret_to_word", "add-caret-to-word"),
-            "Add carets across visible words via jump badges (gW)",
+            "Add carets across visible words via jump badges (gW, Tab switches target mode)",
         ) { editor ->
             jp.titze.intellij.helix.motion.HelixJumpToWord.start(
                 editor,
                 jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET,
+            )
+        },
+        HelixCommandItem(
+            "goto-subword",
+            listOf("goto_subword", "jump-subword"),
+            "Jump to visible CamelCase / snake_case subword via badges",
+        ) { editor ->
+            jp.titze.intellij.helix.motion.HelixJumpToWord.start(
+                editor,
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.GOTO_WORD,
+                jp.titze.intellij.helix.motion.JumpTargetKind.SUBWORD,
+            )
+        },
+        HelixCommandItem(
+            "add-caret-subword",
+            listOf("add_caret_to_subword", "add_caret_subword", "add-caret-to-subword"),
+            "Add carets across visible CamelCase / snake_case subwords via jump badges",
+        ) { editor ->
+            jp.titze.intellij.helix.motion.HelixJumpToWord.start(
+                editor,
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET,
+                jp.titze.intellij.helix.motion.JumpTargetKind.SUBWORD,
+            )
+        },
+        HelixCommandItem(
+            "add-caret-line-start",
+            listOf("add_caret_to_line_start", "add_caret_line_start", "add-caret-to-line-start"),
+            "Add carets at first non-whitespace of visible lines via jump badges",
+        ) { editor ->
+            jp.titze.intellij.helix.motion.HelixJumpToWord.start(
+                editor,
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET,
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_START,
+            )
+        },
+        HelixCommandItem(
+            "add-caret-line-end",
+            listOf("add_caret_to_line_end", "add_caret_line_end", "add-caret-to-line-end"),
+            "Add carets at end of visible lines via jump badges",
+        ) { editor ->
+            jp.titze.intellij.helix.motion.HelixJumpToWord.start(
+                editor,
+                jp.titze.intellij.helix.motion.HelixJumpToWord.JumpMode.ADD_CARET,
+                jp.titze.intellij.helix.motion.JumpTargetKind.LINE_END,
             )
         },
         HelixCommandItem(

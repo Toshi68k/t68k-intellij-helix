@@ -14,6 +14,7 @@ import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotionHistory
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.motion.HelixViewMotions
+import jp.titze.intellij.helix.motion.JumpTargetKind
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
@@ -492,8 +493,20 @@ internal object HelixExtendedCommands {
         HelixCommandRegistry.register("goto_word", "Jump to word") { ed, _ ->
             HelixJumpToWord.start(ed)
         }
+        HelixCommandRegistry.register("goto_subword", "Jump to subword") { ed, _ ->
+            HelixJumpToWord.start(ed, HelixJumpToWord.JumpMode.GOTO_WORD, JumpTargetKind.SUBWORD)
+        }
         HelixCommandRegistry.register("add_caret_to_word", "Add caret to word") { ed, _ ->
             HelixJumpToWord.start(ed, HelixJumpToWord.JumpMode.ADD_CARET)
+        }
+        HelixCommandRegistry.register("add_caret_to_subword", "Add caret to subword") { ed, _ ->
+            HelixJumpToWord.start(ed, HelixJumpToWord.JumpMode.ADD_CARET, JumpTargetKind.SUBWORD)
+        }
+        HelixCommandRegistry.register("add_caret_to_line_start", "Add caret to line start") { ed, _ ->
+            HelixJumpToWord.start(ed, HelixJumpToWord.JumpMode.ADD_CARET, JumpTargetKind.LINE_START)
+        }
+        HelixCommandRegistry.register("add_caret_to_line_end", "Add caret to line end") { ed, _ ->
+            HelixJumpToWord.start(ed, HelixJumpToWord.JumpMode.ADD_CARET, JumpTargetKind.LINE_END)
         }
         HelixCommandRegistry.register(
             "goto_last_modification",
