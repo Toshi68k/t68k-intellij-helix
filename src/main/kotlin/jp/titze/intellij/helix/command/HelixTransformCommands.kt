@@ -4,6 +4,7 @@
 package jp.titze.intellij.helix.command
 
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.SemanticOccurrenceScope
 
 internal object HelixTransformCommands {
 
@@ -98,5 +99,33 @@ internal object HelixTransformCommands {
             listOf("drop_every"),
             "Drop every Nth caret in document order (:drop-every <N> [offset])",
         ) { editor -> HelixActions.dropEveryCaret(editor) },
+        HelixCommandItem(
+            "select-semantic-occurrences",
+            listOf(
+                "select_semantic_occurrences",
+                "select-semantic",
+                "select_semantic",
+                "semantic-occurrences",
+                "semantic_occurrences",
+            ),
+            "Select semantic references of symbol in file, function, or class " +
+                "(:select-semantic-occurrences [file|function|class])",
+        ) { editor -> HelixActions.selectSemanticOccurrences(editor) },
+        HelixCommandItem(
+            "select-semantic-in-function",
+            listOf(
+                "select_semantic_occurrences_in_function",
+                "select-semantic-occurrences-in-function",
+            ),
+            "Select semantic references of symbol in enclosing function",
+        ) { editor -> HelixActions.selectSemanticOccurrences(editor, SemanticOccurrenceScope.FUNCTION) },
+        HelixCommandItem(
+            "select-semantic-in-class",
+            listOf(
+                "select_semantic_occurrences_in_class",
+                "select-semantic-occurrences-in-class",
+            ),
+            "Select semantic references of symbol in enclosing class",
+        ) { editor -> HelixActions.selectSemanticOccurrences(editor, SemanticOccurrenceScope.CLASS) },
     )
 }

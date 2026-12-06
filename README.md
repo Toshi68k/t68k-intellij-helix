@@ -290,6 +290,17 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 > joins lines. This plugin intentionally excludes `\n` so shorter lines like `beta` are skipped cleanly without risking
 > accidental line-break deletion.
 
+> **Semantic Occurrences (Unbound by Default)**: Commands `:select-semantic-occurrences [file|function|class]`,
+> `:select-semantic-in-function`, and `:select-semantic-in-class` use IDE symbol resolution to place multi-carets
+> strictly on actual semantic references (and the declaration when in scope), ignoring comments, string literals, and
+> shadowed variables so you can refactor or edit usages live without opening a modal rename dialog. They ship unbound by
+> default and can optionally be bound in `intellij.toml` / `config.toml`:
+>
+> ```toml
+> [keys.space]
+> "*" = "select_semantic_occurrences"
+> ```
+
 ### Shell Filtering & Piping
 
 | Key      | Helix Action          | Command                | Description                                                                    |
@@ -796,6 +807,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:skip-next-occurrence` / `:skip-next` &rarr; Drop current primary selection and jump to next occurrence (`skip_selection_next`)
 - `:skip-prev-occurrence` / `:skip-prev` &rarr; Drop current primary selection and jump to previous occurrence (`skip_selection_prev`)
 - `:select-all-occurrences` / `:select-all-matches` &rarr; Select all occurrences of selection / word across buffer (`select_all_occurrences`)
+- `:select-semantic-occurrences [file|function|class]` / `:select-semantic` &rarr; Place multi-carets strictly on actual semantic references (plus in-scope declaration), ignoring comments, strings, and shadowed variables (`select_semantic_occurrences`; unbound by default)
+- `:select-semantic-in-function` / `:select-semantic-in-class` &rarr; Place multi-carets on semantic references restricted to the enclosing function (`select_semantic_occurrences_in_function`) or class (`select_semantic_occurrences_in_class`)
 - `:yank-diagnostic` / `:yank-diag` &rarr; Copy error/warning under cursor to clipboard and active register
 - `:reset-diff-change` / `:diffget` / `:diffg` / `:rollback-hunk` / `:revert-hunk` &rarr; Revert VCS hunk under cursor (`Vcs.RollbackChangedLines`, `space + v r`)
 - `:reflow` / `:reflow-paragraph` &rarr; Hard-wrap selected lines or comments to editor column margin (`FillParagraph`)

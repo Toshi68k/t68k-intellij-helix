@@ -3187,4 +3187,54 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         val (_, mergedSpace) = HelixWhichKeyMenus.getMenu(" ", HelixMode.NORMAL) ?: error("space menu not found")
         mergedSpace.first { it.key == "z" }.isSubmenu.shouldBeTrue()
     }
+
+    fun testSelectSemanticOccurrencesCommandPaletteFilteringAndExecution() {
+        val code = """
+            class Demo {
+                int n = 1;
+                void run() {
+                    n += n;
+                }
+            }
+        """.trimIndent()
+        myFixture.configureByText("Demo.java", code)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        val matches = HelixCommands.filterCommands("select-semantic-occurrences ")
+        matches.shouldNotBeEmpty()
+        matches.first().name shouldBe "select-semantic-occurrences"
+
+        val scopedMatches = HelixCommands.filterCommands("select-semantic-in-function")
+        scopedMatches.shouldNotBeEmpty()
+        scopedMatches.first().name shouldBe "select-semantic-in-function"
+
+        val declOffset = code.indexOf("int n") + "int ".length
+        val firstUse = code.indexOf("n += n")
+        val secondUse = firstUse + "n += ".length
+
+        caretModel.primaryCaret.moveToOffset(firstUse)
+        HelixCommandPopup.executeCommand("select-semantic-occurrences", editor)
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(declOffset, firstUse, secondUse)
+
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(firstUse)
+        HelixCommandPopup.executeCommand("select-semantic-occurrences function", editor)
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(firstUse, secondUse)
+
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(firstUse)
+        HelixCommandPopup.executeCommand("select-semantic-in-class", editor)
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(declOffset, firstUse, secondUse)
+
+        // Invalid scope argument leaves carets unchanged
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(firstUse)
+        HelixCommandPopup.executeCommand("select-semantic-occurrences invalidscope", editor)
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.hasSelection().shouldBeFalse()
+    }
 }

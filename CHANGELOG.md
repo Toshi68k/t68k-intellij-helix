@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Semantic Occurrences (`:select-semantic-occurrences`)**:
+  - Added `:select-semantic-occurrences [file|function|class]` (aliases `:select-semantic`, `:semantic-occurrences`), `:select-semantic-in-function`, and `:select-semantic-in-class` to place multi-carets strictly on actual semantic references (and the symbol declaration when within scope) in the current file, enclosing function, or enclosing class.
+  - Unlike text-based `:select-all-occurrences`, semantic occurrence selection skips comments, string literals, and shadowed variables in unrelated scopes, preserves your starting occurrence as the primary caret (so `,` collapses back to it), leaves the `/` search register untouched, and ships unbound by default (available via `:` or bindable in `intellij.toml` / `config.toml` and **Settings → Tools → Helix Keymap → Keybindings** as `select_semantic_occurrences`, `select_semantic_occurrences_in_function`, and `select_semantic_occurrences_in_class`).
+
 ## [0.11.0] - 2026-12-03
 
 ### Added

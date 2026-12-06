@@ -10,6 +10,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixReadAction
+import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.command.HelixCommands
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
@@ -1946,5 +1947,277 @@ class HelixSelectionTest : BasePlatformTestCase() {
         caret.offset shouldBe 0
         caret.hasSelection().shouldBeTrue()
         caret.selectedText shouldBe "foo.bar(\"arg\")"
+    }
+
+    fun testSelectSemanticOccurrencesIgnoresCommentsStringsAndShadowedVariables() {
+        val code = """
+            class Example {
+                int calc(int id) {
+                    // id in comment should stay untouched
+                    String label = "id";
+                    int other = id + id;
+                    return other + id;
+                }
+
+                int shadowed(int id) {
+                    return id * 2;
+                }
+            }
+        """.trimIndent()
+        myFixture.configureByText("Example.java", code)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        HelixSearchActions.lastSearchPattern = "keep_me"
+
+        val declOffset = code.indexOf("int id)") + "int ".length
+        val commentOffset = code.indexOf("// id") + "// ".length
+        val firstUsageOffset = code.indexOf("id + id")
+        val secondUsageOffset = firstUsageOffset + "id + ".length
+        val thirdUsageOffset = code.indexOf("return other + id") + "return other + ".length
+        val expectedOffsets = listOf(declOffset, firstUsageOffset, secondUsageOffset, thirdUsageOffset)
+
+        try {
+            // Start from second usage site inside calc()
+            caretModel.primaryCaret.moveToOffset(secondUsageOffset + 1)
+            HelixActions.selectSemanticOccurrences(editor).shouldBeTrue()
+
+            caretModel.caretCount shouldBe 4
+            caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe expectedOffsets
+            caretModel.allCarets.all { it.selectedText == "id" }.shouldBeTrue()
+            // Primary caret stays at starting occurrence so ',' collapses back to it
+            caretModel.primaryCaret.selectionStart shouldBe secondUsageOffset
+            // Semantic occurrence selection must not overwrite the '/' search register
+            HelixRegisterManager.get('/')?.text shouldBe "keep_me"
+            // Comment and shadowed variable must not be selected
+            caretModel.allCarets.none { it.selectionStart == commentOffset }.shouldBeTrue()
+
+            // Pressing ',' keeps the starting occurrence
+            HelixMotions.keepOnlyPrimaryCaret(editor)
+            caretModel.caretCount shouldBe 1
+            caretModel.primaryCaret.selectionStart shouldBe secondUsageOffset
+
+            // Re-select from declaration and perform live multi-caret edit via 'c' + typing
+            HelixActions.selectSemanticOccurrences(editor).shouldBeTrue()
+            caretModel.caretCount shouldBe 4
+            HelixActions.deleteSelection(editor, enterInsert = true)
+            myFixture.type("itemId")
+            val updated = editor.document.text
+            updated.contains("// id in comment should stay untouched").shouldBeTrue()
+            updated.contains("""String label = "id";""").shouldBeTrue()
+            updated.contains("int shadowed(int id) {\n        return id * 2;\n    }").shouldBeTrue()
+            updated.contains("int calc(int itemId)").shouldBeTrue()
+            updated.contains("int other = itemId + itemId;").shouldBeTrue()
+            updated.contains("return other + itemId;").shouldBeTrue()
+        } finally {
+            HelixSearchActions.lastSearchPattern = null
+        }
+    }
+
+    fun testSelectSemanticOccurrencesFunctionAndClassScopes() {
+        val code = """
+            class Counter {
+                int count = 0;
+
+                void inc() {
+                    count++;
+                    count += 2;
+                }
+
+                void dec() {
+                    count--;
+                }
+            }
+
+            class Consumer {
+                void touch(Counter c) {
+                    c.count = 10;
+                }
+            }
+        """.trimIndent()
+        myFixture.configureByText("Counter.java", code)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        val fieldDeclOffset = code.indexOf("int count") + "int ".length
+        val incUsage1 = code.indexOf("count++;")
+        val incUsage2 = code.indexOf("count += 2;")
+        val decUsage = code.indexOf("count--;")
+        val externalUsage = code.indexOf("c.count = 10;") + "c.".length
+
+        // FILE scope from inside inc() selects all 5 occurrences across both classes
+        caretModel.primaryCaret.moveToOffset(incUsage2 + 2)
+        HelixActions.selectSemanticOccurrences(
+            editor,
+            jp.titze.intellij.helix.action.SemanticOccurrenceScope.FILE,
+        ).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(
+            fieldDeclOffset,
+            incUsage1,
+            incUsage2,
+            decUsage,
+            externalUsage,
+        )
+
+        // CLASS scope from inside inc() excludes Consumer's external reference
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(incUsage2 + 2)
+        HelixActions.selectSemanticOccurrences(
+            editor,
+            jp.titze.intellij.helix.action.SemanticOccurrenceScope.CLASS,
+        ).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(
+            fieldDeclOffset,
+            incUsage1,
+            incUsage2,
+            decUsage,
+        )
+
+        // FUNCTION scope from inside inc() selects only inc()'s usages
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(incUsage1 + 1)
+        HelixActions.selectSemanticOccurrences(
+            editor,
+            jp.titze.intellij.helix.action.SemanticOccurrenceScope.FUNCTION,
+        ).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(incUsage1, incUsage2)
+        caretModel.primaryCaret.selectionStart shouldBe incUsage1
+
+        // FUNCTION scope outside any method fails cleanly without widening to FILE
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(fieldDeclOffset)
+        HelixActions.selectSemanticOccurrences(
+            editor,
+            jp.titze.intellij.helix.action.SemanticOccurrenceScope.FUNCTION,
+        ).shouldBeFalse()
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.offset shouldBe fieldDeclOffset
+    }
+
+    fun testSelectSemanticOccurrencesClassFailEdgeCasesAndCommandRegistry() {
+        val code = """
+            // plain comment words
+            class Box {
+                int value = 1;
+                int get() { return value; }
+            }
+        """.trimIndent()
+        myFixture.configureByText("Box.java", code)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        // Comment word has no semantic target
+        caretModel.primaryCaret.moveToOffset(code.indexOf("comment"))
+        HelixActions.selectSemanticOccurrences(editor).shouldBeFalse()
+        caretModel.caretCount shouldBe 1
+
+        // Outside class, CLASS scope fails cleanly
+        caretModel.primaryCaret.moveToOffset(0)
+        HelixActions.selectSemanticOccurrences(
+            editor,
+            jp.titze.intellij.helix.action.SemanticOccurrenceScope.CLASS,
+        ).shouldBeFalse()
+
+        // Existing selection with forward caret at selectionEnd still resolves target
+        val valDecl = code.indexOf("int value") + "int ".length
+        val valUse = code.indexOf("return value") + "return ".length
+        caretModel.primaryCaret.setSelection(valUse, valUse + "value".length)
+        caretModel.primaryCaret.moveToOffset(valUse + "value".length)
+        HelixCommandRegistry.execute("select_semantic_occurrences", editor).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(valDecl, valUse)
+
+        // Registered scoped commands execute via HelixCommandRegistry
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(valUse + 1)
+        HelixCommandRegistry.execute("select_semantic_occurrences_in_function", editor).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(valUse)
+
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(valUse + 1)
+        HelixCommandRegistry.execute("select_semantic_occurrences_in_class", editor).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(valDecl, valUse)
+
+        // Cross-file symbol declared in another file selects all call sites in current file
+        myFixture.addFileToProject(
+            "Helper.java",
+            """
+                class Helper {
+                    static int pick(int a, int b) {
+                        return a;
+                    }
+                }
+            """.trimIndent(),
+        )
+        val extCode = """
+            class Calls {
+                int sum(int a, int b, int c) {
+                    int first = Helper.pick(a, b);
+                    return Helper.pick(first, c);
+                }
+            }
+        """.trimIndent()
+        myFixture.configureByText("Calls.java", extCode)
+        val extEditor = myFixture.editor
+        val pick1 = extCode.indexOf("Helper.pick(a") + "Helper.".length
+        val pick2 = extCode.indexOf("Helper.pick(first") + "Helper.".length
+        extEditor.caretModel.primaryCaret.moveToOffset(pick1 + 1)
+        HelixActions.selectSemanticOccurrences(extEditor).shouldBeTrue()
+        extEditor.caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(pick1, pick2)
+
+        // Semantic commands remain unbound by default in Normal and Select modes
+        val semanticCommandNames = setOf(
+            "select_semantic_occurrences",
+            "select_semantic_occurrences_in_function",
+            "select_semantic_occurrences_in_class",
+        )
+        listOf(HelixMode.NORMAL, HelixMode.SELECT).forEach { mode ->
+            val boundCommands = jp.titze.intellij.helix.keymap.HelixKeymapExtractor
+                .extractRows(mode)
+                .map { it.command }
+            boundCommands.none { it in semanticCommandNames }.shouldBeTrue()
+        }
+    }
+
+    fun testSelectSemanticOccurrencesInKotlinFile() {
+        val code = """
+            class Box(var count: Int) {
+                fun inc(step: Int) {
+                    // count in comment
+                    val text = "count"
+                    count += step
+                    count++
+                }
+                fun reset() {
+                    val count = 0
+                }
+            }
+        """.trimIndent()
+        myFixture.configureByText("Box.kt", code)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        val propDecl = code.indexOf("var count") + "var ".length
+        val use1 = code.indexOf("count += step")
+        val use2 = code.indexOf("count++")
+
+        caretModel.primaryCaret.moveToOffset(use1 + 2)
+        HelixActions.selectSemanticOccurrences(editor).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(propDecl, use1, use2)
+        caretModel.primaryCaret.selectionStart shouldBe use1
+
+        // FUNCTION scope selects only inc()'s count usages, excluding declaration
+        caretModel.removeSecondaryCarets()
+        caretModel.primaryCaret.removeSelection()
+        caretModel.primaryCaret.moveToOffset(use2 + 1)
+        HelixActions.selectSemanticOccurrences(
+            editor,
+            jp.titze.intellij.helix.action.SemanticOccurrenceScope.FUNCTION,
+        ).shouldBeTrue()
+        caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(use1, use2)
+        caretModel.primaryCaret.selectionStart shouldBe use2
     }
 }
