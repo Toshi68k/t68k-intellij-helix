@@ -6,9 +6,11 @@ package jp.titze.intellij.helix.keymap
 import com.intellij.openapi.editor.Editor
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixScratchpadActions
 import jp.titze.intellij.helix.action.HelixSelectionActions
 import jp.titze.intellij.helix.action.HelixSplitActions
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
+import jp.titze.intellij.helix.action.ScratchpadSplitDirection
 import jp.titze.intellij.helix.action.SemanticOccurrenceScope
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixJumpToWord
@@ -36,6 +38,7 @@ internal object HelixExtendedCommands {
         registerWorkflowCommands()
         registerVcsCommands()
         registerTransformCommands()
+        registerScratchpadCommands()
     }
 
     private fun registerUnimpaired() {
@@ -955,6 +958,53 @@ internal object HelixExtendedCommands {
         ) { ed, cnt ->
             val step = if (cnt > 1) cnt else 2
             HelixActions.dropEveryCaret(ed, step.toString())
+        }
+    }
+
+    private fun registerScratchpadCommands() {
+        HelixCommandRegistry.register(
+            "scratchpad",
+            "Open or toggle persistent global scratchpad",
+        ) { ed, _ ->
+            HelixScratchpadActions.openOrToggleScratchpad(ed, projectScoped = false)
+        }
+        HelixCommandRegistry.register(
+            "scratchpad_project",
+            "Open or toggle persistent project scratchpad",
+        ) { ed, _ ->
+            HelixScratchpadActions.openOrToggleScratchpad(ed, projectScoped = true)
+        }
+        HelixCommandRegistry.register(
+            "scratchpad_vsplit",
+            "Open or toggle global scratchpad in vertical split",
+        ) { ed, _ ->
+            HelixScratchpadActions.openOrToggleScratchpad(
+                ed,
+                projectScoped = false,
+                split = ScratchpadSplitDirection.VERTICAL,
+            )
+        }
+        HelixCommandRegistry.register(
+            "scratchpad_hsplit",
+            "Open or toggle global scratchpad in horizontal split",
+        ) { ed, _ ->
+            HelixScratchpadActions.openOrToggleScratchpad(
+                ed,
+                projectScoped = false,
+                split = ScratchpadSplitDirection.HORIZONTAL,
+            )
+        }
+        HelixCommandRegistry.register(
+            "scratchpad_append",
+            "Append selection or current line to global scratchpad",
+        ) { ed, _ ->
+            HelixScratchpadActions.appendSelectionToScratchpad(ed, projectScoped = false)
+        }
+        HelixCommandRegistry.register(
+            "scratchpad_project_append",
+            "Append selection or current line to project scratchpad",
+        ) { ed, _ ->
+            HelixScratchpadActions.appendSelectionToScratchpad(ed, projectScoped = true)
         }
     }
 }

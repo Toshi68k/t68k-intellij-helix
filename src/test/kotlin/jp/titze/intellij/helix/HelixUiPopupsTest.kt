@@ -1087,6 +1087,135 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testPersistentScratchpadOpenToggleAndProjectIsolation() {
+        myFixture.configureByText("main.kt", "fun main() = Unit\n")
+        val initialEditor = myFixture.editor
+        val fem = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project)
+        val docMgr = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+
+        fun cleanupScratchpads() {
+            listOf(false, true).forEach { scoped ->
+                val vf = jp.titze.intellij.helix.action.HelixScratchpadActions
+                    .findExistingScratchpadFile(project, scoped)
+                if (vf != null && vf.isValid) {
+                    if (fem.isFileOpen(vf)) fem.closeFile(vf)
+                    com.intellij.openapi.application.ApplicationManager.getApplication().runWriteAction {
+                        vf.delete(this)
+                    }
+                }
+            }
+        }
+
+        cleanupScratchpads()
+        try {
+            // Global scratchpad: creates helix-scratchpad.md with starter heading
+            HelixCommandPopup.executeCommand("scratchpad", initialEditor)
+            val globalFile = jp.titze.intellij.helix.action.HelixScratchpadActions
+                .findExistingScratchpadFile(project, projectScoped = false)
+            globalFile.shouldNotBeNull()
+            globalFile.name shouldBe "helix-scratchpad.md"
+            com.intellij.ide.scratch.ScratchUtil.isScratch(globalFile).shouldBeTrue()
+
+            val globalEditor = fem.selectedTextEditor.shouldNotBeNull()
+            docMgr.getFile(globalEditor.document) shouldBe globalFile
+            globalEditor.document.text shouldBe "# Scratchpad\n\n"
+            globalEditor.caretModel.offset shouldBe globalEditor.document.textLength
+
+            // Edit content, then toggle-close via :scratchpad while focused in scratchpad
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                globalEditor.document.insertString(globalEditor.document.textLength, "- persistent note\n")
+            }
+            HelixCommandPopup.executeCommand("scratchpad", globalEditor)
+            fem.isFileOpen(globalFile).shouldBeFalse()
+            fem.openFiles.any { it.name == "main.kt" }.shouldBeTrue()
+
+            // Re-open from initialEditor reuses the exact same VirtualFile and preserves persisted text
+            HelixCommandPopup.executeCommand("scratchpad", initialEditor)
+            val reopenedFile = docMgr.getFile(fem.selectedTextEditor!!.document)
+            reopenedFile shouldBe globalFile
+            fem.selectedTextEditor!!.document.text.contains("- persistent note").shouldBeTrue()
+
+            // Project-scoped scratchpad creates a separate file isolated from global
+            HelixCommandPopup.executeCommand("scratchpad project", fem.selectedTextEditor!!)
+            val projectFile = jp.titze.intellij.helix.action.HelixScratchpadActions
+                .findExistingScratchpadFile(project, projectScoped = true)
+            projectFile.shouldNotBeNull()
+            projectFile shouldNotBe globalFile
+            projectFile.name.startsWith("helix-scratchpad-").shouldBeTrue()
+            projectFile.name.endsWith(".md").shouldBeTrue()
+            val projectEditor = fem.selectedTextEditor.shouldNotBeNull()
+            docMgr.getFile(projectEditor.document) shouldBe projectFile
+            projectEditor.document.text.startsWith("# Scratchpad — ${project.name}").shouldBeTrue()
+        } finally {
+            cleanupScratchpads()
+        }
+    }
+
+    fun testScratchpadAppendAndSplitRegistryCommands() {
+        myFixture.configureByText("snippet.kt", "val a = 1\nval md = \"```nested```\"\nval c = 3\n")
+        val editor = myFixture.editor
+        val fem = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project)
+        val docMgr = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+
+        fun cleanupScratchpads() {
+            listOf(false, true).forEach { scoped ->
+                val vf = jp.titze.intellij.helix.action.HelixScratchpadActions
+                    .findExistingScratchpadFile(project, scoped)
+                if (vf != null && vf.isValid) {
+                    if (fem.isFileOpen(vf)) fem.closeFile(vf)
+                    com.intellij.openapi.application.ApplicationManager.getApplication().runWriteAction {
+                        vf.delete(this)
+                    }
+                }
+            }
+        }
+
+        cleanupScratchpads()
+        val prevExecutor = HelixActionDelegate.actionExecutor
+        try {
+            // Append active selection (including backticks) without switching active tab
+            val line2Start = editor.document.getLineStartOffset(1)
+            val line2End = editor.document.getLineEndOffset(1)
+            editor.selectionModel.setSelection(line2Start, line2End)
+            HelixCommandPopup.executeCommand("scratchpad append", editor)
+
+            docMgr.getFile(fem.selectedTextEditor!!.document)?.name shouldBe "snippet.kt"
+            val globalFile = jp.titze.intellij.helix.action.HelixScratchpadActions
+                .findExistingScratchpadFile(project, projectScoped = false).shouldNotBeNull()
+            val globalText = docMgr.getDocument(globalFile)!!.text
+            globalText.contains("`snippet.kt:2`").shouldBeTrue()
+            globalText.contains("````kt\nval md = \"```nested```\"\n````").shouldBeTrue()
+
+            // Append without selection falls back to current line into project scratchpad
+            editor.selectionModel.removeSelection()
+            editor.caretModel.moveToOffset(editor.document.getLineStartOffset(0))
+            HelixCommandPopup.executeCommand("scratchpad-project-append", editor)
+            val projectFile = jp.titze.intellij.helix.action.HelixScratchpadActions
+                .findExistingScratchpadFile(project, projectScoped = true).shouldNotBeNull()
+            val projectText = docMgr.getDocument(projectFile)!!.text
+            projectText.contains("`snippet.kt:1`").shouldBeTrue()
+            projectText.contains("```kt\nval a = 1\n```").shouldBeTrue()
+
+            // Verify split and registry bindings
+            val executed = mutableListOf<String>()
+            HelixActionDelegate.actionExecutor = { id, _ ->
+                executed.add(id)
+                true
+            }
+            HelixCommandRegistry.execute("scratchpad_vsplit", editor).shouldBeTrue()
+            HelixCommandRegistry.execute("scratchpad_hsplit", editor).shouldBeTrue()
+            executed shouldBe listOf("SplitVertically", "SplitHorizontally")
+
+            HelixCommandRegistry.get("scratchpad").shouldNotBeNull()
+            HelixCommandRegistry.get("scratchpad_project").shouldNotBeNull()
+            HelixCommandRegistry.get("scratchpad_append").shouldNotBeNull()
+            HelixCommandRegistry.get("scratchpad_project_append").shouldNotBeNull()
+        } finally {
+            HelixActionDelegate.actionExecutor = prevExecutor
+            cleanupScratchpads()
+        }
+    }
+
     fun testStatusBarWidgetFactoryMetadata() {
         val factory = HelixStatusBarWidgetFactory()
         factory.id shouldBe HelixStatusBarWidget.WIDGET_ID

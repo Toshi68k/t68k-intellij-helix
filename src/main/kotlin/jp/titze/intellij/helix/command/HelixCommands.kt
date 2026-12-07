@@ -8,9 +8,11 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixScratchpadActions
 import jp.titze.intellij.helix.action.HelixShellActions
 import jp.titze.intellij.helix.action.HelixSplitActions
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
+import jp.titze.intellij.helix.action.ScratchpadSplitDirection
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixEditorOptions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
@@ -218,6 +220,18 @@ object HelixCommands {
                 else -> return false
             }
 
+            "scratchpad", "scratch-pad", "pad" -> return executeScratchpadCommand(
+                arg,
+                editor,
+                defaultProjectScoped = false,
+            )
+
+            "scratchpad-project",
+            "scratchpad_project",
+            "project-scratchpad",
+            "pad-project",
+            -> return executeScratchpadCommand(arg, editor, defaultProjectScoped = true)
+
             "paste-cycle", "paste_cycle", "paste-cycle-after", "paste_cycle_after" -> {
                 HelixActions.pasteCycle(editor, after = true, register = parseRegisterArg(arg))
             }
@@ -243,6 +257,29 @@ object HelixCommands {
             -> HelixActions.selectSemanticOccurrences(editor, arg)
 
             else -> return false
+        }
+        return true
+    }
+
+    private fun executeScratchpadCommand(arg: String, editor: Editor, defaultProjectScoped: Boolean): Boolean {
+        var projectScoped = defaultProjectScoped
+        var appendMode = false
+        var split = ScratchpadSplitDirection.NONE
+        val tokens = arg.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        for (token in tokens) {
+            when (token) {
+                "project", "workspace" -> projectScoped = true
+                "global" -> projectScoped = false
+                "append", "send" -> appendMode = true
+                "vsplit", "vsp" -> split = ScratchpadSplitDirection.VERTICAL
+                "hsplit", "sp" -> split = ScratchpadSplitDirection.HORIZONTAL
+                else -> return false
+            }
+        }
+        if (appendMode) {
+            HelixScratchpadActions.appendSelectionToScratchpad(editor, projectScoped = projectScoped)
+        } else {
+            HelixScratchpadActions.openOrToggleScratchpad(editor, projectScoped = projectScoped, split = split)
         }
         return true
     }
