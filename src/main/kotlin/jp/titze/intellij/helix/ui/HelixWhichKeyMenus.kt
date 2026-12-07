@@ -128,6 +128,8 @@ object HelixWhichKeyMenus {
         WhichKeyItem("s", "Surround add", "surround_add <char>"),
         WhichKeyItem("r", "Surround replace", "surround_replace <from><to>"),
         WhichKeyItem("d", "Surround delete", "surround_delete <char>"),
+        WhichKeyItem("q", "Cycle quotes (' → \" → `)", "cycle_quotes"),
+        WhichKeyItem("b", "Cycle brackets (() → [] → {})", "cycle_brackets"),
         WhichKeyItem("m", "Match bracket", "match_brackets"),
         WhichKeyItem("a", "Select around textobject", "select_around_textobject <obj>", isSubmenu = true),
         WhichKeyItem("i", "Select inside textobject", "select_inside_textobject <obj>", isSubmenu = true),

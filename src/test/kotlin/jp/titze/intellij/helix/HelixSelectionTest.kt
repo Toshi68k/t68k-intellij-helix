@@ -28,6 +28,7 @@ import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixPrimarySelectionHighlighter
+import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 import java.awt.event.KeyEvent
 
 class HelixSelectionTest : BasePlatformTestCase() {
@@ -2319,5 +2320,187 @@ class HelixSelectionTest : BasePlatformTestCase() {
         // Deactivating Helix clears the highlight
         HelixEditorEligibility.deactivate(editor)
         HelixPrimarySelectionHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+    }
+
+    fun testCycleQuotesFullRotationAndCommands() {
+        myFixture.configureByText("test.txt", "val s = 'hello'")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(11) // inside 'hello'
+
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('q', editor).shouldBeTrue()
+        editor.document.text shouldBe "val s = \"hello\""
+
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('q', editor).shouldBeTrue()
+        editor.document.text shouldBe "val s = `hello`"
+
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('q', editor).shouldBeTrue()
+        editor.document.text shouldBe "val s = 'hello'"
+
+        // Command palette commands & aliases
+        HelixCommands.execute("cycle-quotes", editor)
+        editor.document.text shouldBe "val s = \"hello\""
+
+        HelixCommands.execute("toggle-quotes", editor)
+        editor.document.text shouldBe "val s = `hello`"
+
+        HelixCommands.execute("cycle-quotes", editor)
+        editor.document.text shouldBe "val s = 'hello'"
+
+        // Count prefix: 2mq jumps ' -> `
+        HelixKeyHandler.handleKey('2', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('q', editor).shouldBeTrue()
+        editor.document.text shouldBe "val s = `hello`"
+    }
+
+    fun testCycleQuotesInnermostNestedAndOnDelimiter() {
+        val text = "val s = \"outer 'inner' tail\""
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        // Caret inside 'inner' cycles only the inner single quotes
+        caret.moveToOffset(text.indexOf("inner") + 1)
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('q', editor)
+        editor.document.text shouldBe "val s = \"outer \"inner\" tail\""
+
+        // Undo back, then place caret in outer region before 'inner'
+        HelixActions.cycleQuotes(editor, count = 2)
+        editor.document.text shouldBe text
+
+        caret.moveToOffset(text.indexOf("outer") + 1)
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('q', editor)
+        editor.document.text shouldBe "val s = `outer 'inner' tail`"
+
+        // Caret directly on opening backtick still cycles outer pair
+        caret.moveToOffset(editor.document.text.indexOf('`'))
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('q', editor)
+        editor.document.text shouldBe "val s = 'outer 'inner' tail'"
+    }
+
+    fun testCycleBracketsFullRotationAndCommands() {
+        myFixture.configureByText("test.txt", "val x = (a + b)")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(10) // inside (a + b)
+
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('b', editor).shouldBeTrue()
+        editor.document.text shouldBe "val x = [a + b]"
+
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('b', editor).shouldBeTrue()
+        editor.document.text shouldBe "val x = {a + b}"
+
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('b', editor).shouldBeTrue()
+        editor.document.text shouldBe "val x = (a + b)"
+
+        // Command palette commands & aliases
+        HelixCommands.execute("cycle-brackets", editor)
+        editor.document.text shouldBe "val x = [a + b]"
+
+        HelixCommands.execute("toggle-brackets", editor)
+        editor.document.text shouldBe "val x = {a + b}"
+
+        HelixCommands.execute("cycle-brackets", editor)
+        editor.document.text shouldBe "val x = (a + b)"
+
+        // Count prefix: 2mb jumps () -> {}
+        HelixKeyHandler.handleKey('2', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('b', editor).shouldBeTrue()
+        editor.document.text shouldBe "val x = {a + b}"
+    }
+
+    fun testCycleBracketsInnermostNestedAndIgnoresQuotesOrAngle() {
+        val text = "val x = [(\"a < b\")]"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        // Caret inside "a < b": mb ignores " and <, cycling the innermost ()
+        caret.moveToOffset(text.indexOf("<"))
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('b', editor)
+        editor.document.text shouldBe "val x = [[\"a < b\"]]"
+
+        // Caret directly on outer '[' cycles only outer [] -> {}
+        caret.moveToOffset(editor.document.text.indexOf('['))
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('b', editor)
+        editor.document.text shouldBe "val x = {[\"a < b\"]}"
+    }
+
+    fun testCycleDelimitersMultiCaretMixedUndoAndSelectionPreservation() {
+        val text = "('alpha' and \"beta\")"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val state = HelixStateManager.getOrCreate(editor)
+
+        // Primary caret inside "beta" with backward selection on "et"
+        val primary = caretModel.primaryCaret
+        val betaStart = text.indexOf("beta")
+        primary.moveToOffset(betaStart + 1)
+        primary.setSelection(betaStart + 3, betaStart + 1)
+
+        // Two carets inside 'alpha' to verify deduplication (must cycle once, not twice)
+        val alphaStart = text.indexOf("alpha")
+        val sec1 = caretModel.addCaret(editor.offsetToVisualPosition(alphaStart), false)
+        val sec2 = caretModel.addCaret(editor.offsetToVisualPosition(alphaStart + 3), false)
+        sec1.shouldNotBeNull()
+        sec2.shouldNotBeNull()
+
+        state.setMode(HelixMode.SELECT)
+
+        // Cycle quotes across all carets in one undoable step
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('q', editor).shouldBeTrue()
+
+        editor.document.text shouldBe "(\"alpha\" and `beta`)"
+        state.mode shouldBe HelixMode.NORMAL
+        caretModel.caretCount shouldBe 3
+        caretModel.primaryCaret.selectedText shouldBe "et"
+        (caretModel.primaryCaret.offset < caretModel.primaryCaret.leadSelectionOffset).shouldBeTrue()
+
+        // Single undo reverts all carets' delimiter changes together
+        HelixKeyHandler.handleKey('u', editor)
+        editor.document.text shouldBe text
+    }
+
+    fun testCycleDelimitersNoMatchReadOnlyAndWhichKey() {
+        myFixture.configureByText("test.txt", "plain words")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(2)
+
+        HelixActions.cycleQuotes(editor).shouldBeFalse()
+        HelixActions.cycleBrackets(editor).shouldBeFalse()
+        editor.document.text shouldBe "plain words"
+
+        // Read-only document does not mutate
+        myFixture.configureByText("readonly.txt", "val x = ('hi')")
+        val roEditor = myFixture.editor
+        roEditor.caretModel.primaryCaret.moveToOffset(10)
+        (roEditor.document as com.intellij.openapi.editor.ex.DocumentEx).setReadOnly(true)
+        try {
+            HelixActions.cycleQuotes(roEditor).shouldBeFalse()
+            HelixActions.cycleBrackets(roEditor).shouldBeFalse()
+            roEditor.document.text shouldBe "val x = ('hi')"
+        } finally {
+            (roEditor.document as com.intellij.openapi.editor.ex.DocumentEx).setReadOnly(false)
+        }
+
+        // Which-Key m menu includes q and b
+        val (_, matchItems) = HelixWhichKeyMenus.getMenu("m") ?: error("m menu not found")
+        matchItems.firstOrNull { it.key == "q" }?.helixCommand shouldBe "cycle_quotes"
+        matchItems.firstOrNull { it.key == "b" }?.helixCommand shouldBe "cycle_brackets"
     }
 }

@@ -217,6 +217,20 @@ internal object HelixExtendedCommands {
         HelixCommandRegistry.register("select_textobject_inner", "Select textobject inner") { ed, _ ->
             armSubmode(ed, 'i')
         }
+        HelixCommandRegistry.register(
+            "cycle_quotes",
+            "Cycle enclosing quotes (' -> \" -> `)",
+            requiresWritable = true,
+        ) { ed, cnt ->
+            HelixActions.cycleQuotes(ed, cnt)
+        }
+        HelixCommandRegistry.register(
+            "cycle_brackets",
+            "Cycle enclosing brackets (() -> [] -> {})",
+            requiresWritable = true,
+        ) { ed, cnt ->
+            HelixActions.cycleBrackets(ed, cnt)
+        }
     }
 
     private fun armSubmode(editor: Editor, submodeChar: Char): Boolean {

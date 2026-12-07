@@ -406,6 +406,8 @@ and [Helix Textobjects](https://docs.helix-editor.com/textobjects.html):
 | `ms<char>`     | `surround_add`             | Surround active selection (or single character under cursor) with delimiter `<char>` |
 | `mr<from><to>` | `surround_replace`         | Replace closest enclosing surround pair `<from>` with `<to>`                         |
 | `md<char>`     | `surround_delete`          | Delete closest enclosing surround pair `<char>`                                      |
+| `mq`           | `cycle_quotes`             | Cycle innermost enclosing quotes (`'` &rarr; `"` &rarr; `` ` ``) across carets       |
+| `mb`           | `cycle_brackets`           | Cycle innermost enclosing brackets (`()` &rarr; `[]` &rarr; `{}`) across carets      |
 | `mm`           | `match_bracket`            | Jump to matching bracket                                                             |
 | `ma<object>`   | `select_textobject_around` | Select **around** the textobject (e.g. `maw`, `maW`, `map`, `ma(`, `mam`, `maa`)     |
 | `mi<object>`   | `select_textobject_inside` | Select **inside** the textobject (e.g. `miw`, `miW`, `mip`, `mi(`, `mim`, `mia`)     |
@@ -830,6 +832,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selection contents across carets in multi-caret mode, or sort selected lines / whole buffer alphabetically or numerically
 - `:sort-lines` / `:sort-lines -r` / `:sort-lines -n` / `:sort-lines -rn` &rarr; Sort selected lines or whole buffer alphabetically or numerically (even when multiple carets are active)
 - `:case-camel` / `:case-snake` / `:case-kebab` / `:case-pascal` / `:case-screaming` &rarr; Zero-fork identifier case conversion across all active selections or identifiers under carets (`camelCase`, `snake_case`, `kebab-case`, `PascalCase`, `SCREAMING_SNAKE_CASE`)
+- `:cycle-quotes` / `:toggle-quotes` &rarr; Cycle innermost enclosing quotes (`'` &rarr; `"` &rarr; `` ` ``) across all carets in one undoable edit (`mq`)
+- `:cycle-brackets` / `:toggle-brackets` &rarr; Cycle innermost enclosing brackets (`()` &rarr; `[]` &rarr; `{}`) across all carets in one undoable edit (`mb`)
 - `:seq [start] [step]` &rarr; Insert or replace an incrementing/decrementing numeric sequence across all carets (supports zero-padding like `:seq 01`, default `1 1`)
 - `:alpha [start] [step]` &rarr; Insert or replace a bijective alphabetic sequence (`a, b, c...` / `A, B, C...`) across all carets
 - `:uuid [--upper|-u] [--compact|-c]` &rarr; Insert or replace a fresh random UUID v4 at every caret

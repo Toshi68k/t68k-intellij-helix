@@ -263,6 +263,8 @@ object HelixDefaultKeymap {
         bind(trie, "m s", "surround_add", "Surround add")
         bind(trie, "m r", "surround_replace", "Surround replace")
         bind(trie, "m d", "surround_delete", "Surround delete")
+        bind(trie, "m q", "cycle_quotes", "Cycle enclosing quotes")
+        bind(trie, "m b", "cycle_brackets", "Cycle enclosing brackets")
         bind(trie, "m a", "select_textobject_around", "Select textobject around")
         bind(trie, "m i", "select_textobject_inner", "Select textobject inner")
     }
