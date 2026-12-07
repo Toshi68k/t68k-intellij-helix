@@ -3,15 +3,18 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.openapi.editor.CaretVisualAttributes
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.command.HelixCommands
+import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixCommandRegistry
@@ -24,6 +27,7 @@ import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.ui.HelixPrimarySelectionHighlighter
 import java.awt.event.KeyEvent
 
 class HelixSelectionTest : BasePlatformTestCase() {
@@ -2219,5 +2223,101 @@ class HelixSelectionTest : BasePlatformTestCase() {
         ).shouldBeTrue()
         caretModel.allCarets.map { it.selectionStart }.sorted() shouldBe listOf(use1, use2)
         caretModel.primaryCaret.selectionStart shouldBe use2
+    }
+
+    fun testPrimaryVsSecondaryCaretVisualDistinctionAndRotationHighlight() {
+        val text = "foo bar foo baz foo"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val state = HelixStateManager.getOrCreate(editor)
+
+        // Single caret has normal weight and no multi-caret highlight
+        HelixPrimarySelectionHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caretModel.primaryCaret.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.NORMAL
+
+        // Select entire line and split on regex "foo" -> 3 selections on the same line
+        caretModel.primaryCaret.setSelection(0, text.length)
+        HelixActions.selectRegex(editor, "foo").shouldBeTrue()
+        caretModel.caretCount shouldBe 3
+
+        val sortedCarets = caretModel.allCarets.sortedBy { it.selectionStart }
+        val selectionStarts = sortedCarets.map { it.selectionStart }
+        val primary = caretModel.primaryCaret
+        val secondaries = sortedCarets.filter { it != primary }
+        secondaries.size shouldBe 2
+
+        primary.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.HEAVY
+        for (secondary in secondaries) {
+            secondary.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.THIN
+            secondary.visualAttributes.color shouldNotBe primary.visualAttributes.color
+        }
+
+        val initialHl = HelixPrimarySelectionHighlighter.getActiveHighlighter(editor)
+        initialHl.shouldNotBeNull()
+        initialHl.startOffset shouldBe primary.selectionStart
+        initialHl.endOffset shouldBe primary.selectionEnd
+
+        // Rotate backward/forward with ( and ) across same-line hits
+        HelixKeyHandler.handleKey('(', editor).shouldBeTrue()
+        val afterPrevPrimary = caretModel.primaryCaret
+        afterPrevPrimary.selectionStart shouldBe selectionStarts[1]
+        val prevHl = HelixPrimarySelectionHighlighter.getActiveHighlighter(editor)
+        prevHl.shouldNotBeNull()
+        prevHl.startOffset shouldBe afterPrevPrimary.selectionStart
+        prevHl.endOffset shouldBe afterPrevPrimary.selectionEnd
+
+        HelixKeyHandler.handleKey(')', editor).shouldBeTrue()
+        val afterNextPrimary = caretModel.primaryCaret
+        afterNextPrimary.selectionStart shouldBe selectionStarts[2]
+        val nextHl = HelixPrimarySelectionHighlighter.getActiveHighlighter(editor)
+        nextHl.shouldNotBeNull()
+        nextHl.startOffset shouldBe afterNextPrimary.selectionStart
+        nextHl.endOffset shouldBe afterNextPrimary.selectionEnd
+
+        // Even with cursorTint disabled, primary and secondary carets remain visually distinct
+        HelixEffectiveSettings.setSessionOverride("cursor-tint", false)
+        HelixStateManager.updateCursor(editor, state.mode)
+        val untintedSorted = caretModel.allCarets.sortedBy { it.selectionStart }
+        val untintedPrimary = caretModel.primaryCaret
+        untintedSorted.first { it != untintedPrimary }.visualAttributes.color shouldNotBe
+            untintedPrimary.visualAttributes.color
+
+        // Keeping only primary removes the multi-caret highlight and restores NORMAL weight
+        HelixKeyHandler.handleKey(',', editor).shouldBeTrue()
+        caretModel.caretCount shouldBe 1
+        HelixPrimarySelectionHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caretModel.primaryCaret.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.NORMAL
+    }
+
+    fun testCollapsedMultiCaretPrimaryHighlightAndDeactivateCleanup() {
+        val text = "foo bar foo baz foo"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        HelixStateManager.getOrCreate(editor)
+
+        caretModel.primaryCaret.moveToOffset(0)
+        caretModel.addCaret(editor.offsetToVisualPosition(8), false).shouldNotBeNull()
+        caretModel.addCaret(editor.offsetToVisualPosition(16), true).shouldNotBeNull()
+        caretModel.caretCount shouldBe 3
+
+        val hl = HelixPrimarySelectionHighlighter.getActiveHighlighter(editor)
+        hl.shouldNotBeNull()
+        hl.startOffset shouldBe 16
+        hl.endOffset shouldBe 17
+
+        // Removing primary caret promotes next caret and updates highlight & attributes
+        HelixMotions.removePrimarySelection(editor)
+        caretModel.caretCount shouldBe 2
+        val promoted = caretModel.primaryCaret
+        promoted.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.HEAVY
+        val updatedHl = HelixPrimarySelectionHighlighter.getActiveHighlighter(editor)
+        updatedHl.shouldNotBeNull()
+        updatedHl.startOffset shouldBe promoted.offset
+
+        // Deactivating Helix clears the highlight
+        HelixEditorEligibility.deactivate(editor)
+        HelixPrimarySelectionHighlighter.hasActiveHighlight(editor).shouldBeFalse()
     }
 }

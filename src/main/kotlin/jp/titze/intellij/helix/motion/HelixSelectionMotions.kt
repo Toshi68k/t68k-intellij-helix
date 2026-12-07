@@ -252,6 +252,7 @@ object HelixSelectionMotions {
         if (newPrimary != null) {
             applyCopiedCaret(newPrimary, offset, anchor, selectionEnd, hasSel)
         }
+        HelixStateManager.get(editor)?.let { HelixStateManager.updateCursor(editor, it.mode) }
     }
 
     /**
@@ -260,6 +261,7 @@ object HelixSelectionMotions {
     fun removePrimarySelection(editor: Editor) {
         if (editor.caretModel.caretCount > 1) {
             editor.caretModel.removeCaret(editor.caretModel.primaryCaret)
+            HelixStateManager.get(editor)?.let { HelixStateManager.updateCursor(editor, it.mode) }
             editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
         }
     }
