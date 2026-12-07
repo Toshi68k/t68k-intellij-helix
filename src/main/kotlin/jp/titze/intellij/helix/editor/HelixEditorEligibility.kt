@@ -162,6 +162,7 @@ object HelixEditorEligibility {
                 hostEditor.caretModel.allCarets.forEach { caret ->
                     caret.visualAttributes = com.intellij.openapi.editor.CaretVisualAttributes.getDefault()
                 }
+                jp.titze.intellij.helix.ui.HelixPrimarySelectionHighlighter.clear(hostEditor)
             }
         }
         val app = ApplicationManager.getApplication()

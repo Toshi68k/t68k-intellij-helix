@@ -58,6 +58,9 @@ object HelixCaretUtils {
         if (scrollToCaret) {
             editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
         }
+        jp.titze.intellij.helix.state.HelixStateManager.get(editor)?.let {
+            jp.titze.intellij.helix.state.HelixStateManager.updateCursor(editor, it.mode)
+        }
     }
 
     private fun orderPrimaryLast(snapshot: List<HelixCaretSnapshot>): List<HelixCaretSnapshot> {
@@ -124,5 +127,8 @@ object HelixCaretUtils {
             }
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        jp.titze.intellij.helix.state.HelixStateManager.get(editor)?.let {
+            jp.titze.intellij.helix.state.HelixStateManager.updateCursor(editor, it.mode)
+        }
     }
 }

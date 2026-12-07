@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Primary vs. Secondary Multi-Caret Highlighting**:
+  - Visually distinguishes the active primary caret and its selection from secondary carets whenever multiple carets are active—keeping the primary cursor vivid and framing the primary selection (or active 1-character cursor cell) with a mode-colored accent border while dimming secondary cursors, so rotating with `(` and `)` makes the active hit immediately clear even when several matches appear on the same line.
 - **Semantic Occurrences (`:select-semantic-occurrences`)**:
   - Added `:select-semantic-occurrences [file|function|class]` (aliases `:select-semantic`, `:semantic-occurrences`), `:select-semantic-in-function`, and `:select-semantic-in-class` to place multi-carets strictly on actual semantic references (and the symbol declaration when within scope) in the current file, enclosing function, or enclosing class.
   - Unlike text-based `:select-all-occurrences`, semantic occurrence selection skips comments, string literals, and shadowed variables in unrelated scopes, preserves your starting occurrence as the primary caret (so `,` collapses back to it), leaves the `/` search register untouched, and ships unbound by default (available via `:` or bindable in `intellij.toml` / `config.toml` and **Settings → Tools → Helix Keymap → Keybindings** as `select_semantic_occurrences`, `select_semantic_occurrences_in_function`, and `select_semantic_occurrences_in_class`).

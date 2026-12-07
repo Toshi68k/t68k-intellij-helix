@@ -12,10 +12,14 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.colors.EditorColors
 import com.intellij.openapi.editor.event.CaretEvent
 import com.intellij.openapi.editor.event.CaretListener
+import com.intellij.openapi.editor.event.SelectionEvent
+import com.intellij.openapi.editor.event.SelectionListener
 import com.intellij.openapi.util.Key
+import com.intellij.ui.ColorUtil
 import jp.titze.intellij.helix.editor.HelixLineNumberManager
 import jp.titze.intellij.helix.settings.HelixCursorShape
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.ui.HelixPrimarySelectionHighlighter
 import jp.titze.intellij.helix.ui.HelixTheme
 import java.awt.Color
 
@@ -28,6 +32,7 @@ object HelixStateManager {
     const val THICKNESS_BAR = 0.25f
     const val THICKNESS_UNDERLINE = 0.20f
     const val THICKNESS_HIDDEN = 0.0f
+    private const val SECONDARY_CARET_MIX_RATIO = 0.42
 
     fun resolveHostEditor(editor: Editor): Editor {
         var cur = editor
@@ -49,25 +54,56 @@ object HelixStateManager {
                     val newState = HelixEditorState(hostEditor)
                     hostEditor.putUserData(HELIX_STATE_KEY, newState)
                     newState.addListener { updateCursor(hostEditor, it.mode) }
-                    val listener = object : CaretListener {
-                        override fun caretAdded(event: CaretEvent) {
-                            if (hostEditor.isDisposed) return
-                            val s = get(hostEditor) ?: return
-                            updateCursor(hostEditor, s.mode)
-                        }
-                    }
-                    val disposable = hostEditor as? Disposable
-                    if (disposable != null) {
-                        hostEditor.caretModel.addCaretListener(listener, disposable)
-                    } else {
-                        hostEditor.caretModel.addCaretListener(listener)
-                    }
+                    registerEditorListeners(hostEditor)
                     updateCursor(hostEditor, newState.mode)
                     state = newState
                 }
             }
         }
         return state!!
+    }
+
+    private fun registerEditorListeners(hostEditor: Editor) {
+        val caretListener = object : CaretListener {
+            override fun caretAdded(event: CaretEvent) {
+                if (hostEditor.isDisposed) return
+                val s = get(hostEditor) ?: return
+                updateCursor(hostEditor, s.mode)
+            }
+
+            override fun caretRemoved(event: CaretEvent) {
+                if (hostEditor.isDisposed) return
+                val s = get(hostEditor) ?: return
+                updateCursor(hostEditor, s.mode)
+            }
+
+            override fun caretPositionChanged(event: CaretEvent) {
+                refreshPrimaryHighlightIfNeeded(hostEditor)
+            }
+        }
+        val selectionListener = object : SelectionListener {
+            override fun selectionChanged(e: SelectionEvent) {
+                refreshPrimaryHighlightIfNeeded(hostEditor)
+            }
+        }
+        val disposable = hostEditor as? Disposable
+        if (disposable != null) {
+            hostEditor.caretModel.addCaretListener(caretListener, disposable)
+            hostEditor.selectionModel.addSelectionListener(selectionListener, disposable)
+        } else {
+            hostEditor.caretModel.addCaretListener(caretListener)
+            hostEditor.selectionModel.addSelectionListener(selectionListener)
+        }
+    }
+
+    private fun refreshPrimaryHighlightIfNeeded(hostEditor: Editor) {
+        if (hostEditor.isDisposed) return
+        val s = get(hostEditor) ?: return
+        if (hostEditor.caretModel.caretCount > 1 ||
+            HelixPrimarySelectionHighlighter.hasActiveHighlight(hostEditor)
+        ) {
+            HelixPrimarySelectionHighlighter.update(hostEditor, s.mode)
+        }
     }
 
     fun updateCursor(editor: Editor, mode: HelixMode) {
@@ -114,22 +150,55 @@ object HelixStateManager {
             HelixCursorShape.HIDDEN -> THICKNESS_HIDDEN
         }
 
-        val visualAttributes = CaretVisualAttributes(
-            tintColor,
-            CaretVisualAttributes.Weight.NORMAL,
-            visualShape,
-            thickness,
-        )
-
-        hostEditor.caretModel.allCarets.forEach { caret ->
-            caret.visualAttributes = visualAttributes
-        }
-
+        applyCaretVisualAttributes(hostEditor, tintColor, visualShape, thickness)
         updateCursorColor(hostEditor, mode)
+        HelixPrimarySelectionHighlighter.update(hostEditor, mode)
         HelixLineNumberManager.applyLineNumbers(hostEditor, mode)
         if (!hostEditor.isDisposed) {
             hostEditor.contentComponent.repaint()
         }
+    }
+
+    private fun applyCaretVisualAttributes(
+        hostEditor: Editor,
+        tintColor: Color?,
+        visualShape: CaretVisualAttributes.Shape,
+        thickness: Float,
+    ) {
+        val caretModel = hostEditor.caretModel
+        val isMultiCaret = caretModel.caretCount > 1
+        val primaryCaret = caretModel.primaryCaret
+        val primaryAttributes = CaretVisualAttributes(
+            tintColor,
+            if (isMultiCaret) CaretVisualAttributes.Weight.HEAVY else CaretVisualAttributes.Weight.NORMAL,
+            visualShape,
+            thickness,
+        )
+        val secondaryAttributes = if (isMultiCaret) {
+            CaretVisualAttributes(
+                computeSecondaryCaretColor(hostEditor, tintColor),
+                CaretVisualAttributes.Weight.THIN,
+                visualShape,
+                thickness,
+            )
+        } else {
+            primaryAttributes
+        }
+        caretModel.allCarets.forEach { caret ->
+            caret.visualAttributes = if (caret == primaryCaret) primaryAttributes else secondaryAttributes
+        }
+    }
+
+    private fun computeSecondaryCaretColor(editor: Editor, tintColor: Color?): Color? {
+        val scheme = try {
+            editor.colorsScheme
+        } catch (_: UnsupportedOperationException) {
+            return tintColor
+        }
+        val baseColor = tintColor
+            ?: scheme.getColor(EditorColors.CARET_COLOR)
+            ?: scheme.defaultForeground
+        return ColorUtil.mix(scheme.defaultBackground, baseColor, SECONDARY_CARET_MIX_RATIO)
     }
 
     private fun updateCursorColor(editor: Editor, mode: HelixMode) {
