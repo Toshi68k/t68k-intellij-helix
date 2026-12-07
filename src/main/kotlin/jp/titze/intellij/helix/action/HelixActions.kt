@@ -487,6 +487,12 @@ object HelixActions {
 
     fun alignSelections(editor: Editor) = HelixSelectionActions.alignSelections(editor)
 
+    @JvmOverloads
+    fun cycleQuotes(editor: Editor, count: Int = 1): Boolean = HelixSurroundActions.cycleQuotes(editor, count)
+
+    @JvmOverloads
+    fun cycleBrackets(editor: Editor, count: Int = 1): Boolean = HelixSurroundActions.cycleBrackets(editor, count)
+
     fun ensureSelectionsForward(editor: Editor) = HelixSelectionActions.ensureSelectionsForward(editor)
 
     fun addSelectionNext(editor: Editor): Boolean = HelixSelectionActions.addSelectionNext(editor)
@@ -526,13 +532,6 @@ object HelixActions {
 
     @JvmOverloads
     fun dropEveryCaret(editor: Editor, arg: String = ""): Boolean = HelixSelectionActions.dropEveryCaret(editor, arg)
-
-    fun previewFilterSelectionsRegex(
-        editor: Editor,
-        pattern: String,
-        keepMatching: Boolean,
-        baseSnapshot: List<HelixCaretSnapshot>,
-    ): Boolean = HelixRegexActions.previewFilterSelectionsRegex(editor, pattern, keepMatching, baseSnapshot)
 
     fun countFilterSelectionsMatches(
         editor: Editor,

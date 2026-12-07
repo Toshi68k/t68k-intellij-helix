@@ -127,5 +127,15 @@ internal object HelixTransformCommands {
             ),
             "Select semantic references of symbol in enclosing class",
         ) { editor -> HelixActions.selectSemanticOccurrences(editor, SemanticOccurrenceScope.CLASS) },
+        HelixCommandItem(
+            "cycle-quotes",
+            listOf("cycle_quotes", "toggle-quotes", "toggle_quotes"),
+            "Cycle innermost enclosing quotes (' -> \" -> `) across carets (mq)",
+        ) { editor -> HelixActions.cycleQuotes(editor) },
+        HelixCommandItem(
+            "cycle-brackets",
+            listOf("cycle_brackets", "toggle-brackets", "toggle_brackets"),
+            "Cycle innermost enclosing brackets (() -> [] -> {}) across carets (mb)",
+        ) { editor -> HelixActions.cycleBrackets(editor) },
     )
 }

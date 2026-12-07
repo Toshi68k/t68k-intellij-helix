@@ -13,6 +13,16 @@ import jp.titze.intellij.helix.state.HelixStateManager
 
 object HelixSurroundActions {
 
+    private val QUOTE_CYCLE = listOf('\'', '"', '`')
+    private val BRACKET_CYCLE = listOf('(' to ')', '[' to ']', '{' to '}')
+
+    private data class DelimiterReplacement(
+        val openPos: Int,
+        val closePos: Int,
+        val newOpen: String,
+        val newClose: String,
+    )
+
     fun resolvePair(ch: Char): Pair<String, String> = when (ch) {
         '(', ')', 'b', 'p' -> "(" to ")"
         '[', ']', 'r' -> "[" to "]"
@@ -42,6 +52,12 @@ object HelixSurroundActions {
         } else {
             findEnclosingSymmetric(document, caret, open[0])
         }
+    }
+
+    fun findEnclosingBracketPair(document: Document, caret: Caret): Pair<Int, Int>? {
+        val candidates = BRACKET_CYCLE
+            .mapNotNull { (open, _) -> findEnclosingPair(document, caret, open) }
+        return candidates.minByOrNull { it.second - it.first }
     }
 
     private fun findEnclosingBrackets(document: Document, caret: Caret, open: Char, close: Char): Pair<Int, Int>? {
@@ -359,6 +375,75 @@ object HelixSurroundActions {
                 doc.replaceString(openPos, openPos + 1, newOpen)
             }
         }
+        val state = HelixStateManager.getOrCreate(editor)
+        if (state.mode == HelixMode.SELECT) {
+            state.setMode(HelixMode.NORMAL)
+        }
+        return true
+    }
+
+    fun cycleQuotes(editor: Editor, count: Int = 1): Boolean {
+        val steps = count.coerceAtLeast(1)
+        return cycleDelimiters(editor, "Cycle Quotes") { doc, caret ->
+            val pair = findEnclosingPair(doc, caret, 'q') ?: return@cycleDelimiters null
+            val currentChar = doc.charsSequence[pair.first]
+            val idx = QUOTE_CYCLE.indexOf(currentChar)
+            if (idx < 0) return@cycleDelimiters null
+            val nextChar = QUOTE_CYCLE[(idx + steps) % QUOTE_CYCLE.size].toString()
+            DelimiterReplacement(pair.first, pair.second, nextChar, nextChar)
+        }
+    }
+
+    fun cycleBrackets(editor: Editor, count: Int = 1): Boolean {
+        val steps = count.coerceAtLeast(1)
+        return cycleDelimiters(editor, "Cycle Brackets") { doc, caret ->
+            val pair = findEnclosingBracketPair(doc, caret) ?: return@cycleDelimiters null
+            val currentOpen = doc.charsSequence[pair.first]
+            val idx = BRACKET_CYCLE.indexOfFirst { it.first == currentOpen }
+            if (idx < 0) return@cycleDelimiters null
+            val (nextOpen, nextClose) = BRACKET_CYCLE[(idx + steps) % BRACKET_CYCLE.size]
+            DelimiterReplacement(pair.first, pair.second, nextOpen.toString(), nextClose.toString())
+        }
+    }
+
+    private fun cycleDelimiters(
+        editor: Editor,
+        commandName: String,
+        resolve: (Document, Caret) -> DelimiterReplacement?,
+    ): Boolean {
+        if (!HelixEditorEligibility.ensureWritable(editor)) return false
+        val doc = editor.document
+        if (doc.textLength == 0) return false
+
+        val replacements = editor.caretModel.allCarets
+            .mapNotNull { resolve(doc, it) }
+            .distinctBy { it.openPos to it.closePos }
+        if (replacements.isEmpty()) return false
+
+        val text = doc.charsSequence
+        val effectiveReplacements = replacements
+            .filter { rep ->
+                text[rep.openPos].toString() != rep.newOpen ||
+                    text[rep.closePos].toString() != rep.newClose
+            }
+            .sortedByDescending { it.closePos }
+
+        if (effectiveReplacements.isNotEmpty()) {
+            val snapshots = HelixCaretUtils.captureCarets(editor)
+            WriteCommandAction.runWriteCommandAction(
+                editor.project,
+                commandName,
+                null,
+                {
+                    for (rep in effectiveReplacements) {
+                        doc.replaceString(rep.closePos, rep.closePos + 1, rep.newClose)
+                        doc.replaceString(rep.openPos, rep.openPos + 1, rep.newOpen)
+                    }
+                    HelixCaretUtils.restoreCarets(editor, snapshots)
+                },
+            )
+        }
+
         val state = HelixStateManager.getOrCreate(editor)
         if (state.mode == HelixMode.SELECT) {
             state.setMode(HelixMode.NORMAL)

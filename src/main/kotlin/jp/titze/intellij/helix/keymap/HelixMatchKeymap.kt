@@ -4,6 +4,7 @@
 package jp.titze.intellij.helix.keymap
 
 import com.intellij.openapi.editor.Editor
+import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixSurroundActions
 import jp.titze.intellij.helix.action.HelixTextObjectActions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
@@ -32,6 +33,16 @@ internal object HelixMatchKeymap {
                 state.clearPendingSequence()
                 jp.titze.intellij.helix.motion.HelixMotionHistory.recordMatchBracket()
                 return HelixMotions.matchBrackets(editor, count ?: 1)
+            }
+
+            'q' -> {
+                state.clearPendingSequence()
+                return HelixActions.cycleQuotes(editor, count ?: 1)
+            }
+
+            'b' -> {
+                state.clearPendingSequence()
+                return HelixActions.cycleBrackets(editor, count ?: 1)
             }
 
             else -> {
