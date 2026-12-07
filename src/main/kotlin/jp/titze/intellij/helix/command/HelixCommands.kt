@@ -234,6 +234,14 @@ object HelixCommands {
 
             "drop-every", "drop_every" -> HelixActions.dropEveryCaret(editor, arg)
 
+            "select-semantic-occurrences",
+            "select_semantic_occurrences",
+            "select-semantic",
+            "select_semantic",
+            "semantic-occurrences",
+            "semantic_occurrences",
+            -> HelixActions.selectSemanticOccurrences(editor, arg)
+
             else -> return false
         }
         return true

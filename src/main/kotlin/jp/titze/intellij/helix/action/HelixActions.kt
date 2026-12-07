@@ -499,6 +499,15 @@ object HelixActions {
 
     fun selectAllOccurrences(editor: Editor): Boolean = HelixSelectionActions.selectAllOccurrences(editor)
 
+    @JvmOverloads
+    fun selectSemanticOccurrences(
+        editor: Editor,
+        scope: SemanticOccurrenceScope = SemanticOccurrenceScope.FILE,
+    ): Boolean = HelixSemanticActions.selectSemanticOccurrences(editor, scope)
+
+    fun selectSemanticOccurrences(editor: Editor, arg: String): Boolean =
+        HelixSemanticActions.selectSemanticOccurrences(editor, arg)
+
     fun mergeSelections(editor: Editor) = HelixSelectionActions.mergeSelections(editor)
 
     fun mergeAllSelections(editor: Editor) = HelixSelectionActions.mergeAllSelections(editor)

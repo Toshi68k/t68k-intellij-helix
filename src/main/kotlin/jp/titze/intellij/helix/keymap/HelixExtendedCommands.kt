@@ -9,6 +9,7 @@ import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixSelectionActions
 import jp.titze.intellij.helix.action.HelixSplitActions
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
+import jp.titze.intellij.helix.action.SemanticOccurrenceScope
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotionHistory
@@ -383,6 +384,24 @@ internal object HelixExtendedCommands {
         }
         HelixCommandRegistry.register("select_all_occurrences", "Select all occurrences of selection") { ed, _ ->
             HelixActions.selectAllOccurrences(ed)
+        }
+        HelixCommandRegistry.register(
+            "select_semantic_occurrences",
+            "Select all semantic references of symbol in file",
+        ) { ed, _ ->
+            HelixActions.selectSemanticOccurrences(ed, SemanticOccurrenceScope.FILE)
+        }
+        HelixCommandRegistry.register(
+            "select_semantic_occurrences_in_function",
+            "Select all semantic references of symbol in enclosing function",
+        ) { ed, _ ->
+            HelixActions.selectSemanticOccurrences(ed, SemanticOccurrenceScope.FUNCTION)
+        }
+        HelixCommandRegistry.register(
+            "select_semantic_occurrences_in_class",
+            "Select all semantic references of symbol in enclosing class",
+        ) { ed, _ ->
+            HelixActions.selectSemanticOccurrences(ed, SemanticOccurrenceScope.CLASS)
         }
     }
 
