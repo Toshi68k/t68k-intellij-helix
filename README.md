@@ -760,6 +760,9 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:buffer-previous` / `:bp [count]` &rarr; Switch to previous buffer / tab (`PreviousTab`)
 - `:new [buffer|file]` / `:n [buffer|file]` &rarr; Create new scratch file / buffer (respects `scratch-mode`: `NewScratchFile` or `NewScratchBuffer`)
 - `:new-buffer` / `:scratch-buffer` &rarr; Create instant plain-text scratch buffer (`NewScratchBuffer`)
+- `:scratchpad [project|vsplit|hsplit|append]` / `:pad` &rarr; Open or toggle the persistent Markdown scratchpad (`helix-scratchpad.md` in IntelliJ's `scratches/` directory), or pass `project` / `vsplit` / `hsplit` / `append` (unbound by default; bindable as `scratchpad`, `scratchpad_project`, `scratchpad_vsplit`, `scratchpad_hsplit`, `scratchpad_append`, `scratchpad_project_append`)
+- `:scratchpad-project` / `:scratchpad-vsplit` / `:scratchpad-hsplit` &rarr; Open or toggle the project scratchpad or open the global scratchpad in a vertical/horizontal split
+- `:scratchpad-append` / `:scratchpad-project-append` &rarr; Append active selections (or current line) as a language-fenced Markdown code block to the global or project scratchpad without leaving your current tab
 - `:reopen-closed-tab` / `:reopen` &rarr; Reopen last closed editor tab (`ReopenClosedTab`)
 - `:find` &rarr; Find in project files (`FindInPath`)
 - `:commit-undo-checkpoint` / `:checkpoint` &rarr; Commit undo checkpoint to break typing history

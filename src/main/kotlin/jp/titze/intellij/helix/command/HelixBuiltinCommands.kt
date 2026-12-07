@@ -1322,5 +1322,6 @@ internal object HelixBuiltinCommands {
         addAll(this@HelixBuiltinCommands.BASE_LIST)
         addAll(HelixBuiltinToggleCommands.LIST)
         addAll(HelixTransformCommands.LIST)
+        addAll(HelixScratchpadCommands.LIST)
     }
 }
