@@ -43,6 +43,7 @@ import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixListUI
 import jp.titze.intellij.helix.ui.HelixPromptBar
 import jp.titze.intellij.helix.ui.HelixPromptType
+import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
 import jp.titze.intellij.helix.ui.HelixSearchPopup
 import jp.titze.intellij.helix.ui.HelixSelectRegexPopup
 import jp.titze.intellij.helix.ui.HelixStatusBarWidget
@@ -70,6 +71,9 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixWhichKeyPopup.hide()
         HelixSearchPopup.cancelActive()
         HelixSelectRegexPopup.cancelActive()
+        if (myFixture.editor != null && !myFixture.editor.isDisposed) {
+            HelixRegexPreviewHighlighter.clear(myFixture.editor)
+        }
         HelixRegisterManager.clear()
         HelixMotionHistory.lastMotion = null
         HelixInsertTracker.reset()
@@ -2040,6 +2044,103 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixSelectRegexPopup.isShowing().shouldBeFalse()
         } finally {
             HelixSelectRegexPopup.cancelActive()
+        }
+    }
+
+    fun testSelectRegexPopupLiveHighlightPreviewAndTeardown() {
+        val text = "foo 10 bar 20 baz"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.selectionModel.setSelection(0, text.length)
+
+        // 1. SELECT mode: live RangeHighlighters appear, invalid clears, cancelActive disposes all highlighters
+        HelixSelectRegexPopup.show(editor, HelixSelectRegexPopup.Mode.SELECT)
+        try {
+            val field = HelixSelectRegexPopup.activeInputField.shouldNotBeNull()
+            field.text = """\d+"""
+            editor.caretModel.caretCount shouldBe 1
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            HelixRegexPreviewHighlighter.getActiveHighlighters(editor).size shouldBe 2
+
+            field.text = "["
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+
+            field.text = """\d+"""
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            HelixSelectRegexPopup.cancelActive()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 1
+        } finally {
+            HelixSelectRegexPopup.cancelActive()
+            HelixRegexPreviewHighlighter.clear(editor)
+        }
+
+        // 2. SPLIT mode: Enter commits split and cleans up highlighters
+        HelixSelectRegexPopup.show(editor, HelixSelectRegexPopup.Mode.SPLIT)
+        try {
+            val field = HelixSelectRegexPopup.activeInputField.shouldNotBeNull()
+            field.text = """\s+"""
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+
+            val enterEvent = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ENTER,
+                '\n',
+            )
+            field.keyListeners.forEach { it.keyPressed(enterEvent) }
+            enterEvent.isConsumed.shouldBeTrue()
+            HelixSelectRegexPopup.isShowing().shouldBeFalse()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("foo", "10", "bar", "20", "baz")
+        } finally {
+            HelixSelectRegexPopup.cancelActive()
+            HelixRegexPreviewHighlighter.clear(editor)
+        }
+
+        // 3. KEEP & REMOVE modes on multi-carets
+        myFixture.configureByText("multi.txt", "keep_a drop_b keep_c")
+        val multiEd = myFixture.editor
+        multiEd.caretModel.primaryCaret.setSelection(0, 6)
+        multiEd.caretModel.addCaret(multiEd.offsetToVisualPosition(13))!!.setSelection(7, 13)
+        multiEd.caretModel.addCaret(multiEd.offsetToVisualPosition(20))!!.setSelection(14, 20)
+
+        HelixSelectRegexPopup.show(multiEd, HelixSelectRegexPopup.Mode.KEEP)
+        try {
+            val field = HelixSelectRegexPopup.activeInputField.shouldNotBeNull()
+            field.text = "keep"
+            multiEd.caretModel.caretCount shouldBe 3
+            HelixRegexPreviewHighlighter.getActiveHighlighters(multiEd).size shouldBe 3
+            HelixSelectRegexPopup.cancelActive()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(multiEd).shouldBeFalse()
+            multiEd.caretModel.caretCount shouldBe 3
+        } finally {
+            HelixSelectRegexPopup.cancelActive()
+            HelixRegexPreviewHighlighter.clear(multiEd)
+        }
+
+        HelixSelectRegexPopup.show(multiEd, HelixSelectRegexPopup.Mode.REMOVE)
+        try {
+            val field = HelixSelectRegexPopup.activeInputField.shouldNotBeNull()
+            field.text = "drop"
+            HelixRegexPreviewHighlighter.getActiveHighlighters(multiEd).size shouldBe 3
+
+            val enterEvent = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ENTER,
+                '\n',
+            )
+            field.keyListeners.forEach { it.keyPressed(enterEvent) }
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(multiEd).shouldBeFalse()
+            multiEd.caretModel.allCarets.map { it.selectedText } shouldBe listOf("keep_a", "keep_c")
+        } finally {
+            HelixSelectRegexPopup.cancelActive()
+            HelixRegexPreviewHighlighter.clear(multiEd)
         }
     }
 

@@ -12,6 +12,7 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataSink
 import com.intellij.openapi.actionSystem.UiDataProvider
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.util.TextRange
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -22,6 +23,7 @@ import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretSnapshot
 import jp.titze.intellij.helix.action.HelixRegexActions
+import jp.titze.intellij.helix.action.HelixRegexPreviewKind
 import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
@@ -35,6 +37,7 @@ import jp.titze.intellij.helix.ui.HelixPromptCategory
 import jp.titze.intellij.helix.ui.HelixPromptHistory
 import jp.titze.intellij.helix.ui.HelixPromptHistoryNavigator
 import jp.titze.intellij.helix.ui.HelixPromptType
+import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
 import java.awt.BorderLayout
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -53,6 +56,7 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         HelixPromptHistory.clear()
         HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
         if (myFixture.editor != null && !myFixture.editor.isDisposed) {
+            HelixRegexPreviewHighlighter.clear(myFixture.editor)
             HelixPromptBar.cancelActivePrompt(myFixture.editor)
             EditorSearchSession.get(myFixture.editor)?.close()
         }
@@ -1125,6 +1129,210 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
             HelixPromptBar.isPromptActive(hostEditor).shouldBeFalse()
         } finally {
             HelixPromptBar.cancelActivePrompt(hostEditor)
+        }
+    }
+
+    fun testComputeRegexPreviewModesInvalidAndCap() {
+        val text = "alpha 123 beta 456"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.selectionModel.setSelection(0, text.length)
+        val snapshot = HelixActions.captureCarets(editor)
+
+        val selectRes = HelixRegexActions.computeRegexPreview(editor, """\d+""", HelixRegexPreviewKind.SELECT, snapshot)
+        selectRes.isValidRegex.shouldBeTrue()
+        selectRes.matchCount shouldBe 2
+        selectRes.keepRanges shouldBe listOf(TextRange(6, 9), TextRange(15, 18))
+        selectRes.secondaryRanges shouldBe emptyList()
+
+        val splitText = "one,two,,three"
+        myFixture.configureByText("split.txt", splitText)
+        val splitEd = myFixture.editor
+        splitEd.selectionModel.setSelection(0, splitText.length)
+        val splitSnap = HelixActions.captureCarets(splitEd)
+        val splitRes = HelixRegexActions.computeRegexPreview(splitEd, ",", HelixRegexPreviewKind.SPLIT, splitSnap)
+        splitRes.isValidRegex.shouldBeTrue()
+        splitRes.matchCount shouldBe 3
+        splitRes.keepRanges.map { splitEd.document.getText(it) } shouldBe listOf("one", "two", "three")
+        splitRes.secondaryRanges.map { splitEd.document.getText(it) } shouldBe listOf(",", ",", ",")
+
+        val zeroMatchSplit = HelixRegexActions.computeRegexPreview(
+            splitEd,
+            "MISSING",
+            HelixRegexPreviewKind.SPLIT,
+            splitSnap,
+        )
+        zeroMatchSplit.isValidRegex.shouldBeTrue()
+        zeroMatchSplit.matchCount shouldBe 0
+        zeroMatchSplit.keepRanges shouldBe emptyList()
+        zeroMatchSplit.secondaryRanges shouldBe emptyList()
+
+        val zeroWidthSplit = HelixRegexActions.computeRegexPreview(
+            splitEd,
+            "(?<=,)",
+            HelixRegexPreviewKind.SPLIT,
+            splitSnap,
+        )
+        zeroWidthSplit.isValidRegex.shouldBeTrue()
+        zeroWidthSplit.matchCount shouldBe 3
+        zeroWidthSplit.secondaryRanges.all { it.startOffset == it.endOffset }.shouldBeTrue()
+
+        val invalidRes = HelixRegexActions.computeRegexPreview(
+            splitEd,
+            "(",
+            HelixRegexPreviewKind.SELECT,
+            splitSnap,
+        )
+        invalidRes.isValidRegex.shouldBeFalse()
+        invalidRes.matchCount shouldBe 0
+        invalidRes.keepRanges shouldBe emptyList()
+        invalidRes.secondaryRanges shouldBe emptyList()
+
+        val filterText = "alpha_1 beta_2 alpha_3"
+        myFixture.configureByText("filter.txt", filterText)
+        val filterEd = myFixture.editor
+        val filterSnap = listOf(
+            HelixCaretSnapshot(7, 0, 7),
+            HelixCaretSnapshot(14, 8, 14),
+            HelixCaretSnapshot(22, 15, 22),
+        )
+        val keepRes = HelixRegexActions.computeRegexPreview(
+            filterEd,
+            "alpha",
+            HelixRegexPreviewKind.KEEP,
+            filterSnap,
+        )
+        keepRes.matchCount shouldBe 2
+        keepRes.keepRanges.map { filterEd.document.getText(it) } shouldBe listOf("alpha_1", "alpha_3")
+        keepRes.secondaryRanges.map { filterEd.document.getText(it) } shouldBe listOf("beta_2")
+
+        val removeRes = HelixRegexActions.computeRegexPreview(
+            filterEd,
+            "alpha",
+            HelixRegexPreviewKind.REMOVE,
+            filterSnap,
+        )
+        removeRes.matchCount shouldBe 1
+        removeRes.keepRanges.map { filterEd.document.getText(it) } shouldBe listOf("beta_2")
+        removeRes.secondaryRanges.map { filterEd.document.getText(it) } shouldBe listOf("alpha_1", "alpha_3")
+
+        val hugeText = "x ".repeat(1500)
+        myFixture.configureByText("cap.txt", hugeText)
+        val capEd = myFixture.editor
+        capEd.selectionModel.setSelection(0, hugeText.length)
+        val capSnap = HelixActions.captureCarets(capEd)
+        val capRes = HelixRegexActions.computeRegexPreview(capEd, "x", HelixRegexPreviewKind.SELECT, capSnap)
+        capRes.matchCount shouldBe HelixRegexActions.MAX_MATCH_COUNT
+        capRes.keepRanges.size shouldBe HelixRegexActions.MAX_MATCH_COUNT
+    }
+
+    fun testPromptBarLiveSelectAndSplitPreviewPreservesBaseCaretsAndCleansUp() {
+        val text = "foo 10 bar 20 baz"
+        myFixture.configureByText("test.txt", text)
+        val editor = myFixture.editor
+        editor.selectionModel.setSelection(0, text.length)
+        val bar = HelixPromptBar.getOrCreate(editor)
+
+        try {
+            bar.show(HelixPromptType.SELECT)
+            bar.inputField.text = """\d+"""
+            editor.caretModel.caretCount shouldBe 1
+            editor.selectionModel.selectedText shouldBe text
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            val selRanges = HelixRegexPreviewHighlighter.getActiveHighlighters(editor)
+                .map { TextRange(it.startOffset, it.endOffset) }
+            selRanges shouldBe listOf(TextRange(4, 6), TextRange(11, 13))
+
+            bar.inputField.text = "["
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 1
+
+            bar.inputField.text = """\d+"""
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            bar.cancelAndClose()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 1
+            editor.selectionModel.selectedText shouldBe text
+
+            bar.show(HelixPromptType.SELECT)
+            bar.inputField.text = """\d+"""
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            bar.commitAndClose()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 2
+            editor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("10", "20")
+
+            val csv = "a,b,c"
+            myFixture.configureByText("csv.txt", csv)
+            val csvEditor = myFixture.editor
+            csvEditor.selectionModel.setSelection(0, csv.length)
+            val csvBar = HelixPromptBar.getOrCreate(csvEditor)
+            try {
+                csvBar.show(HelixPromptType.SPLIT)
+                csvBar.inputField.text = ","
+                csvEditor.caretModel.caretCount shouldBe 1
+                csvEditor.selectionModel.selectedText shouldBe csv
+                HelixRegexPreviewHighlighter.getActiveHighlighters(csvEditor).size shouldBe 5
+
+                csvBar.inputField.text = ""
+                HelixRegexPreviewHighlighter.hasActiveHighlighters(csvEditor).shouldBeFalse()
+
+                csvBar.inputField.text = ","
+                csvBar.commitAndClose()
+                HelixRegexPreviewHighlighter.hasActiveHighlighters(csvEditor).shouldBeFalse()
+                csvEditor.caretModel.allCarets.map { it.selectedText } shouldBe listOf("a", "b", "c")
+            } finally {
+                HelixRegexPreviewHighlighter.clear(csvEditor)
+                csvBar.cancelAndClose()
+            }
+        } finally {
+            HelixRegexPreviewHighlighter.clear(editor)
+            bar.cancelAndClose()
+        }
+    }
+
+    fun testPromptBarLiveKeepAndRemovePreviewAndZeroWidthSplit() {
+        myFixture.configureByText("test.txt", "keep_me drop_me")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.setSelection(0, 7)
+        val second = editor.caretModel.addCaret(editor.offsetToVisualPosition(15))!!
+        second.setSelection(8, 15)
+        val bar = HelixPromptBar.getOrCreate(editor)
+
+        try {
+            bar.show(HelixPromptType.KEEP)
+            bar.inputField.text = "keep"
+            editor.caretModel.caretCount shouldBe 2
+            HelixRegexPreviewHighlighter.getActiveHighlighters(editor).size shouldBe 2
+
+            bar.commitAndClose()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 1
+            editor.caretModel.primaryCaret.selectedText shouldBe "keep_me"
+
+            editor.caretModel.primaryCaret.setSelection(0, 7)
+            val added = editor.caretModel.addCaret(editor.offsetToVisualPosition(15))!!
+            added.setSelection(8, 15)
+
+            bar.show(HelixPromptType.REMOVE)
+            bar.inputField.text = "drop"
+            editor.caretModel.caretCount shouldBe 2
+            HelixRegexPreviewHighlighter.getActiveHighlighters(editor).size shouldBe 2
+            bar.commitAndClose()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+            editor.caretModel.caretCount shouldBe 1
+            editor.caretModel.primaryCaret.selectedText shouldBe "keep_me"
+
+            editor.caretModel.removeSecondaryCarets()
+            editor.caretModel.primaryCaret.setSelection(0, editor.document.textLength)
+            bar.show(HelixPromptType.SPLIT)
+            bar.inputField.text = "(?= )"
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            bar.cancelAndClose()
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+        } finally {
+            HelixRegexPreviewHighlighter.clear(editor)
+            bar.cancelAndClose()
         }
     }
 }

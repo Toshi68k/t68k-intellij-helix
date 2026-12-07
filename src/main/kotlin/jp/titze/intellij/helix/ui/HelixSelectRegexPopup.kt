@@ -9,6 +9,7 @@ import com.intellij.openapi.ui.popup.JBPopup
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.ui.popup.JBPopupListener
 import com.intellij.openapi.ui.popup.LightweightWindowEvent
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
@@ -16,6 +17,8 @@ import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretUtils
 import jp.titze.intellij.helix.action.HelixRegexActions
+import jp.titze.intellij.helix.action.HelixRegexPreviewKind
+import jp.titze.intellij.helix.action.HelixRegexPreviewResult
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.Font
@@ -35,28 +38,39 @@ import javax.swing.JPanel
 import javax.swing.KeyStroke
 import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
+import javax.swing.Timer
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 object HelixSelectRegexPopup {
 
+    private const val PREVIEW_DEBOUNCE_MS = 60
+
     private var activePopup: JBPopup? = null
+    private var activeEditor: Editor? = null
+    internal var activeInputField: JBTextField? = null
+        private set
+
+    private fun isHeadlessEnv(): Boolean {
+        val app = ApplicationManager.getApplication()
+        return app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)
+    }
 
     fun isShowing(): Boolean {
         val popup = activePopup ?: return false
-        val app = ApplicationManager.getApplication()
-        val isHeadless = app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)
-        return !popup.isDisposed && (isHeadless || popup.isVisible)
+        return !popup.isDisposed && (isHeadlessEnv() || popup.isVisible)
     }
 
     fun cancelActive(): Boolean {
+        val editor = activeEditor
+        activeEditor = null
+        editor?.let { HelixRegexPreviewHighlighter.clear(it) }
         val popup = activePopup ?: return false
         activePopup = null
+        activeInputField = null
         if (!popup.isDisposed) {
-            val app = ApplicationManager.getApplication()
-            val isHeadless = app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)
-            if (isHeadless) {
-                com.intellij.openapi.util.Disposer.dispose(popup)
+            if (isHeadlessEnv()) {
+                Disposer.dispose(popup)
             } else {
                 popup.cancel()
             }
@@ -186,6 +200,14 @@ object HelixSelectRegexPopup {
         SPLIT,
         KEEP,
         REMOVE,
+        ;
+
+        fun toPreviewKind(): HelixRegexPreviewKind = when (this) {
+            SELECT -> HelixRegexPreviewKind.SELECT
+            SPLIT -> HelixRegexPreviewKind.SPLIT
+            KEEP -> HelixRegexPreviewKind.KEEP
+            REMOVE -> HelixRegexPreviewKind.REMOVE
+        }
     }
 
     fun show(editor: Editor, isSplit: Boolean = false) {
@@ -202,13 +224,124 @@ object HelixSelectRegexPopup {
             return
         }
 
+        cancelActive()
+        HelixRegexPreviewHighlighter.clear(editor)
+        val baseSnapshot = HelixCaretUtils.captureCarets(editor)
+
+        val (cardPanel, textField, statusLabel) = buildPopupCard(mode)
+        val popup = JBPopupFactory.getInstance()
+            .createComponentPopupBuilder(cardPanel, textField)
+            .setRequestFocus(true)
+            .setFocusable(true)
+            .setCancelOnClickOutside(true)
+            .setCancelKeyEnabled(false)
+            .setShowBorder(false)
+            .setShowShadow(true)
+            .createPopup()
+
+        var lastQuery: String? = null
+        var previewTimer: Timer? = null
+
+        fun stopPreviewTimer() {
+            previewTimer?.stop()
+            previewTimer = null
+        }
+
+        fun cleanupPreview() {
+            stopPreviewTimer()
+            HelixRegexPreviewHighlighter.clear(editor)
+            if (activeInputField === textField) {
+                activeInputField = null
+            }
+            if (activeEditor === editor) {
+                activeEditor = null
+            }
+        }
+
+        fun closePopup() {
+            cleanupPreview()
+            if (activePopup === popup) {
+                activePopup = null
+            }
+            if (!popup.isDisposed) {
+                if (isHeadlessEnv()) {
+                    Disposer.dispose(popup)
+                } else {
+                    popup.cancel()
+                }
+            }
+        }
+
+        fun runPreviewUpdate() {
+            if (popup.isDisposed || editor.isDisposed) return
+            val query = textField.text
+            if (query == lastQuery) return
+            lastQuery = query
+            if (query.isEmpty()) {
+                HelixRegexPreviewHighlighter.clear(editor)
+                statusLabel.text = HelixBundle.message("popup.selectRegex.hint.typePattern")
+                statusLabel.foreground = HINT_FG
+                return
+            }
+            val result = HelixRegexActions.computeRegexPreview(editor, query, mode.toPreviewKind(), baseSnapshot)
+            if (result.isValidRegex) {
+                HelixRegexPreviewHighlighter.update(editor, result)
+            } else {
+                HelixRegexPreviewHighlighter.clear(editor)
+            }
+            updatePopupStatusLabel(statusLabel, mode, result)
+        }
+
+        fun schedulePreviewUpdate() {
+            if (isHeadlessEnv()) {
+                runPreviewUpdate()
+                return
+            }
+            stopPreviewTimer()
+            previewTimer = Timer(PREVIEW_DEBOUNCE_MS) { runPreviewUpdate() }.apply {
+                isRepeats = false
+                start()
+            }
+        }
+
+        wireInputAndLifecycle(
+            editor = editor,
+            mode = mode,
+            popup = popup,
+            textField = textField,
+            onInput = ::schedulePreviewUpdate,
+            onCleanup = ::cleanupPreview,
+            onClose = ::closePopup,
+        )
+
+        activePopup = popup
+        activeEditor = editor
+        activeInputField = textField
+
+        if (isHeadlessEnv()) {
+            return
+        }
+
+        val project = editor.project
+        if (project != null) {
+            popup.showCenteredInCurrentWindow(project)
+        } else {
+            popup.showInBestPositionFor(editor)
+        }
+    }
+
+    private data class PopupCardComponents(
+        val cardPanel: RoundedCardPanel,
+        val textField: JBTextField,
+        val statusLabel: JBLabel,
+    )
+
+    private fun buildPopupCard(mode: Mode): PopupCardComponents {
         val cardPanel = RoundedCardPanel(cornerRadius = 12)
         cardPanel.border = JBUI.Borders.empty(10, 14)
         cardPanel.preferredSize = Dimension(JBUI.scale(460), JBUI.scale(136))
 
         val headerRow = createHeaderRow(mode)
-
-        // 2. Input Box
         val inputBox = InputBoxPanel()
         val badgeKey = when (mode) {
             Mode.SPLIT -> "S"
@@ -248,10 +381,7 @@ object HelixSelectRegexPopup {
             }
         })
 
-        // 3. Footer Row
         val (footerRow, statusLabel) = createFooterRow()
-
-        // Assemble Content Panel
         val contentPanel = JPanel()
         contentPanel.isOpaque = false
         contentPanel.layout = BoxLayout(contentPanel, BoxLayout.Y_AXIS)
@@ -264,123 +394,22 @@ object HelixSelectRegexPopup {
         contentPanel.add(footerRow)
 
         cardPanel.add(contentPanel, BorderLayout.CENTER)
+        return PopupCardComponents(cardPanel, textField, statusLabel)
+    }
 
-        val popup = JBPopupFactory.getInstance()
-            .createComponentPopupBuilder(cardPanel, textField)
-            .setRequestFocus(true)
-            .setFocusable(true)
-            .setCancelOnClickOutside(true)
-            .setCancelKeyEnabled(false)
-            .setShowBorder(false)
-            .setShowShadow(true)
-            .createPopup()
-
-        var lastQuery: String? = null
-        fun updateStatus() {
-            val query = textField.text
-            if (query == lastQuery) return
-            lastQuery = query
-            if (query.isEmpty()) {
-                statusLabel.text = HelixBundle.message("popup.selectRegex.hint.typePattern")
-                statusLabel.foreground = HINT_FG
-            } else {
-                try {
-                    val snapshot = HelixCaretUtils.captureCarets(editor)
-                    when (mode) {
-                        Mode.SELECT -> {
-                            val matches = HelixActions.countRegexMatchesInSnapshot(editor, query, snapshot)
-                            val displayMatches = if (matches >=
-                                HelixRegexActions.MAX_MATCH_COUNT
-                            ) {
-                                "${HelixRegexActions.MAX_MATCH_COUNT}+"
-                            } else {
-                                matches.toString()
-                            }
-                            statusLabel.text = when {
-                                matches == 1 -> HelixBundle.message("popup.selectRegex.status.inSelection.one")
-
-                                matches > 1 -> HelixBundle.message(
-                                    "popup.selectRegex.status.inSelection",
-                                    displayMatches,
-                                )
-
-                                else -> HelixBundle.message("popup.selectRegex.status.inSelection.zero")
-                            }
-                            statusLabel.foreground = if (matches > 0) MATCH_SUCCESS_FG else MATCH_WARN_FG
-                        }
-
-                        Mode.SPLIT -> {
-                            val matches = HelixActions.countRegexMatchesInSnapshot(editor, query, snapshot)
-                            val displayMatches = if (matches >=
-                                HelixRegexActions.MAX_MATCH_COUNT
-                            ) {
-                                "${HelixRegexActions.MAX_MATCH_COUNT}+"
-                            } else {
-                                matches.toString()
-                            }
-                            statusLabel.text = when {
-                                matches == 1 -> HelixBundle.message("popup.selectRegex.status.toSplit.one")
-                                matches > 1 -> HelixBundle.message("popup.selectRegex.status.toSplit", displayMatches)
-                                else -> HelixBundle.message("popup.selectRegex.status.toSplit.zero")
-                            }
-                            statusLabel.foreground = if (matches > 0) MATCH_SUCCESS_FG else MATCH_WARN_FG
-                        }
-
-                        Mode.KEEP -> {
-                            val count = HelixActions.countFilterSelectionsMatches(editor, query, true, snapshot)
-                            val displayCount = if (count >=
-                                HelixRegexActions.MAX_MATCH_COUNT
-                            ) {
-                                "${HelixRegexActions.MAX_MATCH_COUNT}+"
-                            } else {
-                                count.toString()
-                            }
-                            statusLabel.text = when {
-                                count == 1 -> HelixBundle.message("popup.selectRegex.status.matchingSelections.one")
-
-                                count > 1 -> HelixBundle.message(
-                                    "popup.selectRegex.status.matchingSelections",
-                                    displayCount,
-                                )
-
-                                else -> HelixBundle.message("popup.selectRegex.status.matchingSelections.zero")
-                            }
-                            statusLabel.foreground = if (count > 0) MATCH_SUCCESS_FG else MATCH_WARN_FG
-                        }
-
-                        Mode.REMOVE -> {
-                            val count = HelixActions.countFilterSelectionsMatches(editor, query, false, snapshot)
-                            val displayCount = if (count >=
-                                HelixRegexActions.MAX_MATCH_COUNT
-                            ) {
-                                "${HelixRegexActions.MAX_MATCH_COUNT}+"
-                            } else {
-                                count.toString()
-                            }
-                            statusLabel.text = when {
-                                count == 1 -> HelixBundle.message("popup.selectRegex.status.remainingSelections.one")
-
-                                count > 1 -> HelixBundle.message(
-                                    "popup.selectRegex.status.remainingSelections",
-                                    displayCount,
-                                )
-
-                                else -> HelixBundle.message("popup.selectRegex.status.remainingSelections.zero")
-                            }
-                            statusLabel.foreground = if (count > 0) MATCH_SUCCESS_FG else MATCH_WARN_FG
-                        }
-                    }
-                } catch (_: Exception) {
-                    statusLabel.text = HelixBundle.message("prompt.regex.invalid")
-                    statusLabel.foreground = MATCH_WARN_FG
-                }
-            }
-        }
-
+    private fun wireInputAndLifecycle(
+        editor: Editor,
+        mode: Mode,
+        popup: JBPopup,
+        textField: JBTextField,
+        onInput: () -> Unit,
+        onCleanup: () -> Unit,
+        onClose: () -> Unit,
+    ) {
         textField.document.addDocumentListener(object : DocumentListener {
-            override fun insertUpdate(e: DocumentEvent?) = updateStatus()
-            override fun removeUpdate(e: DocumentEvent?) = updateStatus()
-            override fun changedUpdate(e: DocumentEvent?) = updateStatus()
+            override fun insertUpdate(e: DocumentEvent?) = onInput()
+            override fun removeUpdate(e: DocumentEvent?) = onInput()
+            override fun changedUpdate(e: DocumentEvent?) = onInput()
         })
 
         textField.addKeyListener(object : KeyAdapter() {
@@ -388,27 +417,20 @@ object HelixSelectRegexPopup {
                 when {
                     e.keyCode == KeyEvent.VK_ENTER -> {
                         val pattern = textField.text
-                        popup.cancel()
-                        if (pattern.isNotEmpty()) {
-                            when (mode) {
-                                Mode.SPLIT -> HelixActions.splitSelection(editor, pattern)
-                                Mode.SELECT -> HelixActions.selectRegex(editor, pattern)
-                                Mode.KEEP -> HelixActions.filterSelections(editor, pattern, keepMatching = true)
-                                Mode.REMOVE -> HelixActions.filterSelections(editor, pattern, keepMatching = false)
-                            }
-                        }
+                        onClose()
+                        applyCommittedPattern(editor, mode, pattern)
                         e.consume()
                     }
 
                     isCancelKey(e) -> {
-                        popup.cancel()
+                        onClose()
                         e.consume()
                     }
                 }
             }
         })
 
-        val cancelAction = Runnable { popup.cancel() }
+        val cancelAction = Runnable { onClose() }
         textField.registerKeyboardAction(
             { cancelAction.run() },
             KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
@@ -427,22 +449,64 @@ object HelixSelectRegexPopup {
 
         popup.addListener(object : JBPopupListener {
             override fun onClosed(event: LightweightWindowEvent) {
+                onCleanup()
                 if (activePopup === popup) {
                     activePopup = null
                 }
             }
         })
-        activePopup = popup
+        Disposer.register(popup) { onCleanup() }
+    }
 
-        if (app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)) {
+    private fun applyCommittedPattern(editor: Editor, mode: Mode, pattern: String) {
+        if (pattern.isEmpty() || editor.isDisposed) return
+        when (mode) {
+            Mode.SPLIT -> HelixActions.splitSelection(editor, pattern)
+            Mode.SELECT -> HelixActions.selectRegex(editor, pattern)
+            Mode.KEEP -> HelixActions.filterSelections(editor, pattern, keepMatching = true)
+            Mode.REMOVE -> HelixActions.filterSelections(editor, pattern, keepMatching = false)
+        }
+    }
+
+    private fun updatePopupStatusLabel(statusLabel: JBLabel, mode: Mode, result: HelixRegexPreviewResult) {
+        if (!result.isValidRegex) {
+            statusLabel.text = HelixBundle.message("prompt.regex.invalid")
+            statusLabel.foreground = MATCH_WARN_FG
             return
         }
-
-        val project = editor.project
-        if (project != null) {
-            popup.showCenteredInCurrentWindow(project)
+        val count = result.matchCount
+        val displayCount = if (count >= HelixRegexActions.MAX_MATCH_COUNT) {
+            "${HelixRegexActions.MAX_MATCH_COUNT}+"
         } else {
-            popup.showInBestPositionFor(editor)
+            count.toString()
+        }
+        statusLabel.text = formatStatusMessage(mode, count, displayCount)
+        statusLabel.foreground = if (count > 0) MATCH_SUCCESS_FG else MATCH_WARN_FG
+    }
+
+    private fun formatStatusMessage(mode: Mode, count: Int, displayCount: String): String = when (mode) {
+        Mode.SELECT -> when {
+            count == 1 -> HelixBundle.message("popup.selectRegex.status.inSelection.one")
+            count > 1 -> HelixBundle.message("popup.selectRegex.status.inSelection", displayCount)
+            else -> HelixBundle.message("popup.selectRegex.status.inSelection.zero")
+        }
+
+        Mode.SPLIT -> when {
+            count == 1 -> HelixBundle.message("popup.selectRegex.status.toSplit.one")
+            count > 1 -> HelixBundle.message("popup.selectRegex.status.toSplit", displayCount)
+            else -> HelixBundle.message("popup.selectRegex.status.toSplit.zero")
+        }
+
+        Mode.KEEP -> when {
+            count == 1 -> HelixBundle.message("popup.selectRegex.status.matchingSelections.one")
+            count > 1 -> HelixBundle.message("popup.selectRegex.status.matchingSelections", displayCount)
+            else -> HelixBundle.message("popup.selectRegex.status.matchingSelections.zero")
+        }
+
+        Mode.REMOVE -> when {
+            count == 1 -> HelixBundle.message("popup.selectRegex.status.remainingSelections.one")
+            count > 1 -> HelixBundle.message("popup.selectRegex.status.remainingSelections", displayCount)
+            else -> HelixBundle.message("popup.selectRegex.status.remainingSelections.zero")
         }
     }
 

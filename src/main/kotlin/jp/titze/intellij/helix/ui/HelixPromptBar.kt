@@ -17,6 +17,7 @@ import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretSnapshot
 import jp.titze.intellij.helix.action.HelixRegexActions
+import jp.titze.intellij.helix.action.HelixRegexPreviewKind
 import jp.titze.intellij.helix.action.HelixShellActions
 import jp.titze.intellij.helix.state.HelixStateManager
 import java.awt.BorderLayout
@@ -35,6 +36,7 @@ import javax.swing.JPanel
 import javax.swing.KeyStroke
 import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
+import javax.swing.Timer
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
@@ -54,6 +56,9 @@ enum class HelixPromptType(val badge: String) {
 
     val isShellType: Boolean
         get() = this in setOf(PIPE, INSERT_OUTPUT, APPEND_OUTPUT, KEEP_PIPE, PIPE_TO)
+
+    val isRegexSelectionType: Boolean
+        get() = this in setOf(SELECT, SPLIT, KEEP, REMOVE)
 }
 
 class HelixPromptBar(private val editor: Editor) :
@@ -74,6 +79,7 @@ class HelixPromptBar(private val editor: Editor) :
     private var baseSnapshot: List<HelixCaretSnapshot> = emptyList()
     private var isUpdatingPreview = false
     private var lastPreviewQuery: String? = null
+    private var previewTimer: Timer? = null
     private var historyNavigator = HelixPromptHistoryNavigator(HelixPromptCategory.SEARCH)
 
     private class KeycapBadge(keyText: String) : JPanel(BorderLayout()) {
@@ -129,9 +135,9 @@ class HelixPromptBar(private val editor: Editor) :
         add(statusLabel, BorderLayout.EAST)
 
         textField.document.addDocumentListener(object : DocumentListener {
-            override fun insertUpdate(e: DocumentEvent?) = updatePreview()
-            override fun removeUpdate(e: DocumentEvent?) = updatePreview()
-            override fun changedUpdate(e: DocumentEvent?) = updatePreview()
+            override fun insertUpdate(e: DocumentEvent?) = onInputChanged()
+            override fun removeUpdate(e: DocumentEvent?) = onInputChanged()
+            override fun changedUpdate(e: DocumentEvent?) = onInputChanged()
         })
 
         textField.addKeyListener(object : KeyAdapter() {
@@ -223,6 +229,9 @@ class HelixPromptBar(private val editor: Editor) :
     }
 
     fun show(type: HelixPromptType, count: Int = 1) {
+        stopPreviewTimer()
+        HelixRegexPreviewHighlighter.clear(editor)
+
         currentType = type
         currentCount = count
         baseSnapshot = HelixActions.captureCarets(editor)
@@ -244,6 +253,30 @@ class HelixPromptBar(private val editor: Editor) :
         }
     }
 
+    private fun onInputChanged() {
+        if (isUpdatingPreview) return
+        val app = ApplicationManager.getApplication()
+        val isHeadless = app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)
+        if (isHeadless || !currentType.isRegexSelectionType) {
+            updatePreview()
+            return
+        }
+        stopPreviewTimer()
+        previewTimer = Timer(PREVIEW_DEBOUNCE_MS) {
+            if (isVisible && !editor.isDisposed) {
+                updatePreview()
+            }
+        }.apply {
+            isRepeats = false
+            start()
+        }
+    }
+
+    private fun stopPreviewTimer() {
+        previewTimer?.stop()
+        previewTimer = null
+    }
+
     private fun updatePreview() {
         if (isUpdatingPreview) return
         val query = textField.text
@@ -257,7 +290,10 @@ class HelixPromptBar(private val editor: Editor) :
         }
 
         if (query.isEmpty()) {
-            HelixActions.restoreCarets(editor, baseSnapshot)
+            HelixRegexPreviewHighlighter.clear(editor)
+            if (currentType == HelixPromptType.SEARCH || currentType == HelixPromptType.RSEARCH) {
+                HelixActions.restoreCarets(editor, baseSnapshot)
+            }
             statusLabel.text = ""
             statusLabel.foreground = HINT_FG
             return
@@ -289,55 +325,35 @@ class HelixPromptBar(private val editor: Editor) :
                     updateStatusText(matches)
                 }
 
-                HelixPromptType.SELECT -> {
-                    HelixActions.previewSelectRegex(editor, query, baseSnapshot = baseSnapshot)
-                    val matches = HelixActions.countRegexMatchesInSnapshot(editor, query, baseSnapshot)
-                    updateStatusText(matches)
-                }
+                HelixPromptType.SELECT -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.SELECT)
 
-                HelixPromptType.SPLIT -> {
-                    HelixActions.previewSplitRegex(editor, query, baseSnapshot = baseSnapshot)
-                    val matches = HelixActions.countRegexMatchesInSnapshot(editor, query, baseSnapshot)
-                    updateStatusText(matches)
-                }
+                HelixPromptType.SPLIT -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.SPLIT)
 
-                HelixPromptType.KEEP -> {
-                    HelixActions.previewFilterSelectionsRegex(
-                        editor,
-                        query,
-                        keepMatching = true,
-                        baseSnapshot = baseSnapshot,
-                    )
-                    val count = HelixActions.countFilterSelectionsMatches(
-                        editor,
-                        query,
-                        keepMatching = true,
-                        baseSnapshot = baseSnapshot,
-                    )
-                    updateStatusSelectionCount(count)
-                }
+                HelixPromptType.KEEP -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.KEEP)
 
-                HelixPromptType.REMOVE -> {
-                    HelixActions.previewFilterSelectionsRegex(
-                        editor,
-                        query,
-                        keepMatching = false,
-                        baseSnapshot = baseSnapshot,
-                    )
-                    val count = HelixActions.countFilterSelectionsMatches(
-                        editor,
-                        query,
-                        keepMatching = false,
-                        baseSnapshot = baseSnapshot,
-                    )
-                    updateStatusSelectionCount(count)
-                }
+                HelixPromptType.REMOVE -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.REMOVE)
 
                 else -> Unit
             }
         } catch (_: Exception) {
+            HelixRegexPreviewHighlighter.clear(editor)
             statusLabel.text = HelixBundle.message("prompt.regex.invalid")
             statusLabel.foreground = MATCH_WARN_FG
+        }
+    }
+
+    private fun applyRegexSelectionPreview(query: String, kind: HelixRegexPreviewKind) {
+        val result = HelixRegexActions.computeRegexPreview(editor, query, kind, baseSnapshot)
+        if (!result.isValidRegex) {
+            HelixRegexPreviewHighlighter.clear(editor)
+            statusLabel.text = HelixBundle.message("prompt.regex.invalid")
+            statusLabel.foreground = MATCH_WARN_FG
+            return
+        }
+        HelixRegexPreviewHighlighter.update(editor, result)
+        when (kind) {
+            HelixRegexPreviewKind.SELECT, HelixRegexPreviewKind.SPLIT -> updateStatusText(result.matchCount)
+            HelixRegexPreviewKind.KEEP, HelixRegexPreviewKind.REMOVE -> updateStatusSelectionCount(result.matchCount)
         }
     }
 
@@ -374,6 +390,8 @@ class HelixPromptBar(private val editor: Editor) :
     }
 
     fun commitAndClose() {
+        stopPreviewTimer()
+        HelixRegexPreviewHighlighter.clear(editor)
         val query = textField.text
         val type = currentType
         val snapshot = baseSnapshot
@@ -381,22 +399,40 @@ class HelixPromptBar(private val editor: Editor) :
 
         if (query.isNotEmpty() && !editor.isDisposed) {
             HelixPromptHistory.add(type.toCategory(), query)
-            if (type == HelixPromptType.SEARCH) {
-                HelixActions.lastSearchPattern = query
-                HelixActions.lastSearchBackward = false
-            } else if (type == HelixPromptType.RSEARCH) {
-                HelixActions.lastSearchPattern = query
-                HelixActions.lastSearchBackward = true
-            } else if (type.isShellType) {
-                HelixShellActions.executePromptCommand(editor, type, query, snapshot)
+            when (type) {
+                HelixPromptType.SEARCH -> {
+                    HelixActions.lastSearchPattern = query
+                    HelixActions.lastSearchBackward = false
+                }
+
+                HelixPromptType.RSEARCH -> {
+                    HelixActions.lastSearchPattern = query
+                    HelixActions.lastSearchBackward = true
+                }
+
+                HelixPromptType.SELECT -> HelixActions.selectRegex(editor, query)
+
+                HelixPromptType.SPLIT -> HelixActions.splitSelection(editor, query)
+
+                HelixPromptType.KEEP -> HelixActions.filterSelections(editor, query, keepMatching = true)
+
+                HelixPromptType.REMOVE -> HelixActions.filterSelections(editor, query, keepMatching = false)
+
+                else -> if (type.isShellType) {
+                    HelixShellActions.executePromptCommand(editor, type, query, snapshot)
+                }
             }
         }
     }
 
     fun cancelAndClose() {
+        stopPreviewTimer()
+        HelixRegexPreviewHighlighter.clear(editor)
         historyNavigator.reset()
         if (!editor.isDisposed) {
-            HelixActions.restoreCarets(editor, baseSnapshot)
+            if (currentType == HelixPromptType.SEARCH || currentType == HelixPromptType.RSEARCH) {
+                HelixActions.restoreCarets(editor, baseSnapshot)
+            }
         }
         hideBar()
     }
@@ -422,6 +458,8 @@ class HelixPromptBar(private val editor: Editor) :
     }
 
     companion object {
+        private const val PREVIEW_DEBOUNCE_MS = 60
+
         private val PROMPT_TEXT_EDIT_KEYS = setOf(
             KeyEvent.VK_ENTER,
             KeyEvent.VK_BACK_SPACE,

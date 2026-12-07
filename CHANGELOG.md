@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Live Match Preview for Regex Selection & Filtering (`s`, `S`, `Alt+k`, `Alt+K`)**:
+  - Displays non-destructive live editor highlights as you type in both the inline bottom prompt bar (`Stock Helix`) and floating regex popup (`Popup Dialog`), leaving your original selections intact until you press <kbd>Enter</kbd> and clearing all highlights immediately on commit, cancel, or empty/invalid input (capped at `1000` matches).
+  - **`s` (`select_regex`)**: Frames every matching span inside your current selections in emerald green before creating carets.
+  - **`S` (`split_selection`)**: Highlights the resulting kept segments in emerald green and marks split delimiters in amber (including thin vertical markers for zero-width splits such as `^`, `$`, or lookarounds).
+  - **`Alt+k` (`keep_selections`) / `Alt+K` (`remove_selections`)**: Highlights selections that will be kept in emerald green while dimming and striking through selections that will be discarded.
 - **Primary vs. Secondary Multi-Caret Highlighting**:
   - Visually distinguishes the active primary caret and its selection from secondary carets whenever multiple carets are active—keeping the primary cursor vivid and framing the primary selection (or active 1-character cursor cell) with a mode-colored accent border while dimming secondary cursors, so rotating with `(` and `)` makes the active hit immediately clear even when several matches appear on the same line.
 - **Semantic Occurrences (`:select-semantic-occurrences`)**:
