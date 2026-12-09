@@ -166,8 +166,12 @@ Helix relies on several `Ctrl` chords for navigation (`Ctrl-d`, `Ctrl-u`, `Ctrl-
     (`Ctrl-d`, `Ctrl-u`, `Ctrl-f`, `Ctrl-b`, `Ctrl-o`, `Ctrl-i`, `Ctrl-w`) are routed to **Helix**.
   - **Insert Mode**: Shortcuts default to the **IDE** so typing in Insert mode preserves native conventions (such as 
     `Ctrl-c` copy, `Ctrl-v` paste, `Ctrl-s` save file, `Ctrl-a` select all).
-- **Customizable**: You can customize ownership for every single `Ctrl` key individually in both Normal and Insert modes 
-  under **Settings &rarr; Tools &rarr; Helix Keymap &rarr; Ctrl Key Handling**.
+- **Customizable**: You can customize ownership for built-in `Ctrl` chords individually in both Normal and Insert modes
+  under **Settings &rarr; Tools &rarr; Helix Keymap &rarr; Ctrl Keys**, and bind any custom `C-*` key or multi-stroke
+  `Ctrl` chord (including `C-j`, `C-k`, `C-/`, `C-S-*`, or `"no_op"`) in `intellij.toml` / `config.toml` or **Keybindings**
+  settings. Explicit **IDE** overrides in **Ctrl Keys** always route to the IDE; otherwise, custom `C-*` bindings take
+  precedence over built-in Helix defaults in Normal, Select, and Insert modes while uncustomized Windows/Linux Insert
+  defaults continue routing to the IDE.
 
 ---
 
@@ -990,7 +994,7 @@ Dedicated full-screen configurable under **Helix Keymap &rarr; Keybindings** fea
      warnings.
    - **Provenance Badges**: Displays each binding's source (`[Default]`, `[Custom: Project]`, `[Custom: intellij.toml]`, `[Custom: config.toml]`, or `[Disabled]`).
 2. **Ctrl Keys**:
-   - Manage OS-level keystroke ownership for all 26 control keys (`Ctrl+A` through `Ctrl+Z`) in Normal and Insert modes.
+   - Manage OS-level keystroke ownership (`Helix` vs `IDE`) for built-in Helix `Ctrl` shortcuts in Normal and Insert modes.
 
 ##### Sub-Page 2: Configuration (TOML)
 Dedicated configurable under **Helix Keymap &rarr; Configuration (TOML)**:
@@ -1077,8 +1081,10 @@ D = "goto_type_definition"
   seamlessly extend chord trees (e.g. jumping to and selecting the inner contents of surrounding delimiters).
 - **Macro Lists**: Bind arrays of commands that execute in order (e.g., `["half_page_down", "align_view_center"]`).
 - **Direct IntelliJ Actions**: Execute native JetBrains actions using the `:action <ActionId>` syntax.
-- **Functional Keys (`F1`–`F24`) & Modifiers**: Bind standalone function keys and modifier chords (`F1`–`F24`,
-  `S-F13`, `C-F13`, `A-F12`, `C-S-F13`) in Normal, Select, and Insert modes without blocking native unmapped IDE shortcuts.
+- **Custom `Ctrl` Chords, Function Keys (`F1`–`F24`) & Modifiers**: Bind custom `Ctrl` shortcuts (`C-j`, `C-k`, `C-/`,
+  `C-S-*`), multi-stroke `Ctrl` chords (`C-j C-k`, `space C-s`), standalone function keys, and modifier chords (`F1`–`F24`,
+  `S-F13`, `C-F13`, `A-F12`, `C-S-F13`) in Normal, Select, and Insert modes without blocking native unmapped IDE shortcuts
+  (respecting explicit **IDE** overrides in **Ctrl Keys**).
 - **Unbinding / No-op**: Map keys to `"no_op"` to disable unwanted default keybindings.
 - **Config Diagnostics**: Live validation in settings alerts you to unrecognized commands, missing files, or syntax 
   issues.

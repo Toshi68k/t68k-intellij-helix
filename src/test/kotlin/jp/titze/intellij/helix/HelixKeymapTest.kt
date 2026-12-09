@@ -1309,4 +1309,202 @@ class HelixKeymapTest : BasePlatformTestCase() {
             tempFile.delete()
         }
     }
+
+    fun testCustomCtrlBindingsDispatchInNormalAndInsertModes() {
+        myFixture.configureByText("test.txt", "line1\nline2\nline3")
+        val editor = myFixture.editor
+        val state = HelixStateManager.getOrCreate(editor)
+        val dispatcher = HelixEventDispatcher()
+
+        val tempFile = File.createTempFile("helix-ctrl-dispatch-", ".toml")
+        val executedActions = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executedActions.add(actionId)
+            true
+        }
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                "C-j" = ":action MoveLineDown"
+                "C-k" = ":action MoveLineUp"
+                "C-/" = "toggle_comments"
+                "C-S-o" = ":action GotoClass"
+                "C-s" = ":action SaveAll"
+                "C-d" = "no_op"
+
+                [keys.insert]
+                "C-j" = "insert_newline"
+                "C-k" = ":action EditorCut"
+                """.trimIndent(),
+            )
+            val loadResult = HelixConfigLoader.loadConfig(tempFile)
+            loadResult.errors.isEmpty().shouldBeTrue()
+
+            // Verify C-/ KeyEvent normalization & display formatting
+            val slashEvent = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                KeyEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_SLASH,
+                '\u001f',
+            )
+            HelixKeyStroke.fromKeyEvent(slashEvent).toDisplayString() shouldBe "C-/"
+
+            fun pressCtrl(keyCode: Int, keyChar: Char, shift: Boolean = false): Boolean {
+                val mods = KeyEvent.CTRL_DOWN_MASK or if (shift) KeyEvent.SHIFT_DOWN_MASK else 0
+                val ev = KeyEvent(
+                    editor.contentComponent,
+                    KeyEvent.KEY_PRESSED,
+                    System.currentTimeMillis(),
+                    mods,
+                    keyCode,
+                    keyChar,
+                )
+                return dispatcher.dispatch(ev)
+            }
+
+            pressCtrl(KeyEvent.VK_J, 'j').shouldBeTrue()
+            pressCtrl(KeyEvent.VK_K, 'k').shouldBeTrue()
+            pressCtrl(KeyEvent.VK_SLASH, '\u001f').shouldBeTrue()
+            pressCtrl(KeyEvent.VK_O, 'O', shift = true).shouldBeTrue()
+            pressCtrl(KeyEvent.VK_S, 's').shouldBeTrue()
+            executedActions shouldBe listOf(
+                "MoveLineDown",
+                "MoveLineUp",
+                "CommentByLineComment",
+                "GotoClass",
+                "SaveAll",
+            )
+
+            // C-d overridden to no_op should consume without moving caret
+            executedActions.clear()
+            editor.caretModel.moveToOffset(0)
+            pressCtrl(KeyEvent.VK_D, 'd').shouldBeTrue()
+            editor.caretModel.offset shouldBe 0
+
+            // Switch to Insert mode and verify custom C-j and overridden C-k
+            state.setMode(HelixMode.INSERT)
+            pressCtrl(KeyEvent.VK_J, 'j').shouldBeTrue()
+            pressCtrl(KeyEvent.VK_K, 'k').shouldBeTrue()
+            executedActions shouldBe listOf("EditorEnter", "EditorCut")
+        } finally {
+            HelixActionDelegate.actionExecutor = null
+            tempFile.delete()
+        }
+    }
+
+    fun testMultiStrokeCtrlChordsDispatch() {
+        myFixture.configureByText("test.txt", "alpha\nbeta\ngamma")
+        val editor = myFixture.editor
+        val state = HelixStateManager.getOrCreate(editor)
+        val dispatcher = HelixEventDispatcher()
+
+        val executedActions = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executedActions.add(actionId)
+            true
+        }
+        try {
+            HelixKeymapManager.bind(HelixMode.NORMAL, "C-j d", ":action GotoDeclaration")
+            HelixKeymapManager.bind(HelixMode.NORMAL, "C-j C-k", "move_line_up")
+            HelixKeymapManager.bind(HelixMode.NORMAL, "space C-s", ":action SaveAll")
+
+            fun pressCtrl(keyCode: Int, keyChar: Char): Boolean = dispatcher.dispatch(
+                KeyEvent(
+                    editor.contentComponent,
+                    KeyEvent.KEY_PRESSED,
+                    System.currentTimeMillis(),
+                    KeyEvent.CTRL_DOWN_MASK,
+                    keyCode,
+                    keyChar,
+                ),
+            )
+
+            // 1. Ctrl prefix -> plain key
+            pressCtrl(KeyEvent.VK_J, 'j').shouldBeTrue()
+            state.pendingSequence shouldBe "C-j"
+            HelixKeyHandler.handleKey('d', editor).shouldBeTrue()
+            state.pendingSequence shouldBe ""
+            executedActions shouldBe listOf("GotoDeclaration")
+
+            // 2. Ctrl prefix -> Ctrl key
+            editor.caretModel.moveToOffset(editor.document.getLineStartOffset(2))
+            pressCtrl(KeyEvent.VK_J, 'j').shouldBeTrue()
+            state.pendingSequence shouldBe "C-j"
+            pressCtrl(KeyEvent.VK_K, 'k').shouldBeTrue()
+            state.pendingSequence shouldBe ""
+            editor.caretModel.logicalPosition.line shouldBe 1
+
+            // 3. Space prefix -> Ctrl key
+            executedActions.clear()
+            HelixKeyHandler.handleKey(' ', editor).shouldBeTrue()
+            state.pendingSequence shouldBe " "
+            pressCtrl(KeyEvent.VK_S, 's').shouldBeTrue()
+            state.pendingSequence shouldBe ""
+            executedActions shouldBe listOf("SaveAll")
+
+            // 4. Unbound Ctrl follow-up clears pending sequence
+            HelixKeyHandler.handleKey(' ', editor).shouldBeTrue()
+            state.pendingSequence shouldBe " "
+            pressCtrl(KeyEvent.VK_Z, 'z').shouldBeFalse()
+            state.pendingSequence shouldBe ""
+        } finally {
+            jp.titze.intellij.helix.ui.HelixWhichKeyPopup.hide()
+            HelixActionDelegate.actionExecutor = null
+        }
+    }
+
+    fun testProjectLocalCtrlAndFunctionKeyDispatch() {
+        val basePath = project.basePath ?: error("Project basePath missing")
+        val helixDir = File(basePath, ".helix")
+        helixDir.mkdirs()
+        val projectToml = File(helixDir, "intellij.toml")
+        projectToml.writeText(
+            """
+            [keys.normal]
+            "C-j" = ":action MoveLineDown"
+            "F13" = ":action GotoFile"
+            """.trimIndent(),
+        )
+
+        myFixture.configureByText("test.txt", "one\ntwo")
+        val editor = myFixture.editor
+        val dispatcher = HelixEventDispatcher()
+        val executedActions = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executedActions.add(actionId)
+            true
+        }
+        try {
+            HelixConfigLoader.loadProjectConfig(project).errors.isEmpty().shouldBeTrue()
+
+            val ctrlJ = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                KeyEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_J,
+                'j',
+            )
+            dispatcher.dispatch(ctrlJ).shouldBeTrue()
+
+            val f13 = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_F13,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(f13).shouldBeTrue()
+            executedActions shouldBe listOf("MoveLineDown", "GotoFile")
+        } finally {
+            HelixActionDelegate.actionExecutor = null
+            projectToml.delete()
+            helixDir.delete()
+            HelixConfigLoader.unloadProjectConfig(project)
+        }
+    }
 }

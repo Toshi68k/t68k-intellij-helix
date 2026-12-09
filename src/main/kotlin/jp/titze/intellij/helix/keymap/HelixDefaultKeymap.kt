@@ -27,9 +27,15 @@ object HelixDefaultKeymap {
         populateBracketChords(trie)
     }
 
-    private fun bind(trie: HelixKeymapTrie, seq: String, cmd: String, label: String? = null) {
+    private fun bind(
+        trie: HelixKeymapTrie,
+        seq: String,
+        cmd: String,
+        label: String? = null,
+        intelliJAction: String? = null,
+    ) {
         val strokes = parseKeySequence(seq)
-        trie.bind(strokes, cmd, label)
+        trie.bind(strokes, cmd, label, intelliJAction)
     }
 
     private fun parseKeySequence(seq: String): List<HelixKeyStroke> {
@@ -62,7 +68,9 @@ object HelixDefaultKeymap {
         bind(trie, "C-d", "half_page_down", "Half page down")
         bind(trie, "C-u", "half_page_up", "Half page up")
         bind(trie, "C-o", "jump_backward", "Jump backward")
+        bind(trie, "C-i", "jump_forward", "Jump forward")
         bind(trie, "C-s", "save_selection", "Save jump location")
+        bind(trie, "C-c", "toggle_comments", "Toggle line comment", "CommentByLineComment")
         bind(trie, "C-a", "increment", "Increment number")
         bind(trie, "C-x", "decrement", "Decrement number")
     }
@@ -306,7 +314,7 @@ object HelixDefaultKeymap {
     }
 
     private fun populateInsert(trie: HelixKeymapTrie) {
-        bind(trie, "C-s", ":w", "Save")
+        bind(trie, "C-s", "commit_undo_checkpoint", "Commit undo checkpoint")
         bind(trie, "C-h", "delete_char_backward", "Delete char backward")
         bind(trie, "C-d", "delete_char_forward", "Delete char forward")
         bind(trie, "C-w", "delete_word_backward", "Delete word backward")
@@ -315,8 +323,8 @@ object HelixDefaultKeymap {
         bind(trie, "C-r", "insert_register", "Insert register")
         bind(trie, "C-p", "signature_help", "Signature help")
         bind(trie, "C-x", "completion", "Completion")
-        bind(trie, "C-a", "insert_at_line_start", "Insert line start")
-        bind(trie, "C-e", "insert_at_line_end", "Insert line end")
+        bind(trie, "C-a", ":action EditorLineStart", "Move caret to line start", "EditorLineStart")
+        bind(trie, "C-e", ":action EditorLineEnd", "Move caret to line end", "EditorLineEnd")
         bind(trie, "A-backspace", "delete_word_backward", "Delete word backward")
         bind(trie, "A-d", "delete_word_forward", "Delete word forward")
     }

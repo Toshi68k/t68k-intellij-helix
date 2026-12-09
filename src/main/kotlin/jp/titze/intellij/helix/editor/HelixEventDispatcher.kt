@@ -15,12 +15,13 @@ import com.intellij.openapi.util.Disposer
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixReadAction
-import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.keymap.HelixCommandRegistry
+import jp.titze.intellij.helix.keymap.HelixKeyContext
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.keymap.HelixKeyStroke
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixKeymapResult
+import jp.titze.intellij.helix.keymap.HelixShortcutPolicy
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
@@ -174,7 +175,9 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
     private fun handleFunctionKey(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
         if (!HelixKeyStroke.isFunctionKey(e.keyCode)) return false
         val stroke = HelixKeyStroke.fromKeyEvent(e)
-        return when (val step = HelixKeymapManager.resolveStep(state.mode, state.pendingSequence, stroke)) {
+        return when (
+            val step = HelixKeymapManager.resolveStep(state.mode, state.pendingSequence, stroke, editor.project)
+        ) {
             is HelixKeymapResult.Leaf -> {
                 val count = state.takeCount() ?: 1
                 state.clearPendingSequence()
@@ -340,75 +343,8 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         return true
     }
 
-    private fun handleCtrlInsertShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
-        if (!jp.titze.intellij.helix.keymap.HelixShortcutPolicy.isHelixOwned(
-                e.keyCode,
-                jp.titze.intellij.helix.keymap.HelixKeyContext.INSERT,
-            )
-        ) {
-            return false
-        }
-
-        return when (e.keyCode) {
-            KeyEvent.VK_A -> {
-                HelixActionDelegate.executeAction("EditorLineStart", editor)
-                true
-            }
-
-            KeyEvent.VK_E -> {
-                HelixActionDelegate.executeAction("EditorLineEnd", editor)
-                true
-            }
-
-            KeyEvent.VK_H -> {
-                HelixActionDelegate.executeAction("EditorBackSpace", editor)
-                true
-            }
-
-            KeyEvent.VK_D -> {
-                HelixActionDelegate.executeAction("EditorDelete", editor)
-                true
-            }
-
-            KeyEvent.VK_S -> {
-                HelixActions.commitUndoCheckpoint(editor)
-                true
-            }
-
-            KeyEvent.VK_W -> {
-                HelixActions.deleteWordBackward(editor)
-                true
-            }
-
-            KeyEvent.VK_U -> {
-                HelixActions.killToLineStart(editor)
-                true
-            }
-
-            KeyEvent.VK_K -> {
-                HelixActions.killToLineEnd(editor)
-                true
-            }
-
-            KeyEvent.VK_R -> {
-                state.setPendingSequence("C-r")
-                HelixWhichKeyPopup.show(editor, "C-r")
-                true
-            }
-
-            KeyEvent.VK_X -> {
-                HelixActionDelegate.executeAction("CodeCompletion", editor)
-                true
-            }
-
-            KeyEvent.VK_P -> {
-                HelixActionDelegate.executeAction("ParameterInfo", editor)
-                true
-            }
-
-            else -> false
-        }
-    }
+    private fun handleCtrlInsertShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean =
+        dispatchCtrlTrieShortcut(e, editor, state, HelixKeyContext.INSERT)
 
     private fun handleAltInsertShortcut(e: KeyEvent, editor: Editor): Boolean = when {
         e.keyCode == KeyEvent.VK_BACK_SPACE -> {
@@ -429,7 +365,19 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
     private fun isAltD(e: KeyEvent): Boolean = !e.isShiftDown && (e.keyCode == KeyEvent.VK_D || e.keyChar == 'd')
 
     private fun handleCtrlShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
+        val windowHandled = handlePendingWindowCtrlChord(e, editor, state)
+        if (windowHandled != null) {
+            return windowHandled
+        }
+        return dispatchCtrlTrieShortcut(e, editor, state, HelixKeyContext.NORMAL)
+    }
+
+    private fun handlePendingWindowCtrlChord(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean? {
         if (state.pendingSequence == "C-w n") {
+            val stroke = HelixKeyStroke.fromKeyEvent(e)
+            if (HelixKeymapManager.isCustomStep(state.mode, "C-w n", stroke, editor.project)) {
+                return null
+            }
             state.clearPendingSequence()
             HelixWhichKeyPopup.hide()
             return when (e.keyCode) {
@@ -439,110 +387,108 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
             }
         }
 
-        if (state.pendingSequence == "C-w") {
-            if (e.keyCode == KeyEvent.VK_N) {
-                state.setPendingSequence("C-w n")
-                return true
-            }
-            val ch = when (e.keyCode) {
-                KeyEvent.VK_V -> 'v'
-                KeyEvent.VK_S -> 's'
-                KeyEvent.VK_F -> if (e.isShiftDown) 'F' else 'f'
-                KeyEvent.VK_T -> if (e.isShiftDown) 'T' else 't'
-                KeyEvent.VK_H -> if (e.isShiftDown) 'H' else 'h'
-                KeyEvent.VK_J -> if (e.isShiftDown) 'J' else 'j'
-                KeyEvent.VK_K -> if (e.isShiftDown) 'K' else 'k'
-                KeyEvent.VK_L -> if (e.isShiftDown) 'L' else 'l'
-                KeyEvent.VK_W -> if (e.isShiftDown) 'W' else 'w'
-                KeyEvent.VK_Q -> 'q'
-                KeyEvent.VK_C -> 'c'
-                KeyEvent.VK_O -> 'o'
-                else -> null
-            }
-            if (ch != null) {
-                HelixWhichKeyPopup.hide()
-                state.clearPendingSequence()
-                return HelixWindowKeymap.handle(ch, editor)
-            }
+        if (state.pendingSequence != "C-w") {
+            return null
         }
 
-        if (!jp.titze.intellij.helix.keymap.HelixShortcutPolicy.isHelixOwned(
-                e.keyCode,
-                jp.titze.intellij.helix.keymap.HelixKeyContext.NORMAL,
-            )
-        ) {
+        val stroke = HelixKeyStroke.fromKeyEvent(e)
+        if (HelixKeymapManager.isCustomStep(state.mode, "C-w", stroke, editor.project)) {
+            return null
+        }
+        if (e.keyCode == KeyEvent.VK_N && !e.isShiftDown) {
+            state.setPendingSequence("C-w n")
+            return true
+        }
+        val ch = windowChordCharFromKeyEvent(e) ?: return null
+        HelixWhichKeyPopup.hide()
+        state.clearPendingSequence()
+        val charStroke = HelixKeyStroke.fromChar(ch)
+        if (HelixKeymapManager.isCustomStep(state.mode, "C-w", charStroke, editor.project)) {
+            val customStep = HelixKeymapManager.resolveStep(state.mode, "C-w", charStroke, editor.project)
+            if (customStep is HelixKeymapResult.Leaf) {
+                HelixCommandRegistry.execute(customStep.command, editor, state.takeCount() ?: 1)
+                return true
+            }
+        }
+        return HelixWindowKeymap.handle(ch, editor)
+    }
+
+    private fun windowChordCharFromKeyEvent(e: KeyEvent): Char? = when (e.keyCode) {
+        KeyEvent.VK_V -> 'v'
+        KeyEvent.VK_S -> 's'
+        KeyEvent.VK_F -> if (e.isShiftDown) 'F' else 'f'
+        KeyEvent.VK_T -> if (e.isShiftDown) 'T' else 't'
+        KeyEvent.VK_H -> if (e.isShiftDown) 'H' else 'h'
+        KeyEvent.VK_J -> if (e.isShiftDown) 'J' else 'j'
+        KeyEvent.VK_K -> if (e.isShiftDown) 'K' else 'k'
+        KeyEvent.VK_L -> if (e.isShiftDown) 'L' else 'l'
+        KeyEvent.VK_W -> if (e.isShiftDown) 'W' else 'w'
+        KeyEvent.VK_Q -> 'q'
+        KeyEvent.VK_C -> 'c'
+        KeyEvent.VK_O -> 'o'
+        else -> null
+    }
+
+    private fun dispatchCtrlTrieShortcut(
+        e: KeyEvent,
+        editor: Editor,
+        state: HelixEditorState,
+        context: HelixKeyContext,
+    ): Boolean {
+        if (HelixShortcutPolicy.isExplicitlyIdeOwned(e.keyCode, context)) {
             return false
         }
 
-        return when (e.keyCode) {
-            KeyEvent.VK_W -> {
-                HelixKeyHandler.startWindowChord(editor)
-                true
-            }
+        val stroke = HelixKeyStroke.fromKeyEvent(e)
+        val pending = state.pendingSequence
+        val step = HelixKeymapManager.resolveStep(state.mode, pending, stroke, editor.project)
+        val isCustom = HelixKeymapManager.isCustomStep(state.mode, pending, stroke, editor.project)
 
-            KeyEvent.VK_F -> {
-                HelixMotions.pageDown(editor, state.takeCount() ?: 1)
-                true
+        if (step is HelixKeymapResult.None) {
+            if (pending.isNotEmpty()) {
+                state.clearPendingSequence()
+                HelixWhichKeyPopup.hide()
             }
-
-            KeyEvent.VK_B -> {
-                HelixMotions.pageUp(editor, state.takeCount() ?: 1)
-                true
-            }
-
-            KeyEvent.VK_D -> {
-                HelixMotions.halfPageDown(editor, state.takeCount() ?: 1)
-                true
-            }
-
-            KeyEvent.VK_U -> {
-                HelixMotions.halfPageUp(editor, state.takeCount() ?: 1)
-                true
-            }
-
-            KeyEvent.VK_C -> {
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    HelixActionDelegate.executeAction("CommentByLineComment", editor)
-                }
-                true
-            }
-
-            KeyEvent.VK_O -> {
-                val count = state.takeCount() ?: 1
-                editor.project?.let { HelixJumpListService.getInstance(it).jumpBackward(editor, count) }
-                true
-            }
-
-            KeyEvent.VK_I -> {
-                val count = state.takeCount() ?: 1
-                editor.project?.let { HelixJumpListService.getInstance(it).jumpForward(editor, count) }
-                true
-            }
-
-            KeyEvent.VK_S -> {
-                state.clearCount()
-                editor.project?.let { HelixJumpListService.getInstance(it).recordCurrent(editor, force = true) }
-                true
-            }
-
-            KeyEvent.VK_A -> {
-                val count = state.takeCount() ?: 1
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    HelixActions.increment(editor, count)
-                }
-                true
-            }
-
-            KeyEvent.VK_X -> {
-                val count = state.takeCount() ?: 1
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    HelixActions.decrement(editor, count)
-                }
-                true
-            }
-
-            else -> false
+            return false
         }
+
+        if (!isCustom && !HelixShortcutPolicy.isHelixOwned(e.keyCode, context)) {
+            return false
+        }
+
+        return executeResolvedCtrlStep(step, editor, state, pending, stroke)
+    }
+
+    private fun executeResolvedCtrlStep(
+        step: HelixKeymapResult,
+        editor: Editor,
+        state: HelixEditorState,
+        pending: String,
+        stroke: HelixKeyStroke,
+    ): Boolean = when (step) {
+        is HelixKeymapResult.Leaf -> {
+            val count = state.takeCount() ?: 1
+            if (pending.isNotEmpty()) {
+                state.clearPendingSequence()
+                HelixWhichKeyPopup.hide()
+            }
+            HelixCommandRegistry.execute(step.command, editor, count)
+            true
+        }
+
+        is HelixKeymapResult.Branch -> {
+            val strokeStr = stroke.toDisplayString()
+            val nextPrefix = when (pending) {
+                "" -> strokeStr
+                " " -> " $strokeStr"
+                else -> "$pending $strokeStr"
+            }
+            state.setPendingSequence(nextPrefix)
+            HelixWhichKeyPopup.show(editor, nextPrefix)
+            true
+        }
+
+        HelixKeymapResult.None -> false
     }
 
     private fun handleNoModifiersShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {

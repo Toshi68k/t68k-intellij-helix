@@ -93,14 +93,38 @@ object HelixKeymapManager {
         nextStroke: HelixKeyStroke,
         project: Project? = null,
     ): HelixKeymapResult {
-        val strokes = if (currentPendingSeq.isEmpty()) {
-            listOf(nextStroke)
-        } else {
-            val prefixStrokes = parsePendingPrefix(currentPendingSeq)
-            prefixStrokes + nextStroke
-        }
+        val strokes = buildStepStrokes(currentPendingSeq, nextStroke)
         return resolve(mode, strokes, project)
     }
+
+    /**
+     * Returns `true` when the binding resolved by [resolveStep] differs from the built-in default keymap.
+     */
+    fun isCustomStep(
+        mode: HelixMode,
+        currentPendingSeq: String,
+        nextStroke: HelixKeyStroke,
+        project: Project? = null,
+    ): Boolean {
+        val strokes = buildStepStrokes(currentPendingSeq, nextStroke)
+        val activeResult = resolve(mode, strokes, project)
+        val defaultResult = defaultKeymaps[mode]?.resolve(strokes) ?: HelixKeymapResult.None
+        return when (activeResult) {
+            is HelixKeymapResult.None -> false
+
+            is HelixKeymapResult.Leaf ->
+                defaultResult !is HelixKeymapResult.Leaf || defaultResult.command != activeResult.command
+
+            is HelixKeymapResult.Branch -> defaultResult !is HelixKeymapResult.Branch
+        }
+    }
+
+    private fun buildStepStrokes(currentPendingSeq: String, nextStroke: HelixKeyStroke): List<HelixKeyStroke> =
+        if (currentPendingSeq.isEmpty()) {
+            listOf(nextStroke)
+        } else {
+            parsePendingPrefix(currentPendingSeq) + nextStroke
+        }
 
     fun getBranchChildren(
         mode: HelixMode,

@@ -17,8 +17,8 @@ enum class HelixKeyOwner { HELIX, IDE }
  * A Ctrl chord Helix can claim.
  *
  * @param letter key letter (also used as persistence id, e.g. `INSERT:A`).
- * @param normalBundleKey HelixBundle key describing the Normal/Select behaviour, or `null` if unused there.
- * @param insertBundleKey HelixBundle key describing the Insert behaviour, or `null` if unused there.
+ * @param normalBundleKey HelixBundle key describing the Normal/Select behavior, or `null` if unused there.
+ * @param insertBundleKey HelixBundle key describing the Insert behavior, or `null` if unused there.
  * @param insertIdeOnWinLinux whether Insert mode defaults to the IDE on Windows/Linux, where Ctrl is the primary
  *   IDE modifier (Select All, Cut, Save, Duplicate, ...).
  */
@@ -96,6 +96,18 @@ object HelixShortcutPolicy {
     fun isHelixOwned(keyCode: Int, context: HelixKeyContext): Boolean {
         val key = KEYS.firstOrNull { it.keyCode == keyCode && it.supports(context) } ?: return false
         return owner(key, context) == HelixKeyOwner.HELIX
+    }
+
+    /**
+     * Returns `true` when the user explicitly overrode [keyCode] in [context] to [HelixKeyOwner.IDE].
+     */
+    fun isExplicitlyIdeOwned(
+        keyCode: Int,
+        context: HelixKeyContext,
+        overrides: Map<String, String> = HelixSettings.instance.ctrlKeyOverrides,
+    ): Boolean {
+        val key = KEYS.firstOrNull { it.keyCode == keyCode && it.supports(context) } ?: return false
+        return overrides[overrideKey(context, key.letter)] == HelixKeyOwner.IDE.name
     }
 
     /** Drops overrides equal to the platform default so persisted state stays minimal. */
