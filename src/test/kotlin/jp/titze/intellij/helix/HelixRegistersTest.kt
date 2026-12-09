@@ -1069,4 +1069,40 @@ class HelixRegistersTest : BasePlatformTestCase() {
         jp.titze.intellij.helix.command.HelixCommands.execute("paste-cycle +", editor)
         editor.document.text shouldBe "a:\none\ntwo\nb:\none\ntwo"
     }
+
+    fun testAtMacroRegisterPasteInsertClearAndList() {
+        myFixture.configureByText("test.txt", "prefix ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(editor.document.textLength)
+
+        HelixRegisterManager.recordMacro('@', "@dw")
+        HelixRegisterManager.get('@')?.text shouldBe "@dw"
+        HelixRegisterManager.get('@')?.isMacro shouldBe true
+
+        // Paste via "@p in Normal mode
+        HelixKeyHandler.handleKey('"', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('@', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('p', editor).shouldBeTrue()
+        editor.document.text shouldBe "prefix @dw"
+
+        // Paste via C-r @ in Insert mode
+        HelixStateManager.getOrCreate(editor).setMode(HelixMode.INSERT)
+        caret.moveToOffset(editor.document.textLength)
+        HelixKeyHandler.handleKey('\u0012', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('@', editor).shouldBeTrue()
+        editor.document.text shouldBe "prefix @dw@dw"
+
+        // Appears in getAllRegisters with [macro] tag
+        val atItem = HelixRegisterManager.getAllRegisters(editor).firstOrNull { it.register == '@' }
+        atItem?.description shouldBe "Default Macro"
+        atItem?.tagText shouldBe "[macro]"
+
+        // :clear-register @ clears only @
+        HelixRegisterManager.set('a', jp.titze.intellij.helix.register.HelixRegisterEntry("keepA"))
+        jp.titze.intellij.helix.command.HelixCommands.execute("clear-register @", editor)
+        HelixRegisterManager.get('@').shouldBeNull()
+        HelixRegisterManager.getMacro('@').shouldBeNull()
+        HelixRegisterManager.get('a')?.text shouldBe "keepA"
+    }
 }

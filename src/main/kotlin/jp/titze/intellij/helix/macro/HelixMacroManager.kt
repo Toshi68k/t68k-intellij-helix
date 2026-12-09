@@ -6,13 +6,64 @@ package jp.titze.intellij.helix.macro
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.editor.Editor
 import jp.titze.intellij.helix.action.HelixActionDelegate
+import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixMacroRecordingMode
+import jp.titze.intellij.helix.settings.HelixSettings
+import jp.titze.intellij.helix.state.HelixStateManager
+import java.awt.event.InputEvent
 
 object HelixMacroManager {
 
     private const val ACTION_MACRO_MANAGER_CLASS = "com.intellij.ide.actionMacro.ActionMacroManager"
     private const val ACTION_MACRO_CLASS = "com.intellij.ide.actionMacro.ActionMacro"
 
-    fun getAllMacros(): List<HelixMacroItem> = try {
+    fun toggleMacroRecording(editor: Editor, register: Char? = null, inputEvent: InputEvent? = null): Boolean {
+        val state = HelixStateManager.getOrCreate(editor)
+        val targetRegister = register ?: state.selectedRegister
+        state.clearSelectedRegister()
+        return if (HelixSettings.instance.macroRecordingMode == HelixMacroRecordingMode.IDE_ACTION_MACRO) {
+            val success = HelixActionDelegate.executeAction("StartStopMacroRecording", editor, inputEvent)
+            state.notifyListeners()
+            success
+        } else {
+            HelixMacroRecorder.toggleRecording(targetRegister)
+            state.notifyListeners()
+            true
+        }
+    }
+
+    fun replayMacro(editor: Editor, count: Int = 1, register: Char? = null): Boolean {
+        val normalizedCount = count.coerceAtLeast(1)
+        val state = HelixStateManager.getOrCreate(editor)
+        val targetRegister = register ?: state.selectedRegister
+        state.clearSelectedRegister()
+
+        if (HelixSettings.instance.macroRecordingMode == HelixMacroRecordingMode.IDE_ACTION_MACRO) {
+            repeat(normalizedCount) {
+                HelixActionDelegate.executeAction("PlaybackLastMacro", editor)
+            }
+            return true
+        }
+
+        val macroText = HelixRegisterManager.getMacro(targetRegister)
+        if (macroText != null) {
+            return HelixMacroExecutor.execute(macroText, editor, normalizedCount)
+        }
+
+        repeat(normalizedCount) {
+            HelixActionDelegate.executeAction("PlaybackLastMacro", editor)
+        }
+        return true
+    }
+
+    fun getAllMacros(): List<HelixMacroItem> {
+        val helixMacros = HelixRegisterManager.getAllMacroRegisters().map { (reg, macroText) ->
+            HelixMacroItem.fromHelixRegister(reg, macroText)
+        }
+        return helixMacros + getIdeActionMacros()
+    }
+
+    private fun getIdeActionMacros(): List<HelixMacroItem> = try {
         val clazz = Class.forName(ACTION_MACRO_MANAGER_CLASS)
         val manager = clazz.getMethod("getInstance").invoke(null)
         val getAllMacrosMethod = clazz.getMethod("getAllMacros")
@@ -25,14 +76,14 @@ object HelixMacroManager {
     }
 
     fun playMacro(item: HelixMacroItem, count: Int = 1, editor: Editor? = null) {
-        repeat(count) {
+        val macroText = item.macroText
+        if (macroText != null && editor != null) {
+            HelixMacroExecutor.execute(macroText, editor, count)
+            return
+        }
+        repeat(count.coerceAtLeast(1)) {
             playMacroOnce(item, editor)
         }
-    }
-
-    fun playMacro(rawMacro: Any, count: Int = 1, editor: Editor? = null) {
-        val item = HelixMacroItem.fromActionMacro(rawMacro)
-        playMacro(item, count, editor)
     }
 
     private fun playMacroOnce(item: HelixMacroItem, editor: Editor?) {

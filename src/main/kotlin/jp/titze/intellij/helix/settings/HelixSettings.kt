@@ -95,10 +95,18 @@ enum class HelixCliConfigFallbackMode(val displayName: String) {
     DISABLED("Disabled (Never auto-load config.toml; use intellij.toml or custom path)"),
 }
 
+enum class HelixMacroRecordingMode(val displayName: String) {
+    HELIX_NATIVE("Helix Keystroke Macros (Default: records keystrokes into @ or \"a-\"z registers)"),
+    IDE_ACTION_MACRO(
+        "IDE ActionMacros (Legacy: delegates Q/q to IntelliJ StartStopMacroRecording / PlaybackLastMacro)",
+    ),
+}
+
 class HelixSettingsState {
     var searchUiMode: String = HelixSearchUiMode.STOCK_HELIX.name
     var lineNavigationMode: String = HelixLineNavigationMode.HELIX_STANDARD.name
     var escapeMode: String = HelixEscapeMode.HELIX_STANDARD.name
+    var macroRecordingMode: String = HelixMacroRecordingMode.HELIX_NATIVE.name
     var lineNumberMode: String = HelixLineNumberMode.IDE_DEFAULT.name
     var scratchSplitMode: String = HelixScratchSplitMode.INTERACTIVE.name
     var jumpListMaxEntries: Int = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
@@ -192,6 +200,16 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         }
         set(value) {
             myState.escapeMode = value.name
+        }
+
+    var macroRecordingMode: HelixMacroRecordingMode
+        get() = try {
+            HelixMacroRecordingMode.valueOf(myState.macroRecordingMode)
+        } catch (_: Exception) {
+            HelixMacroRecordingMode.HELIX_NATIVE
+        }
+        set(value) {
+            myState.macroRecordingMode = value.name
         }
 
     var scratchSplitMode: HelixScratchSplitMode

@@ -5,6 +5,7 @@ package jp.titze.intellij.helix.ui
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.ui.popup.JBPopup
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.CollectionListModel
@@ -25,11 +26,13 @@ import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import java.awt.datatransfer.StringSelection
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.BorderFactory
+import javax.swing.JButton
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
@@ -56,7 +59,7 @@ object HelixMacrosPopup {
     private val INPUT_BG get() = HelixTheme.INPUT_BG
 
     private const val POPUP_WIDTH = 560
-    private const val POPUP_HEIGHT = 380
+    private const val POPUP_HEIGHT = 400
     private const val PREVIEW_MAX_CHARS = 64
     private const val PAGE_STEP = 6
 
@@ -118,7 +121,7 @@ object HelixMacrosPopup {
     }
 
     fun show(editor: Editor) {
-        val project = editor.project ?: return
+        if (editor.project == null) return
         val app = ApplicationManager.getApplication()
         if (app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)) return
         if (app != null && !app.isDispatchThread) {
@@ -150,6 +153,23 @@ object HelixMacrosPopup {
         HelixScrollBarUI.apply(scrollPane, list)
         mainPanel.add(scrollPane, BorderLayout.CENTER)
 
+        val feedbackLabel = JBLabel("").apply {
+            font = JBUI.Fonts.smallFont()
+            foreground = TITLE_COLOR
+        }
+        val copyButton = JButton(HelixBundle.message("popup.macros.copyToml")).apply {
+            isFocusable = false
+            isEnabled = allItems.isNotEmpty()
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        }
+        val footerPanel = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            isOpaque = false
+            border = JBUI.Borders.empty(6, 6, 0, 6)
+            add(feedbackLabel, BorderLayout.WEST)
+            add(copyButton, BorderLayout.EAST)
+        }
+        mainPanel.add(footerPanel, BorderLayout.SOUTH)
+
         val popup = JBPopupFactory.getInstance()
             .createComponentPopupBuilder(mainPanel, textField)
             .setFocusable(true)
@@ -160,7 +180,7 @@ object HelixMacrosPopup {
             .setCancelOnOtherWindowOpen(true)
             .createPopup()
 
-        setupListeners(textField, list, listModel, allItems, popup, editor)
+        setupListeners(textField, list, listModel, allItems, copyButton, feedbackLabel, popup, editor)
         popup.showInBestPositionFor(editor)
     }
 
@@ -269,10 +289,13 @@ object HelixMacrosPopup {
         ): Component {
             cellPanel.isSelectedRow = isSelected
             if (value != null) {
-                val badgeText = if (value.isRecent) "REC" else "M"
-                badge.setText(badgeText)
+                badge.setText(value.badgeText)
                 nameLabel.text = value.name
-                tagLabel.text = "${value.actionCount} actions"
+                tagLabel.text = if (value.isHelixMacro) {
+                    "${value.actionCount} steps [Helix]"
+                } else {
+                    "${value.actionCount} actions"
+                }
                 val preview = value.previewText
                 snippetLabel.text = if (preview.length > PREVIEW_MAX_CHARS) {
                     preview.take(PREVIEW_MAX_CHARS) + "..."
@@ -284,11 +307,14 @@ object HelixMacrosPopup {
         }
     }
 
+    @Suppress("LongParameterList")
     private fun setupListeners(
         textField: JBTextField,
         list: JBList<HelixMacroItem>,
         listModel: CollectionListModel<HelixMacroItem>,
         allItems: List<HelixMacroItem>,
+        copyButton: JButton,
+        feedbackLabel: JBLabel,
         popup: JBPopup,
         editor: Editor,
     ) {
@@ -301,6 +327,7 @@ object HelixMacrosPopup {
                 val filtered = if (qLower.isEmpty()) allItems else allItems.filter { it.matchesNormalized(qLower) }
                 listModel.replaceAll(filtered)
                 if (listModel.size > 0) list.selectedIndex = 0
+                copyButton.isEnabled = listModel.size > 0
             }
         }
 
@@ -324,9 +351,23 @@ object HelixMacrosPopup {
             Unit
         }
 
+        val copySelectedAsToml = {
+            val selected = list.selectedValue
+            if (selected != null) {
+                val snippet = selected.toTomlBindingSnippet()
+                CopyPasteManager.getInstance().setContents(StringSelection(snippet))
+                feedbackLabel.text = HelixBundle.message("popup.macros.copied")
+            }
+        }
+
+        copyButton.addActionListener { copySelectedAsToml() }
+        list.addListSelectionListener {
+            copyButton.isEnabled = list.selectedValue != null
+        }
+
         textField.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
-                handleKeyNavigation(e, list, listModel, popup, selectCurrent, openEditMacros)
+                handleKeyNavigation(e, list, listModel, popup, selectCurrent, openEditMacros, copySelectedAsToml)
             }
         })
 
@@ -337,6 +378,7 @@ object HelixMacrosPopup {
         })
     }
 
+    @Suppress("LongParameterList")
     private fun handleKeyNavigation(
         e: KeyEvent,
         list: JBList<HelixMacroItem>,
@@ -344,9 +386,15 @@ object HelixMacrosPopup {
         popup: JBPopup,
         selectCurrent: () -> Unit,
         openEditMacros: () -> Unit,
+        copySelectedAsToml: () -> Unit,
     ) {
         if ((e.isAltDown || e.isControlDown) && e.keyCode == KeyEvent.VK_E) {
             openEditMacros()
+            e.consume()
+            return
+        }
+        if (isCopyTomlShortcut(e)) {
+            copySelectedAsToml()
             e.consume()
             return
         }
@@ -399,6 +447,11 @@ object HelixMacrosPopup {
                 e.consume()
             }
         }
+    }
+
+    private fun isCopyTomlShortcut(e: KeyEvent): Boolean {
+        if (e.keyCode != KeyEvent.VK_C) return false
+        return e.isAltDown || (e.isControlDown && e.isShiftDown)
     }
 
     private fun moveSelection(

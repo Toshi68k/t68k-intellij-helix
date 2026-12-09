@@ -317,58 +317,59 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 
 ### Actions on Selection
 
-| Key                           | Description                                                                                                                                                                      |
-|-------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `d`                           | Delete active selection & copy to clipboard                                                                                                                                      |
-| `Alt+d`                       | Delete active selection without copying to clipboard (`delete_selection_noyank`)                                                                                                 |
-| `c`                           | Delete active selection, copy to clipboard, and enter `Insert` mode                                                                                                              |
-| `Alt+c`                       | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)                                                                        |
-| `y`                           | Yank (copy) active selection to clipboard / register                                                                                                                             |
-| `p`                           | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                                                                                  |
-| `P`                           | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                                                                                 |
-| `"` `<reg>`                   | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                      |
-| `r<char>`                     | Replace each selected character (or character under cursor) with `<char>`                                                                                                        |
-| `R`                           | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                   |
-| `J`                           | Join lines inside selection, or join current line with line below                                                                                                                |
-| `.`                           | Repeat last insert sequence across all active carets (`repeat_last_insert`)                                                                                                      |
-| `i`                           | Enter `Insert` mode at start of selection                                                                                                                                        |
-| `a`                           | Enter `Insert` mode after caret / selection                                                                                                                                      |
-| `I`                           | Enter `Insert` mode at line start (first non-blank)                                                                                                                              |
-| `A`                           | Enter `Insert` mode at line end                                                                                                                                                  |
-| `o`                           | Insert new line below (`EditorStartNewLine`) and enter `Insert` mode                                                                                                             |
-| `O`                           | Insert new line above (`EditorStartNewLineBefore`) and enter `Insert` mode                                                                                                       |
-| `u`                           | Undo (`$Undo`)                                                                                                                                                                   |
-| `U`                           | Redo (`$Redo`)                                                                                                                                                                   |
-| `Alt+u`                       | Move backward in history (`earlier`, `$Undo`)                                                                                                                                    |
-| `Alt+U`                       | Move forward in history (`later`, `$Redo`)                                                                                                                                       |
-| `Q`                           | Start / stop recording keyboard macro (`StartStopMacroRecording`, `record-macro`)                                                                                                |
-| `q`                           | Replay last recorded macro (`PlaybackLastMacro`, `replay-macro`, supports `[count]`)                                                                                             |
-| `Ctrl+s` *(in `Insert` mode)* | Commit undo checkpoint (`commit-undo-checkpoint`)                                                                                                                                |
-| `=`                           | Reformat code (`ReformatCode`)                                                                                                                                                   |
-| `>` / `<`                     | Indent / Unindent selection                                                                                                                                                      |
-| `~`                           | Switch case of selection (`switch_case`)                                                                                                                                         |
-| `` ` ``                       | Switch selection to lowercase (`switch_to_lowercase`)                                                                                                                            |
-| `Alt+` ``                     | Switch selection to uppercase (`switch_to_uppercase`)                                                                                                                            |
-| `Ctrl+a`                      | Increment integer under cursor or within selection (`increment`, supports `[count]`)                                                                                             |
-| `Ctrl+x`                      | Decrement integer under cursor or within selection (`decrement`, supports `[count]`)                                                                                             |
-| `Escape`                      | Return to `Normal` mode / clear prompts & pending chords (preserves selections & carets by default like stock Helix; `;` / `,` clear them, or configure **Escape Key Behavior**) |
+| Key                           | Description                                                                                                                                                                                   |
+|-------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `d`                           | Delete active selection & copy to clipboard                                                                                                                                                   |
+| `Alt+d`                       | Delete active selection without copying to clipboard (`delete_selection_noyank`)                                                                                                              |
+| `c`                           | Delete active selection, copy to clipboard, and enter `Insert` mode                                                                                                                           |
+| `Alt+c`                       | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)                                                                                     |
+| `y`                           | Yank (copy) active selection to clipboard / register                                                                                                                                          |
+| `p`                           | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                                                                                               |
+| `P`                           | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                                                                                              |
+| `"` `<reg>`                   | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                                   |
+| `r<char>`                     | Replace each selected character (or character under cursor) with `<char>`                                                                                                                     |
+| `R`                           | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                                |
+| `J`                           | Join lines inside selection, or join current line with line below                                                                                                                             |
+| `.`                           | Repeat last insert sequence across all active carets (`repeat_last_insert`)                                                                                                                   |
+| `i`                           | Enter `Insert` mode at start of selection                                                                                                                                                     |
+| `a`                           | Enter `Insert` mode after caret / selection                                                                                                                                                   |
+| `I`                           | Enter `Insert` mode at line start (first non-blank)                                                                                                                                           |
+| `A`                           | Enter `Insert` mode at line end                                                                                                                                                               |
+| `o`                           | Insert new line below (`EditorStartNewLine`) and enter `Insert` mode                                                                                                                          |
+| `O`                           | Insert new line above (`EditorStartNewLineBefore`) and enter `Insert` mode                                                                                                                    |
+| `u`                           | Undo (`$Undo`)                                                                                                                                                                                |
+| `U`                           | Redo (`$Redo`)                                                                                                                                                                                |
+| `Alt+u`                       | Move backward in history (`earlier`, `$Undo`)                                                                                                                                                 |
+| `Alt+U`                       | Move forward in history (`later`, `$Redo`)                                                                                                                                                    |
+| `Q`                           | Start / stop recording modal Helix keystrokes into `@` (or `"<reg>Q` for `"a`–`"z`, `"A`–`"Z` to append); reverts to IntelliJ `StartStopMacroRecording` in **IDE ActionMacros (Legacy)** mode |
+| `q`                           | Replay recorded Helix macro from `@` (or `"<reg>q`, supports `[count]`); falls back to IntelliJ `PlaybackLastMacro` when the target register has no Helix macro                               |
+| `Ctrl+s` *(in `Insert` mode)* | Commit undo checkpoint (`commit-undo-checkpoint`)                                                                                                                                             |
+| `=`                           | Reformat code (`ReformatCode`)                                                                                                                                                                |
+| `>` / `<`                     | Indent / Unindent selection                                                                                                                                                                   |
+| `~`                           | Switch case of selection (`switch_case`)                                                                                                                                                      |
+| `` ` ``                       | Switch selection to lowercase (`switch_to_lowercase`)                                                                                                                                         |
+| `Alt+` ``                     | Switch selection to uppercase (`switch_to_uppercase`)                                                                                                                                         |
+| `Ctrl+a`                      | Increment integer under cursor or within selection (`increment`, supports `[count]`)                                                                                                          |
+| `Ctrl+x`                      | Decrement integer under cursor or within selection (`decrement`, supports `[count]`)                                                                                                          |
+| `Escape`                      | Return to `Normal` mode / clear prompts & pending chords (preserves selections & carets by default like stock Helix; `;` / `,` clear them, or configure **Escape Key Behavior**)              |
 
 ### Registers & Multi-Caret Piece-Wise Pasting
 
 Helix Keymap provides a full modal register subsystem with authentic multi-caret piece-wise mapping:
 
-| Register  | Key         | Description                                                                    |
-|-----------|-------------|--------------------------------------------------------------------------------|
-| `"`       | `""`        | Default register (synced with system clipboard if enabled)                     |
-| `_`       | `"_`        | Black hole register: deletes/yanks discard silently without touching clipboard |
-| `+` / `*` | `"+` / `"*` | System clipboard register (explicit system copy/paste)                         |
-| `0`       | `"0`        | Last yank register                                                             |
-| `1`–`9`   | `"1`–`"9`   | Shifted deletion history ring                                                  |
-| `a`–`z`   | `"a`–`"z`   | Named registers (use uppercase `A`–`Z` to append to register)                  |
-| `/`       | `"/`        | Search pattern register (last active search regex)                             |
-| `%`       | `"%`        | Current buffer / file name register                                            |
-| `#`       | `"#`        | Dynamic selection index register (`0`, `1`, `2`, ... across multi-carets)      |
-| `.`       | `".`        | Last inserted text register (inserted during last insert sequence)             |
+| Register  | Key         | Description                                                                     |
+|-----------|-------------|---------------------------------------------------------------------------------|
+| `"`       | `""`        | Default register (synced with system clipboard if enabled)                      |
+| `@`       | `"@`        | Default macro register (`Q` records canonical `@...` sequences here by default) |
+| `_`       | `"_`        | Black hole register: deletes/yanks discard silently without touching clipboard  |
+| `+` / `*` | `"+` / `"*` | System clipboard register (explicit system copy/paste)                          |
+| `0`       | `"0`        | Last yank register                                                              |
+| `1`–`9`   | `"1`–`"9`   | Shifted deletion history ring                                                   |
+| `a`–`z`   | `"a`–`"z`   | Named registers (use `"A`–`"Z` to append text or macro steps)                   |
+| `/`       | `"/`        | Search pattern register (last active search regex)                              |
+| `%`       | `"%`        | Current buffer / file name register                                             |
+| `#`       | `"#`        | Dynamic selection index register (`0`, `1`, `2`, ... across multi-carets)       |
+| `.`       | `".`        | Last inserted text register (inserted during last insert sequence)              |
 
 - **Live Register Preview in Which-Key**: Pressing `"` in Normal/Select mode or `Ctrl+r` in Insert mode pops up
   a live Which-Key overlay showing real-time snippets (`[L]`, `[N sel]`, single-line flattened text up to 36 chars)
@@ -832,9 +833,9 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:extend-to-line-bounds` / `:extend_to_line_bounds` &rarr; Extend selection to whole line bounds (`X`)
 - `:shrink-to-line-bounds` / `:shrink_to_line_bounds` &rarr; Shrink selection to line bounds excluding line breaks
   (`Alt+x`)
-- `:record-macro` / `:macro-record` &rarr; Start or stop recording a keyboard macro (`Q`)
-- `:replay-macro` / `:macro-play` &rarr; Replay the last recorded keyboard macro (`q`)
-- `:macros` / `:macro` &rarr; Open interactive macros picker popup to preview, filter, and run recorded macros
+- `:record-macro` / `:macro-record` &rarr; Start or stop recording a modal Helix keystroke macro (`Q`, or IDE macro in legacy mode)
+- `:replay-macro` / `:macro-play` &rarr; Replay the Helix macro from `@` (or `"<reg>q`), falling back to `PlaybackLastMacro` (`q`)
+- `:macros` / `:macro` &rarr; Open interactive macros picker popup to preview, filter, run, or copy recorded Helix/IDE macros as TOML `@macro` bindings (`Alt+C` / `Ctrl+Shift+C`)
 - `:add-caret-word` / `:goto-subword` / `:add-caret-subword` / `:add-caret-line-start` / `:add-caret-line-end` &rarr; Jump or drop sticky multi-carets across words, CamelCase/snake_case subwords, line starts, or line ends (press `Tab` / `Shift+Tab` inside `gw`/`gW` to cycle target modes)
 - `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selection contents across carets in multi-caret mode, or sort selected lines / whole buffer alphabetically or numerically
 - `:sort-lines` / `:sort-lines -r` / `:sort-lines -n` / `:sort-lines -rn` &rarr; Sort selected lines or whole buffer alphabetically or numerically (even when multiple carets are active)
@@ -975,6 +976,9 @@ Organized into 3 dedicated tabs for core editor preferences:
     - **Progressive (Vim-style)**: First `Escape` collapses active selections; a subsequent `Escape` drops extra carets.
     - **Collapse & Keep Primary**: A single `Escape` collapses active selections and drops extra carets together.
     *(Overridable via `[editor] escape-mode`, `:set-option escape-mode <val>`, or custom `[keys.*] esc` bindings in TOML.)*
+  - **Macro Recording (`Q` / `q`)** *(default: Helix Keystroke Macros)*: Choose whether `Q` / `q` record modal Helix
+    keystrokes into `@` / `"a`–`"z` registers (with `PlaybackLastMacro` fallback when empty) or delegate directly to
+    IntelliJ's legacy `StartStopMacroRecording` / `PlaybackLastMacro` (`ActionMacro`s remain runnable via `:macros`).
   - **Search & Selection Prompt UI**: Toggle between Stock Helix inline bottom bar and Popup dialog.
   - **Search Options (`search.smart-case`, `search.wrap-around`)**: Configure case sensitivity (Smart-Case compiles 
     case-insensitively when lowercase, strictly when uppercase) and search wrap-around boundary behavior.

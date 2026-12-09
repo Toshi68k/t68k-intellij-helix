@@ -38,6 +38,9 @@ class HelixBehaviorPanel {
     internal var collapseAllEscapeRadio: JBRadioButton? = null
     internal var escapeModeNotice: HelixOverrideNoticePanel? = null
 
+    internal var helixNativeMacroRadio: JBRadioButton? = null
+    internal var ideActionMacroRadio: JBRadioButton? = null
+
     private var stockHelixRadio: JBRadioButton? = null
     private var popupRadio: JBRadioButton? = null
     private var promptHistorySpinner: JBIntSpinner? = null
@@ -69,6 +72,8 @@ class HelixBehaviorPanel {
         contentBox.add(createLineNavigationGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createEscapeModeGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createMacroRecordingGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createSearchGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
@@ -159,6 +164,37 @@ class HelixBehaviorPanel {
         val inner = JPanel(BorderLayout(0, 6))
         inner.border = JBUI.Borders.emptyLeft(8)
         inner.add(controlsPanel, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
+    private fun createMacroRecordingGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.macroRecording.title")), BorderLayout.NORTH)
+
+        val radioGroup = ButtonGroup()
+        val helixNative = JBRadioButton(HelixBundle.message("settings.macroRecording.mode.helix"))
+        val ideMacro = JBRadioButton(HelixBundle.message("settings.macroRecording.mode.ide"))
+        helixNativeMacroRadio = helixNative
+        ideActionMacroRadio = ideMacro
+        radioGroup.add(helixNative)
+        radioGroup.add(ideMacro)
+
+        val optionsPanel = JPanel(GridLayout(2, 1, 0, 6))
+        optionsPanel.border = JBUI.Borders.emptyLeft(12)
+        optionsPanel.add(helixNative)
+        optionsPanel.add(ideMacro)
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.macroRecording.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 6))
+        inner.border = JBUI.Borders.emptyLeft(8)
+        inner.add(optionsPanel, BorderLayout.NORTH)
         inner.add(helpLabel, BorderLayout.CENTER)
 
         group.add(inner, BorderLayout.CENTER)
@@ -332,10 +368,18 @@ class HelixBehaviorPanel {
         else -> HelixEscapeMode.HELIX_STANDARD
     }
 
+    private fun getSelectedMacroRecordingMode(): HelixMacroRecordingMode =
+        if (ideActionMacroRadio?.isSelected == true) {
+            HelixMacroRecordingMode.IDE_ACTION_MACRO
+        } else {
+            HelixMacroRecordingMode.HELIX_NATIVE
+        }
+
     fun isModified(settings: HelixSettings = HelixSettings.instance): Boolean {
         val lineNavModified = getSelectedLineNavigationMode() != settings.lineNavigationMode
         val escapeModeModified = !HelixEffectiveSettings.isOverridden("escape-mode") &&
             getSelectedEscapeMode() != settings.escapeMode
+        val macroModeModified = getSelectedMacroRecordingMode() != settings.macroRecordingMode
         val searchModified = getSelectedSearchUiMode() != settings.searchUiMode ||
             promptHistorySpinner?.number != settings.promptHistoryMaxEntries ||
             (
@@ -348,7 +392,7 @@ class HelixBehaviorPanel {
                 )
         val scratchOrJumpModified = getSelectedScratchSplitMode() != settings.scratchSplitMode ||
             jumpListSpinner?.number != settings.jumpListMaxEntries
-        return lineNavModified || escapeModeModified || searchModified || scratchOrJumpModified
+        return lineNavModified || escapeModeModified || macroModeModified || searchModified || scratchOrJumpModified
     }
 
     fun apply(settings: HelixSettings = HelixSettings.instance) {
@@ -356,6 +400,7 @@ class HelixBehaviorPanel {
         if (!HelixEffectiveSettings.isOverridden("escape-mode")) {
             settings.escapeMode = getSelectedEscapeMode()
         }
+        settings.macroRecordingMode = getSelectedMacroRecordingMode()
         settings.searchUiMode = getSelectedSearchUiMode()
         promptHistorySpinner?.let {
             settings.promptHistoryMaxEntries = it.number
@@ -388,6 +433,9 @@ class HelixBehaviorPanel {
         progressiveEscapeRadio?.isSelected = (effectiveEscapeMode == HelixEscapeMode.PROGRESSIVE)
         collapseAllEscapeRadio?.isSelected = (effectiveEscapeMode == HelixEscapeMode.COLLAPSE_AND_KEEP_PRIMARY)
 
+        helixNativeMacroRadio?.isSelected = (settings.macroRecordingMode == HelixMacroRecordingMode.HELIX_NATIVE)
+        ideActionMacroRadio?.isSelected = (settings.macroRecordingMode == HelixMacroRecordingMode.IDE_ACTION_MACRO)
+
         stockHelixRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.STOCK_HELIX)
         popupRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.POPUP)
         promptHistorySpinner?.value = settings.promptHistoryMaxEntries
@@ -412,6 +460,8 @@ class HelixBehaviorPanel {
         progressiveEscapeRadio = null
         collapseAllEscapeRadio = null
         escapeModeNotice = null
+        helixNativeMacroRadio = null
+        ideActionMacroRadio = null
         stockHelixRadio = null
         popupRadio = null
         promptHistorySpinner = null

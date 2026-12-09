@@ -7,4 +7,5 @@ data class HelixRegisterEntry(
     val text: String,
     val isLinewise: Boolean = false,
     val pieces: List<String> = emptyList(),
+    val isMacro: Boolean = false,
 )

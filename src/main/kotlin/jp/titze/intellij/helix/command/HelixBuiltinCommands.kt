@@ -10,6 +10,7 @@ import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixConfigWatcher
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
@@ -655,15 +656,14 @@ internal object HelixBuiltinCommands {
             listOf("macro-record"),
             "Start or stop recording a keyboard macro (Q)",
         ) { editor ->
-            HelixActionDelegate.executeAction("StartStopMacroRecording", editor)
-            HelixStateManager.getOrCreate(editor).notifyListeners()
+            HelixMacroManager.toggleMacroRecording(editor)
         },
         HelixCommandItem(
             "replay-macro",
             listOf("macro-play", "playback-macro"),
             "Replay the last recorded keyboard macro (q)",
         ) { editor ->
-            HelixActionDelegate.executeAction("PlaybackLastMacro", editor)
+            HelixMacroManager.replayMacro(editor)
         },
         HelixCommandItem(
             "sort",

@@ -9,7 +9,19 @@ data class HelixMacroItem(
     val actionCount: Int,
     val previewText: String,
     val rawMacro: Any? = null,
+    val register: Char? = null,
+    val macroText: String? = null,
 ) {
+    val isHelixMacro: Boolean get() = macroText != null
+
+    val badgeText: String
+        get() = when {
+            register == '@' -> "@"
+            register != null -> "@$register"
+            isRecent -> "REC"
+            else -> "M"
+        }
+
     val nameLower: String = name.lowercase()
     val previewTextLower: String = previewText.lowercase()
 
@@ -17,12 +29,39 @@ data class HelixMacroItem(
 
     internal fun matchesNormalized(q: String): Boolean {
         if (q.isEmpty()) return true
-        return nameLower.contains(q) || previewTextLower.contains(q)
+        return nameLower.contains(q) || previewTextLower.contains(q) || badgeText.lowercase().contains(q)
+    }
+
+    fun toTomlBindingSnippet(keyPlaceholder: String = "<key>"): String {
+        val value = when {
+            macroText != null -> macroText
+            !isRecent && name != NO_NAME_MACRO -> ":action Macro.$name"
+            else -> ":action PlaybackLastMacro"
+        }
+        return "\"${escapeTomlString(keyPlaceholder)}\" = \"${escapeTomlString(value)}\""
     }
 
     companion object {
         const val NO_NAME_MACRO = "<noname>"
         private const val MAX_PREVIEW_ACTIONS = 4
+
+        fun fromHelixRegister(register: Char, macroText: String): HelixMacroItem {
+            val tokens = HelixMacroExecutor.parseMacro(macroText)
+            val displayName = if (register == '@') {
+                "Default macro (@)"
+            } else {
+                "Macro register \"$register (@$register)"
+            }
+            return HelixMacroItem(
+                name = displayName,
+                isRecent = register == '@',
+                actionCount = tokens.size,
+                previewText = macroText,
+                rawMacro = null,
+                register = register,
+                macroText = macroText,
+            )
+        }
 
         fun fromActionMacro(macro: Any, isRecent: Boolean = false): HelixMacroItem {
             val rawName = try {
@@ -43,6 +82,19 @@ data class HelixMacroItem(
                 previewText = formatPreview(actions),
                 rawMacro = macro,
             )
+        }
+
+        private fun escapeTomlString(value: String): String = buildString(value.length) {
+            for (c in value) {
+                when (c) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> append(c)
+                }
+            }
         }
 
         private fun extractActions(macro: Any): List<*> = try {
