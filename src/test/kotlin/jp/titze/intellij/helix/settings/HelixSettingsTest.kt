@@ -31,6 +31,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.searchUiMode = HelixSearchUiMode.STOCK_HELIX
         settings.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
         settings.escapeMode = HelixEscapeMode.HELIX_STANDARD
+        settings.macroRecordingMode = HelixMacroRecordingMode.HELIX_NATIVE
         settings.lineNumberMode = HelixLineNumberMode.IDE_DEFAULT
         settings.jumpListMaxEntries = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
         settings.promptHistoryMaxEntries = HelixSettings.DEFAULT_PROMPT_HISTORY_MAX_ENTRIES
@@ -68,6 +69,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.searchUiMode shouldBe HelixSearchUiMode.STOCK_HELIX
         settings.lineNavigationMode shouldBe HelixLineNavigationMode.HELIX_STANDARD
         settings.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
+        settings.macroRecordingMode shouldBe HelixMacroRecordingMode.HELIX_NATIVE
         settings.jumpListMaxEntries shouldBe 100
         settings.promptHistoryMaxEntries shouldBe 100
         settings.colorTheme shouldBe HelixColorTheme.SYNC
@@ -843,8 +845,8 @@ class HelixSettingsTest : BasePlatformTestCase() {
         (HelixUpgradeNotices.compareVersions("0.12.0", "0.11.0") > 0).shouldBeTrue()
 
         val futureCatalog = HelixUpgradeNotices.notices + HelixUpgradeNotice(
-            id = "future-notice-0.12.0",
-            showIfLowerThan = "0.12.0",
+            id = "future-notice-0.13.0",
+            showIfLowerThan = "0.13.0",
             title = { "Future" },
             content = { "Future change" },
         )
@@ -856,13 +858,20 @@ class HelixSettingsTest : BasePlatformTestCase() {
         HelixUpgradeNotices.collectApplicable("0.10.1", "0.11.0", futureCatalog)
             .map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0")
 
-        // Upgrading 0.11.0 -> 0.12.0 shows only the 0.12.0 notice
+        // Upgrading 0.11.0 -> 0.12.0 shows the 0.12.0 macro recording notice
         HelixUpgradeNotices.collectApplicable("0.11.0", "0.12.0", futureCatalog)
-            .map { it.id } shouldBe listOf("future-notice-0.12.0")
+            .map { it.id } shouldBe listOf("macro-recording-helix-native-0.12.0")
 
-        // Upgrading directly from pre-tracking ("") -> 0.12.0 collects both
+        // Upgrading directly from pre-tracking ("") -> 0.12.0 collects both real notices
         HelixUpgradeNotices.collectApplicable("", "0.12.0", futureCatalog)
-            .map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0", "future-notice-0.12.0")
+            .map { it.id } shouldBe listOf(
+            "escape-mode-stock-helix-0.11.0",
+            "macro-recording-helix-native-0.12.0",
+        )
+
+        // Upgrading 0.12.0 -> 0.13.0 collects future notice
+        HelixUpgradeNotices.collectApplicable("0.12.0", "0.13.0", futureCatalog)
+            .map { it.id } shouldBe listOf("future-notice-0.13.0")
     }
 
     fun testSettingsVersionLifecycleLoadStateAndNoStateLoaded() {
@@ -890,6 +899,13 @@ class HelixSettingsTest : BasePlatformTestCase() {
             settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
             settings.lastSeenVersion shouldBe "0.11.0"
             settings.drainPendingUpgradeNotices().isEmpty().shouldBeTrue()
+
+            // Upgrade 0.11.0 -> 0.12.0 queues only the 0.12.0 macro recording notice
+            HelixSettings.pluginVersionProvider = { "0.12.0" }
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            settings.lastSeenVersion shouldBe "0.12.0"
+            settings.drainPendingUpgradeNotices().map { it.id } shouldBe
+                listOf("macro-recording-helix-native-0.12.0")
         } finally {
             HelixSettings.pluginVersionProvider = originalProvider
         }
@@ -968,6 +984,107 @@ class HelixSettingsTest : BasePlatformTestCase() {
             }
             actions.first().actionPerformed(actionEvent)
             settings.escapeMode shouldBe HelixEscapeMode.PROGRESSIVE
+            fakeNotification.isExpired.shouldBeTrue()
+        } finally {
+            HelixSettings.pluginVersionProvider = originalProvider
+            HelixUpgradeNotices.notificationDisplayer = null
+            HelixKeymapManager.resetToDefaults()
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
+
+    fun testMacroRecordingModeSettingsPanelAndPersistence() {
+        val settings = HelixSettings.instance
+        settings.macroRecordingMode shouldBe HelixMacroRecordingMode.HELIX_NATIVE
+
+        val panel = HelixBehaviorPanel()
+        try {
+            panel.reset(settings)
+            panel.isModified(settings).shouldBeFalse()
+            panel.helixNativeMacroRadio?.isSelected shouldBe true
+            panel.ideActionMacroRadio?.isSelected shouldBe false
+
+            panel.ideActionMacroRadio?.isSelected = true
+            panel.isModified(settings).shouldBeTrue()
+
+            panel.apply(settings)
+            settings.macroRecordingMode shouldBe HelixMacroRecordingMode.IDE_ACTION_MACRO
+            panel.isModified(settings).shouldBeFalse()
+
+            // Verify XML state round-trip preserves IDE_ACTION_MACRO
+            val savedState = settings.state
+            savedState.macroRecordingMode shouldBe HelixMacroRecordingMode.IDE_ACTION_MACRO.name
+            settings.loadState(savedState)
+            settings.macroRecordingMode shouldBe HelixMacroRecordingMode.IDE_ACTION_MACRO
+
+            panel.helixNativeMacroRadio?.isSelected = true
+            panel.apply(settings)
+            settings.macroRecordingMode shouldBe HelixMacroRecordingMode.HELIX_NATIVE
+        } finally {
+            panel.disposeUIResources()
+        }
+    }
+
+    fun testMacroRecordingUpgradeNoticeGuardsAndLegacyAction() {
+        val originalProvider = HelixSettings.pluginVersionProvider
+        val settings = HelixSettings.instance
+        try {
+            HelixSettings.pluginVersionProvider = { "0.12.0" }
+            val displayed = mutableListOf<HelixUpgradeNotice>()
+            HelixUpgradeNotices.notificationDisplayer = { _, notice ->
+                displayed.add(notice)
+                true
+            }
+
+            // 1. Default upgrade from 0.11.0 displays once and drains on first project
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.map { it.id } shouldBe listOf("macro-recording-helix-native-0.12.0")
+
+            displayed.clear()
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+
+            // 2. Skip if [keys.normal] Q or q is rebound in keymap
+            HelixKeymapManager.bind(HelixMode.NORMAL, "Q", "move_line_down")
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+            HelixKeymapManager.resetToDefaults()
+
+            HelixKeymapManager.bind(HelixMode.NORMAL, "q", "move_line_up")
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+            HelixKeymapManager.resetToDefaults()
+
+            // 3. Skip if user already selected IDE_ACTION_MACRO
+            settings.loadState(
+                HelixSettingsState().apply {
+                    lastSeenVersion = "0.11.0"
+                    macroRecordingMode = HelixMacroRecordingMode.IDE_ACTION_MACRO.name
+                },
+            )
+            HelixUpgradeNotices.showPending(project)
+            displayed.isEmpty().shouldBeTrue()
+
+            // 4. Action button switches macroRecordingMode to IDE_ACTION_MACRO and expires notification
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            HelixUpgradeNotices.showPending(project)
+            val notice = displayed.single()
+            val fakeNotification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                notice.title(),
+                notice.content(),
+                NotificationType.INFORMATION,
+            )
+            val actions = notice.createActions(project, fakeNotification)
+            actions.size shouldBe 2
+            val actionEvent = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) fakeNotification else null
+            }
+            actions.first().actionPerformed(actionEvent)
+            settings.macroRecordingMode shouldBe HelixMacroRecordingMode.IDE_ACTION_MACRO
             fakeNotification.isExpired.shouldBeTrue()
         } finally {
             HelixSettings.pluginVersionProvider = originalProvider

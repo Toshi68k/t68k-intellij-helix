@@ -11,6 +11,7 @@ import com.intellij.openapi.editor.actionSystem.EditorActionHandler
 import com.intellij.openapi.editor.actionSystem.EditorActionManager
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.macro.HelixMacroRecorder
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -42,6 +43,7 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
                 return
             }
             originalHandler?.execute(editor, caret, dataContext)
+            recordInsertEditorAction(actionId)
             return
         }
 
@@ -54,8 +56,10 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
                 }
                 if (state.pendingSequence.isNotEmpty()) {
                     state.clearPendingSequence()
+                    HelixMacroRecorder.recordKeyName("backspace")
                 } else if (state.hasCount) {
                     state.removeLastCountDigit()
+                    HelixMacroRecorder.recordKeyName("backspace")
                 }
             }
 
@@ -73,8 +77,18 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
                     // In Helix, <ret> collapses selection to a single cursor
                     HelixMotions.collapseSelection(editor)
                 }
+                HelixMacroRecorder.recordKeyName("ret")
             }
             // For Delete or other editing actions in normal mode, do nothing
+        }
+    }
+
+    private fun recordInsertEditorAction(id: String) {
+        when (id) {
+            IdeActions.ACTION_EDITOR_ENTER -> HelixMacroRecorder.recordKeyName("ret")
+            IdeActions.ACTION_EDITOR_TAB -> HelixMacroRecorder.recordKeyName("tab")
+            IdeActions.ACTION_EDITOR_BACKSPACE -> HelixMacroRecorder.recordKeyName("backspace")
+            IdeActions.ACTION_EDITOR_DELETE -> HelixMacroRecorder.recordKeyName("del")
         }
     }
 
@@ -119,6 +133,7 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
                 IdeActions.ACTION_EDITOR_BACKSPACE,
                 IdeActions.ACTION_EDITOR_DELETE,
                 IdeActions.ACTION_EDITOR_ENTER,
+                IdeActions.ACTION_EDITOR_TAB,
                 IdeActions.ACTION_EDITOR_ESCAPE,
             )
 

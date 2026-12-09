@@ -10,6 +10,8 @@ import jp.titze.intellij.helix.command.HelixCommandPopup
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.editor.HelixInsertTracker
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
+import jp.titze.intellij.helix.macro.HelixMacroManager
+import jp.titze.intellij.helix.macro.HelixMacroRecorder
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
@@ -45,6 +47,19 @@ object HelixKeyHandler {
             return handleInsertableKey(charTyped, editor)
         }
 
+        val wasRecording = HelixMacroRecorder.isRecording
+        val hadPending = state.pendingSequence.isNotEmpty()
+        val handled = handleNonInsertKey(charTyped, editor, state)
+        if (handled && shouldRecordNormalKey(charTyped, wasRecording, hadPending)) {
+            HelixMacroRecorder.recordTypedChar(charTyped)
+        }
+        return handled
+    }
+
+    private fun shouldRecordNormalKey(charTyped: Char, wasRecording: Boolean, hadPending: Boolean): Boolean =
+        wasRecording && HelixMacroRecorder.isRecording && (hadPending || charTyped != ':')
+
+    private fun handleNonInsertKey(charTyped: Char, editor: Editor, state: HelixEditorState): Boolean {
         val seq = state.pendingSequence
 
         // Check if we are waiting for the second key of a multi-key prefix
@@ -424,6 +439,7 @@ object HelixKeyHandler {
             return true
         }
 
+        var result = true
         when (ch) {
             // Actions
             'd' -> HelixActions.deleteSelection(editor, count = count)
@@ -466,12 +482,9 @@ object HelixKeyHandler {
                 repeat(count) { HelixActionDelegate.executeAction($$"$Redo", editor) }
             }
 
-            'Q' -> {
-                HelixActionDelegate.executeAction("StartStopMacroRecording", editor)
-                state.notifyListeners()
-            }
+            'Q' -> result = HelixMacroManager.toggleMacroRecording(editor)
 
-            'q' -> repeat(count) { HelixActionDelegate.executeAction("PlaybackLastMacro", editor) }
+            'q' -> result = HelixMacroManager.replayMacro(editor, count)
 
             'K' -> HelixSearchManager.startKeepSelections(editor)
 
@@ -540,7 +553,7 @@ object HelixKeyHandler {
 
             else -> return false
         }
-        return true
+        return result
     }
 
     private fun handleInsertableKey(charTyped: Char, editor: Editor): Boolean {
@@ -549,10 +562,21 @@ object HelixKeyHandler {
             HelixWhichKeyPopup.hide()
             state.clearPendingSequence()
             HelixActions.insertRegister(editor, charTyped)
+            HelixMacroRecorder.recordTypedChar(charTyped)
             return true
         }
 
-        return when (charTyped) {
+        val handled = HelixMacroRecorder.withoutRecording {
+            executeInsertableShortcutChar(charTyped, editor, state)
+        }
+        if (handled) {
+            HelixMacroRecorder.recordTypedChar(charTyped)
+        }
+        return handled
+    }
+
+    private fun executeInsertableShortcutChar(charTyped: Char, editor: Editor, state: HelixEditorState): Boolean =
+        when (charTyped) {
             '\u0001' -> {
                 HelixActionDelegate.executeAction("EditorLineStart", editor)
                 true
@@ -611,10 +635,9 @@ object HelixKeyHandler {
 
             else -> false
         }
-    }
 
     private fun isValidRegisterChar(ch: Char): Boolean = ch == '_' || ch == '+' || ch == '*' || ch == '"' ||
-        ch in '0'..'9' || ch in 'a'..'z' || ch in 'A'..'Z' ||
+        ch == '@' || ch in '0'..'9' || ch in 'a'..'z' || ch in 'A'..'Z' ||
         ch == '/' || ch == '%' || ch == '#' || ch == '.'
 
     private fun isCountDigit(ch: Char, hasCount: Boolean): Boolean = ch in '1'..'9' || (ch == '0' && hasCount)

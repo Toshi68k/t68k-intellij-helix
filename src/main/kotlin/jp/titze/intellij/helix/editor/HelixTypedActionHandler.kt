@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.actionSystem.TypedAction
 import com.intellij.openapi.editor.actionSystem.TypedActionHandler
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.macro.HelixMacroRecorder
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
 
@@ -40,10 +41,12 @@ class HelixTypedActionHandler(private val originalHandler: TypedActionHandler?) 
             state.clearPendingSequence()
             HelixWhichKeyPopup.hide()
             HelixActions.insertRegister(editor, charTyped)
+            HelixMacroRecorder.recordTypedChar(charTyped)
             return
         }
 
         HelixInsertTracker.recordChar(charTyped)
+        HelixMacroRecorder.recordTypedChar(charTyped)
         originalHandler?.execute(editor, charTyped, dataContext)
     }
 

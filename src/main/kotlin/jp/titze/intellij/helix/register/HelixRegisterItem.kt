@@ -8,6 +8,7 @@ data class HelixRegisterItem(val register: Char, val description: String, val en
 
     val tagText: String? = when {
         entry == null -> null
+        entry.isMacro -> "[macro]"
         entry.pieces.size > 1 -> "[${entry.pieces.size} pieces]"
         entry.isLinewise -> "[linewise]"
         else -> null
@@ -37,6 +38,7 @@ data class HelixRegisterItem(val register: Char, val description: String, val en
             val clean = entry.text.trim().replace("\r\n", " ").replace("\n", "⏎ ")
             if (clean.isEmpty()) return "(whitespace)"
             val tag = when {
+                entry.isMacro -> "[macro] "
                 entry.pieces.size > 1 -> "[${entry.pieces.size} sel] "
                 entry.isLinewise -> "[L] "
                 else -> ""

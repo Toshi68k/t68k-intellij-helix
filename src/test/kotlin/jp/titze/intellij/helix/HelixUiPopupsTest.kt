@@ -1364,6 +1364,51 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testStatusBarWidgetNativeMacroRecordingPreviewAndWhichKeyAtRegister() {
+        myFixture.configureByText("test.txt", "hello")
+        val editor = myFixture.editor
+        val widget = HelixStatusBarWidget(project)
+        try {
+            widget.attachEditor(editor)
+
+            // Default @ register without preview yet
+            widget.nativeMacroRecordingProvider = {
+                jp.titze.intellij.helix.macro.HelixMacroRecordingStatus('@', "")
+            }
+            widget.getText() shouldBe "[REC @]"
+            widget.getTooltipText() shouldContain "Recording Macro (@)"
+
+            // Named @a register with short preview
+            widget.nativeMacroRecordingProvider = {
+                jp.titze.intellij.helix.macro.HelixMacroRecordingStatus('a', "dwj")
+            }
+            widget.getText() shouldBe "[REC @a: dwj]"
+            widget.getTooltipText() shouldContain "Recording Macro (@a): dwj"
+
+            // Long preview truncates older prefix with ellipsis (24 chars max)
+            val longSeq = "1234567890abcdefghijklmnop"
+            widget.nativeMacroRecordingProvider = {
+                jp.titze.intellij.helix.macro.HelixMacroRecordingStatus('@', longSeq)
+            }
+            widget.getText() shouldBe "[REC @: …4567890abcdefghijklmnop]"
+            widget.getTooltipText() shouldContain "Recording Macro (@): $longSeq"
+
+            // Which-Key " and C-r menus include @ Default macro
+            jp.titze.intellij.helix.register.HelixRegisterManager.recordMacro('@', "@dwj")
+            val regMenu = jp.titze.intellij.helix.ui.HelixWhichKeyMenus.getMenu("\"", editor)
+            val atItem = regMenu?.second?.firstOrNull { it.key == "@" }
+            atItem.shouldNotBeNull()
+            atItem.label shouldBe "Default macro"
+            atItem.snippet shouldBe "[macro] @dwj"
+
+            val insertRegMenu = jp.titze.intellij.helix.ui.HelixWhichKeyMenus.getMenu("C-r", editor)
+            insertRegMenu?.second?.any { it.key == "@" && it.snippet == "[macro] @dwj" }?.shouldBeTrue()
+        } finally {
+            jp.titze.intellij.helix.register.HelixRegisterManager.clear()
+            widget.dispose()
+        }
+    }
+
     fun testStatusBarWidgetClickConsumer() {
         myFixture.configureByText("test.txt", "hello")
         val editor = myFixture.editor

@@ -17,8 +17,55 @@ object HelixRegisterManager {
 
     var defaultRegister: HelixRegisterEntry? = null
     var yankRegister0: HelixRegisterEntry? = null
+    var macroRegister: HelixRegisterEntry? = null
     private val deleteRegisters = arrayOfNulls<HelixRegisterEntry>(DELETE_REGISTER_COUNT)
     private val namedRegisters = mutableMapOf<Char, HelixRegisterEntry>()
+
+    fun isMacroRegisterTarget(register: Char?): Boolean =
+        register == null || register == '@' || register in 'a'..'z' || register in 'A'..'Z'
+
+    fun normalizeMacroRegister(register: Char?): Char = when (register) {
+        null, '@' -> '@'
+        in 'a'..'z' -> register
+        in 'A'..'Z' -> register.lowercaseChar()
+        else -> '@'
+    }
+
+    fun recordMacro(register: Char?, macroString: String) {
+        val target = normalizeMacroRegister(register)
+        val isAppend = register != null && register in 'A'..'Z'
+        val finalMacro = if (isAppend) {
+            val existing = namedRegisters[target]?.takeIf { it.isMacro }?.text
+            if (existing != null) existing + macroString.removePrefix("@") else macroString
+        } else {
+            macroString
+        }
+        val entry = HelixRegisterEntry(text = finalMacro, isMacro = true)
+        if (target == '@') {
+            macroRegister = entry
+        } else {
+            namedRegisters[target] = entry
+        }
+    }
+
+    fun getMacro(register: Char? = null): String? {
+        val target = normalizeMacroRegister(register)
+        val entry = if (target == '@') macroRegister else namedRegisters[target]
+        return entry?.takeIf { it.isMacro && it.text.isNotEmpty() }?.text
+    }
+
+    fun getAllMacroRegisters(): Map<Char, String> {
+        val result = linkedMapOf<Char, String>()
+        macroRegister?.takeIf { it.isMacro && it.text.isNotEmpty() }?.let {
+            result['@'] = it.text
+        }
+        for ((char, entry) in namedRegisters.toSortedMap()) {
+            if (entry.isMacro && entry.text.isNotEmpty()) {
+                result[char] = entry.text
+            }
+        }
+        return result
+    }
 
     fun get(register: Char?, editor: Editor? = null): HelixRegisterEntry? {
         val reg = register ?: '"'
@@ -32,6 +79,8 @@ object HelixRegisterManager {
             } else {
                 null
             }
+
+            '@' -> macroRegister
 
             '0' -> yankRegister0
 
@@ -63,6 +112,8 @@ object HelixRegisterManager {
                     setClipboard(entry.text)
                 }
             }
+
+            '@' -> macroRegister = entry
 
             '0' -> yankRegister0 = entry
 
@@ -173,6 +224,9 @@ object HelixRegisterManager {
             list.add(HelixRegisterItem(char, "Named '$char'", entry))
         }
 
+        macroRegister?.let {
+            list.add(HelixRegisterItem('@', "Default Macro", it))
+        }
         list.add(HelixRegisterItem('+', "Clipboard", getFromClipboard()))
         HelixSearchActions.lastSearchPattern?.let {
             list.add(HelixRegisterItem('/', "Search Pattern", HelixRegisterEntry(text = it)))
@@ -192,6 +246,7 @@ object HelixRegisterManager {
         if (register == null) {
             defaultRegister = null
             yankRegister0 = null
+            macroRegister = null
             for (i in deleteRegisters.indices) {
                 deleteRegisters[i] = null
             }
@@ -200,6 +255,7 @@ object HelixRegisterManager {
         }
         when (register) {
             '"' -> defaultRegister = null
+            '@' -> macroRegister = null
             '0' -> yankRegister0 = null
             in '1'..'9' -> deleteRegisters[register - '1'] = null
             in 'a'..'z', in 'A'..'Z' -> namedRegisters.remove(register.lowercaseChar())

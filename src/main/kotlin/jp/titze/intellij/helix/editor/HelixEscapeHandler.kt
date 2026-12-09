@@ -12,6 +12,7 @@ import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixKeyStroke
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixKeymapResult
+import jp.titze.intellij.helix.macro.HelixMacroRecorder
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
@@ -35,6 +36,7 @@ object HelixEscapeHandler {
 
         if (HelixWhichKeyPopup.cancelActive()) {
             HelixToolWindowSwitcher.clearActiveTargets()
+            HelixMacroRecorder.recordEscape()
             return@runWriteIntent true
         }
         if (HelixPromptBar.cancelActivePrompt(editor)) {
@@ -48,15 +50,18 @@ object HelixEscapeHandler {
             state.clearPendingSequence()
             state.clearCount()
             state.clearSelectedRegister()
+            HelixMacroRecorder.recordEscape()
             return@runWriteIntent true
         }
 
         val customBinding = HelixKeymapManager.resolve(state.mode, listOf(ESC_STROKE), editor.project)
         if (customBinding is HelixKeymapResult.Leaf) {
             if (state.mode == HelixMode.NORMAL && closeActiveEditorSearch(editor)) {
+                HelixMacroRecorder.recordEscape()
                 return@runWriteIntent true
             }
             HelixCommandRegistry.execute(customBinding.command, editor)
+            HelixMacroRecorder.recordEscape()
             return@runWriteIntent true
         }
 
@@ -72,6 +77,7 @@ object HelixEscapeHandler {
 
             HelixMode.NORMAL -> handleNormalEscape(editor)
         }
+        HelixMacroRecorder.recordEscape()
         true
     }
 

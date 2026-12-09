@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Native Register-Scoped Keystroke Macro Recording (`Q` / `q` / `@` Register)**:
+  - Pressing `Q` now records modal Helix keystrokes and Insert-mode typed text directly into the `@` default macro register (or `"a`–`"z` with `"<reg>Q`, and `"A`–`"Z` to append), displaying a live `[REC @: ...]` / `[REC @a: ...]` keystroke preview in the status bar widget and persisting canonical `@...` strings that can be inspected or pasted via `"`, `:reg`, `"@p`, and `Ctrl+r @`.
+  - Pressing `q` (or `"<reg>q` and `[count]q`) replays the Helix macro stored in the target register deterministically—including full Insert-mode typing, `<esc>`, `<ret>`, `<tab>`, `<backspace>`, `<C-r><reg>`, and `Alt`/`Ctrl` chords—and falls back to IntelliJ's `PlaybackLastMacro` when that register holds no Helix macro.
+  - Updated `:macros` to list both recorded Helix register macros (`@`, `@a`–`@z`) and saved IDE `ActionMacro`s, with a one-click **Copy as TOML `@macro`** button (`Alt+C` / `Ctrl+Shift+C`) to export any macro as an `intellij.toml` binding snippet.
+  - Added **Macro Recording (`Q` / `q`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus a one-time upgrade prompt) so users who prefer IntelliJ's legacy `ActionMacro` recorder can switch `Q` / `q` back anytime.
 - **Live Match Preview for Regex Selection & Filtering (`s`, `S`, `Alt+k`, `Alt+K`)**:
   - Displays non-destructive live editor highlights as you type in both the inline bottom prompt bar (`Stock Helix`) and floating regex popup (`Popup Dialog`), leaving your original selections intact until you press <kbd>Enter</kbd> and clearing all highlights immediately on commit, cancel, or empty/invalid input (capped at `1000` matches).
   - **`s` (`select_regex`)**: Frames every matching span inside your current selections in emerald green before creating carets.

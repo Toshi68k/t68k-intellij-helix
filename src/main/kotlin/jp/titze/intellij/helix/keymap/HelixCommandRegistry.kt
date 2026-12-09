@@ -12,6 +12,7 @@ import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.editor.HelixInsertTracker
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.macro.HelixMacroExecutor
+import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.motion.HelixViewMotions
@@ -441,13 +442,10 @@ object HelixCommandRegistry {
 
     private fun registerSelectAndHistory() {
         register("record_macro", "Record macro", "StartStopMacroRecording") { ed, _ ->
-            val success = HelixActionDelegate.executeAction("StartStopMacroRecording", ed)
-            HelixStateManager.getOrCreate(ed).notifyListeners()
-            success
+            HelixMacroManager.toggleMacroRecording(ed)
         }
         register("replay_macro", "Replay macro", "PlaybackLastMacro") { ed, cnt ->
-            repeat(cnt) { HelixActionDelegate.executeAction("PlaybackLastMacro", ed) }
-            true
+            HelixMacroManager.replayMacro(ed, cnt)
         }
         register("normal_mode", "Enter normal mode") { ed, _ ->
             val state = HelixStateManager.getOrCreate(ed)

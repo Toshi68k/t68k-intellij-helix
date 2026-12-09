@@ -25,6 +25,8 @@ import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.command.HelixCommandPopup
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.macro.HelixMacroRecorder
+import jp.titze.intellij.helix.macro.HelixMacroRecordingStatus
 import jp.titze.intellij.helix.state.HelixEditorState
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -88,6 +90,12 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
     }
 
     var macroRecordingProvider: () -> Boolean = { isMacroRecording() }
+        set(value) {
+            field = value
+            updateComponent()
+        }
+
+    var nativeMacroRecordingProvider: () -> HelixMacroRecordingStatus? = { HelixMacroRecorder.getStatus() }
         set(value) {
             field = value
             updateComponent()
@@ -234,7 +242,12 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         }
         val state = currentState ?: return "OFF"
         val caretCount = editor.caretModel.caretCount
-        val recStr = if (macroRecordingProvider()) " [REC]" else ""
+        val nativeStatus = nativeMacroRecordingProvider()
+        val recStr = when {
+            nativeStatus != null -> " ${formatNativeRecordingIndicator(nativeStatus)}"
+            macroRecordingProvider() -> " [REC]"
+            else -> ""
+        }
         val selStr = if (caretCount > 1) " sel ${primaryCaretIndex(editor)}/$caretCount" else ""
         val reg = state.selectedRegister
         val regStr = if (reg != null) " reg: $reg" else ""
@@ -250,6 +263,21 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         return if (modeStr.isEmpty()) rest.trimStart() else "$modeStr$rest"
     }
 
+    private fun formatNativeRecordingIndicator(status: HelixMacroRecordingStatus): String {
+        val regLabel = if (status.register == '@') "@" else "@${status.register}"
+        val preview = status.bufferPreview
+        return if (preview.isEmpty()) {
+            "[REC $regLabel]"
+        } else {
+            "[REC $regLabel: ${truncateMacroPreview(preview)}]"
+        }
+    }
+
+    private fun truncateMacroPreview(preview: String): String {
+        if (preview.length <= MAX_REC_PREVIEW_CHARS) return preview
+        return "…" + preview.takeLast(MAX_REC_PREVIEW_CHARS - 1)
+    }
+
     private fun computeTooltipText(): String {
         val state = currentState ?: return "Helix: Inactive"
         val parts = mutableListOf<String>()
@@ -263,7 +291,12 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
         if (reg != null) {
             parts.add("Register: \"$reg")
         }
-        if (macroRecordingProvider()) {
+        val nativeStatus = nativeMacroRecordingProvider()
+        if (nativeStatus != null) {
+            val regLabel = if (nativeStatus.register == '@') "@" else "@${nativeStatus.register}"
+            val detail = if (nativeStatus.bufferPreview.isNotEmpty()) ": ${nativeStatus.bufferPreview}" else ""
+            parts.add("Recording Macro ($regLabel)$detail")
+        } else if (macroRecordingProvider()) {
             parts.add("Recording Macro")
         }
         val count = state.count
@@ -344,6 +377,7 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
 
     companion object {
         const val WIDGET_ID = "jp.titze.intellij.helix.status"
+        private const val MAX_REC_PREVIEW_CHARS = 24
 
         private val MODE_PILL_ICONS: Map<HelixMode, ModePillIcon> =
             HelixMode.entries.associateWith { ModePillIcon(it) }
@@ -372,7 +406,9 @@ class HelixStatusBarWidget(private val project: Project) : CustomStatusBarWidget
             }
         }
 
-        fun isMacroRecording(): Boolean = try {
+        fun isMacroRecording(): Boolean = HelixMacroRecorder.isRecording || isIdeMacroRecording()
+
+        private fun isIdeMacroRecording(): Boolean = try {
             val manager = getInstanceMethod?.invoke(null)
             if (manager != null) {
                 isRecordingMethod?.invoke(manager) as? Boolean ?: false

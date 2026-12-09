@@ -299,6 +299,16 @@ object HelixWhichKeyMenus {
     }
 
     private fun addSpecialRegisterItems(items: MutableList<WhichKeyItem>, editor: Editor?) {
+        val macroEntry = HelixRegisterManager.get('@', editor)
+        items.add(
+            WhichKeyItem(
+                key = "@",
+                label = "Default macro",
+                helixCommand = "macro_register",
+                snippet = HelixRegisterItem.formatSnippet(macroEntry),
+            ),
+        )
+
         val clipEntry = HelixRegisterManager.getFromClipboard()
         items.add(
             WhichKeyItem(

@@ -38,7 +38,10 @@ object HelixUpgradeNotices {
 
     const val NOTIFICATION_GROUP_ID = "Helix Keymap"
     private const val ESCAPE_NOTICE_TARGET_VERSION = "0.11.0"
+    private const val MACRO_NOTICE_TARGET_VERSION = "0.12.0"
     private val ESC_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("esc") }
+    private val UPPER_Q_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("Q") }
+    private val LOWER_Q_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("q") }
 
     internal var notificationDisplayer: ((Project, HelixUpgradeNotice) -> Boolean)? = null
 
@@ -51,6 +54,14 @@ object HelixUpgradeNotices {
             shouldShow = ::shouldShowEscapeModeNotice,
             createActions = ::createEscapeModeActions,
         ),
+        HelixUpgradeNotice(
+            id = "macro-recording-helix-native-0.12.0",
+            showIfLowerThan = MACRO_NOTICE_TARGET_VERSION,
+            title = { HelixBundle.message("notification.upgrade.macroRecording.title") },
+            content = { HelixBundle.message("notification.upgrade.macroRecording.content") },
+            shouldShow = ::shouldShowMacroRecordingNotice,
+            createActions = ::createMacroRecordingActions,
+        ),
     )
 
     private fun shouldShowEscapeModeNotice(project: Project): Boolean {
@@ -59,6 +70,16 @@ object HelixUpgradeNotices {
         if (HelixEffectiveSettings.isOverridden("escape-mode", project)) return false
         val normalEsc = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(ESC_STROKE), project)
         return normalEsc !is HelixKeymapResult.Leaf
+    }
+
+    private fun shouldShowMacroRecordingNotice(project: Project): Boolean {
+        val settings = HelixSettings.instance
+        if (settings.macroRecordingMode != HelixMacroRecordingMode.HELIX_NATIVE) return false
+        val recordLeaf = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(UPPER_Q_STROKE), project)
+        val replayLeaf = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(LOWER_Q_STROKE), project)
+        val usesRecord = recordLeaf is HelixKeymapResult.Leaf && recordLeaf.command == "record_macro"
+        val usesReplay = replayLeaf is HelixKeymapResult.Leaf && replayLeaf.command == "replay_macro"
+        return usesRecord && usesReplay
     }
 
     private fun createEscapeModeActions(project: Project, notification: Notification): List<AnAction> = listOf(
@@ -72,20 +93,46 @@ object HelixUpgradeNotices {
                     HelixBundle.message("notification.upgrade.escapeMode.switched")
             }
         },
-        NotificationAction.createSimpleExpiring(
+        createOpenBehaviorSettingsAction(
             HelixBundle.message("notification.upgrade.escapeMode.action.settings"),
+            project,
+            notification,
+        ),
+    )
+
+    private fun createMacroRecordingActions(project: Project, notification: Notification): List<AnAction> = listOf(
+        NotificationAction.createSimpleExpiring(
+            HelixBundle.message("notification.upgrade.macroRecording.action.ide"),
         ) {
+            HelixSettings.instance.macroRecordingMode = HelixMacroRecordingMode.IDE_ACTION_MACRO
             notification.expire()
             if (!project.isDisposed) {
-                ShowSettingsUtil.getInstance().showSettingsDialog(
-                    project,
-                    HelixConfigurable::class.java,
-                ) { configurable ->
-                    configurable.selectBehaviorTab()
-                }
+                WindowManager.getInstance().getStatusBar(project)?.info =
+                    HelixBundle.message("notification.upgrade.macroRecording.switched")
             }
         },
+        createOpenBehaviorSettingsAction(
+            HelixBundle.message("notification.upgrade.macroRecording.action.settings"),
+            project,
+            notification,
+        ),
     )
+
+    private fun createOpenBehaviorSettingsAction(
+        label: String,
+        project: Project,
+        notification: Notification,
+    ): AnAction = NotificationAction.createSimpleExpiring(label) {
+        notification.expire()
+        if (!project.isDisposed) {
+            ShowSettingsUtil.getInstance().showSettingsDialog(
+                project,
+                HelixConfigurable::class.java,
+            ) { configurable ->
+                configurable.selectBehaviorTab()
+            }
+        }
+    }
 
     /**
      * Returns all notices applicable when upgrading from [previousVersion] (blank means pre-tracking `0.0.0`)

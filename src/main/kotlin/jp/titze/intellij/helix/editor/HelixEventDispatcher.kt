@@ -23,6 +23,8 @@ import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixKeymapResult
 import jp.titze.intellij.helix.keymap.HelixShortcutPolicy
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
+import jp.titze.intellij.helix.macro.HelixMacroManager
+import jp.titze.intellij.helix.macro.HelixMacroRecorder
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.state.HelixEditorState
@@ -153,23 +155,65 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
             e.consume()
             return true
         }
-        if (handleFunctionKey(e, editor, state)) {
+        val wasRecording = HelixMacroRecorder.isRecording
+        val fnHandled = HelixMacroRecorder.withoutRecording {
+            handleFunctionKey(e, editor, state)
+        }
+        if (fnHandled) {
+            if (wasRecording && HelixMacroRecorder.isRecording) {
+                HelixMacroRecorder.recordKeyEvent(e)
+            }
             e.consume()
             return true
         }
 
-        val handled = if (state.mode.isInsertable) {
-            handleInsertShortcut(e, editor, state, isCtrl, isAlt)
-        } else {
+        if (state.mode.isInsertable) {
+            val handled = HelixMacroRecorder.withoutRecording {
+                handleInsertShortcut(e, editor, state, isCtrl, isAlt)
+            }
+            if (handled) {
+                if (wasRecording && HelixMacroRecorder.isRecording) {
+                    HelixMacroRecorder.recordKeyEvent(e)
+                }
+                e.consume()
+                return true
+            }
+            if (shouldRecordInsertNavigation(wasRecording, isNoModifiers, e, editor)) {
+                HelixMacroRecorder.recordKeyEvent(e)
+            }
+            return false
+        }
+
+        if (handleMacroShortcut(e, editor, state)) {
+            e.consume()
+            return true
+        }
+
+        val handled = HelixMacroRecorder.withoutRecording {
             handleNormalShortcut(e, editor, state, isCtrl, isAlt, isNoModifiers)
         }
 
         if (handled) {
+            if (wasRecording && HelixMacroRecorder.isRecording) {
+                HelixMacroRecorder.recordKeyEvent(e)
+            }
             e.consume()
             return true
         }
 
         return false
+    }
+
+    private fun shouldRecordInsertNavigation(
+        wasRecording: Boolean,
+        isNoModifiers: Boolean,
+        e: KeyEvent,
+        editor: Editor,
+    ): Boolean {
+        if (!wasRecording || !isNoModifiers || e.keyCode !in NAVIGATION_KEY_CODES) {
+            return false
+        }
+        return com.intellij.codeInsight.lookup.LookupManager.getActiveLookup(editor) == null
     }
 
     private fun handleFunctionKey(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
@@ -225,14 +269,11 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         isCtrl: Boolean,
         isAlt: Boolean,
         isNoModifiers: Boolean,
-    ): Boolean {
-        if (handleMacroShortcut(e, editor, state)) return true
-        return when {
-            isCtrl -> handleCtrlShortcut(e, editor, state)
-            isNoModifiers -> handleNoModifiersShortcut(e, editor, state)
-            isAlt -> handleAltShortcut(e, editor, state)
-            else -> false
-        }
+    ): Boolean = when {
+        isCtrl -> handleCtrlShortcut(e, editor, state)
+        isNoModifiers -> handleNoModifiersShortcut(e, editor, state)
+        isAlt -> handleAltShortcut(e, editor, state)
+        else -> false
     }
 
     private fun handleMacroShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
@@ -241,10 +282,9 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         val step = HelixKeymapManager.resolveStep(state.mode, "", stroke, editor.project)
         if (step is HelixKeymapResult.Leaf && step.command == "record_macro") {
             state.takeCount()
+            val targetRegister = state.selectedRegister
             lastConsumedMacroChar = stroke.keyChar ?: 'Q'
-            val success = HelixActionDelegate.executeAction("StartStopMacroRecording", editor, e)
-            state.notifyListeners()
-            return success
+            return HelixMacroManager.toggleMacroRecording(editor, targetRegister, e)
         }
         return false
     }
@@ -823,6 +863,16 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
 
     companion object {
         private const val TOOL_WINDOW_SWITCHER_ACTION_ID = "jp.titze.intellij.helix.toolWindowSwitcher"
+        private val NAVIGATION_KEY_CODES = setOf(
+            KeyEvent.VK_LEFT,
+            KeyEvent.VK_RIGHT,
+            KeyEvent.VK_UP,
+            KeyEvent.VK_DOWN,
+            KeyEvent.VK_HOME,
+            KeyEvent.VK_END,
+            KeyEvent.VK_PAGE_UP,
+            KeyEvent.VK_PAGE_DOWN,
+        )
         private const val RELEVANT_MODIFIER_MASK =
             InputEvent.SHIFT_DOWN_MASK or
                 InputEvent.CTRL_DOWN_MASK or
