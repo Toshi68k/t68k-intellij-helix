@@ -10,15 +10,15 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.ui.HelixListUI
+import jp.titze.intellij.helix.ui.HelixPopupList
 import jp.titze.intellij.helix.ui.HelixTheme
 import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
@@ -32,7 +32,6 @@ import javax.swing.BorderFactory
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
-import javax.swing.ListSelectionModel
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
@@ -40,6 +39,9 @@ import javax.swing.event.DocumentListener
 object HelixCommandPopup {
 
     val COMMANDS get() = HelixCommands.COMMANDS
+
+    private const val POPUP_WIDTH = 520
+    private const val VISIBLE_ROWS = 10
 
     private val CARD_BG get() = HelixTheme.CARD_BG
     private val CARD_BORDER get() = HelixTheme.CARD_BORDER
@@ -54,9 +56,15 @@ object HelixCommandPopup {
     private val HOVER_BG get() = HelixTheme.HOVER_BG
     private val INPUT_BG get() = HelixTheme.INPUT_BG
 
-    private class RoundedCardPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+    private class RoundedCardPanel(layout: java.awt.LayoutManager, private val targetWidth: Int = POPUP_WIDTH) :
+        JPanel(layout) {
         init {
             isOpaque = false
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val d = super.getPreferredSize()
+            return Dimension(JBUI.scale(targetWidth), d.height)
         }
 
         override fun paintComponent(g: Graphics) {
@@ -120,7 +128,6 @@ object HelixCommandPopup {
         }
 
         val mainPanel = RoundedCardPanel(BorderLayout())
-        mainPanel.preferredSize = Dimension(JBUI.scale(520), JBUI.scale(380))
 
         val northPanel = JPanel(BorderLayout())
         northPanel.isOpaque = false
@@ -162,12 +169,15 @@ object HelixCommandPopup {
 
         val listModel = CollectionListModel(COMMANDS)
         val list = createCommandList(listModel)
-
-        val scrollPane = JBScrollPane(list).apply {
-            border = JBUI.Borders.empty(0, 6)
-            horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-        }
-        jp.titze.intellij.helix.ui.HelixScrollBarUI.apply(scrollPane, list)
+        val rowHeight = HelixListUI.configureFixedRowSizing(list, VISIBLE_ROWS)
+        val scrollPane = HelixListUI.createSizedScrollPane(
+            list = list,
+            viewportWidth = JBUI.scale(POPUP_WIDTH - 12),
+            visibleRows = VISIBLE_ROWS,
+            rowHeight = rowHeight,
+            verticalPad = 0,
+            horizontalPad = 6,
+        )
         mainPanel.add(scrollPane, BorderLayout.CENTER)
 
         val footerPanel = JPanel(BorderLayout())
@@ -217,11 +227,13 @@ object HelixCommandPopup {
             val selected = list.selectedValue
             popup.cancel()
             val task = Runnable {
-                if (editor.isDisposed) return@Runnable
-                if (!shouldExecuteDirectly(query) && selected != null && selected.matches(query)) {
-                    selected.action(editor)
-                } else if (query.isNotEmpty()) {
-                    executeCommand(query, editor)
+                HelixReadAction.runWriteIntent {
+                    if (editor.isDisposed) return@runWriteIntent
+                    if (!shouldExecuteDirectly(query) && selected != null && selected.matches(query)) {
+                        selected.action(editor)
+                    } else if (query.isNotEmpty()) {
+                        executeCommand(query, editor)
+                    }
                 }
             }
             val app = ApplicationManager.getApplication()
@@ -352,8 +364,10 @@ object HelixCommandPopup {
                 if (e.clickCount >= 1) {
                     popup.cancel()
                     val task = Runnable {
-                        if (!editor.isDisposed) {
-                            selected.action(editor)
+                        HelixReadAction.runWriteIntent {
+                            if (!editor.isDisposed) {
+                                selected.action(editor)
+                            }
                         }
                     }
                     val app = ApplicationManager.getApplication()
@@ -392,14 +406,11 @@ object HelixCommandPopup {
     }
 
     internal fun createCommandList(listModel: CollectionListModel<HelixCommandItem>): JBList<HelixCommandItem> {
-        val list = JBList(listModel)
-        list.selectionMode = ListSelectionModel.SINGLE_SELECTION
-        list.selectedIndex = 0
-        list.isOpaque = false
-        list.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        list.prototypeCellValue = COMMANDS.firstOrNull()
+        val list = HelixPopupList(listModel)
+        if (listModel.size > 0) {
+            list.selectedIndex = 0
+        }
         list.cellRenderer = createCellRenderer()
-        HelixListUI.install(list)
         return list
     }
 
@@ -409,7 +420,7 @@ object HelixCommandPopup {
 
             init {
                 isOpaque = false
-                border = JBUI.Borders.empty(4, 8)
+                border = JBUI.Borders.empty(4, 8, 4, 14)
             }
 
             override fun paintComponent(g: Graphics) {
@@ -429,6 +440,7 @@ object HelixCommandPopup {
         private val descLabel = JBLabel().apply {
             font = JBUI.Fonts.label().deriveFont(Font.PLAIN, JBUI.scaleFontSize(12.5f).toFloat())
             foreground = ITEM_TEXT_COLOR
+            minimumSize = Dimension(0, 0)
         }
         private val aliasLabel = JBLabel().apply {
             font = JBUI.Fonts.smallFont()
@@ -437,7 +449,7 @@ object HelixCommandPopup {
 
         init {
             cellPanel.add(badge, BorderLayout.WEST)
-            textPanel.add(descLabel, BorderLayout.WEST)
+            textPanel.add(descLabel, BorderLayout.CENTER)
             textPanel.add(aliasLabel, BorderLayout.EAST)
             cellPanel.add(textPanel, BorderLayout.CENTER)
         }
@@ -450,15 +462,16 @@ object HelixCommandPopup {
             cellHasFocus: Boolean,
         ): Component {
             cellPanel.isSelectedRow = isSelected
-            val cmdName = value?.name ?: ""
+            val cmdName = value?.name ?: "w"
             badge.setText(":$cmdName")
 
-            descLabel.text = value?.description ?: ""
+            descLabel.text = value?.description ?: " "
             aliasLabel.text = if (value != null && value.aliases.isNotEmpty()) {
                 HelixBundle.message("popup.command.aliasPrefix", value.aliases.joinToString(", :"))
             } else {
                 ""
             }
+            cellPanel.toolTipText = value?.let { "${it.displayCommand} — ${it.description}" }
             cellPanel.accessibleContext.accessibleName =
                 value?.let { "${it.displayCommand}: ${it.description}" } ?: ""
             return cellPanel

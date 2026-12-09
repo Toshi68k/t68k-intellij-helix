@@ -102,11 +102,23 @@ enum class HelixMacroRecordingMode(val displayName: String) {
     ),
 }
 
+enum class HelixBufferPickerMode(val displayName: String) {
+    HELIX_NATIVE("Helix Buffer Picker (Default: lists open & recent buffers, Ctrl+d closes buffers)"),
+    IDE_RECENT_FILES("IDE Recent Files (Legacy: delegates Space+b / :b to IntelliJ RecentFiles)"),
+}
+
+enum class HelixDiagnosticsPickerMode(val displayName: String) {
+    HELIX_NATIVE("Helix File Diagnostics Picker (Default: lists all diagnostics in file; Enter jumps)"),
+    IDE_ERROR_DESCRIPTION("IDE Error Description (Legacy: delegates Space+d to IntelliJ ShowErrorDescription)"),
+}
+
 class HelixSettingsState {
     var searchUiMode: String = HelixSearchUiMode.STOCK_HELIX.name
     var lineNavigationMode: String = HelixLineNavigationMode.HELIX_STANDARD.name
     var escapeMode: String = HelixEscapeMode.HELIX_STANDARD.name
     var macroRecordingMode: String = HelixMacroRecordingMode.HELIX_NATIVE.name
+    var bufferPickerMode: String = HelixBufferPickerMode.HELIX_NATIVE.name
+    var diagnosticsPickerMode: String = HelixDiagnosticsPickerMode.HELIX_NATIVE.name
     var lineNumberMode: String = HelixLineNumberMode.IDE_DEFAULT.name
     var scratchSplitMode: String = HelixScratchSplitMode.INTERACTIVE.name
     var jumpListMaxEntries: Int = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
@@ -210,6 +222,26 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         }
         set(value) {
             myState.macroRecordingMode = value.name
+        }
+
+    var bufferPickerMode: HelixBufferPickerMode
+        get() = try {
+            HelixBufferPickerMode.valueOf(myState.bufferPickerMode)
+        } catch (_: Exception) {
+            HelixBufferPickerMode.HELIX_NATIVE
+        }
+        set(value) {
+            myState.bufferPickerMode = value.name
+        }
+
+    var diagnosticsPickerMode: HelixDiagnosticsPickerMode
+        get() = try {
+            HelixDiagnosticsPickerMode.valueOf(myState.diagnosticsPickerMode)
+        } catch (_: Exception) {
+            HelixDiagnosticsPickerMode.HELIX_NATIVE
+        }
+        set(value) {
+            myState.diagnosticsPickerMode = value.name
         }
 
     var scratchSplitMode: HelixScratchSplitMode

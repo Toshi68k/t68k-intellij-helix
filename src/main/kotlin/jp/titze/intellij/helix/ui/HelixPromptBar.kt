@@ -16,6 +16,7 @@ import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretSnapshot
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixRegexActions
 import jp.titze.intellij.helix.action.HelixRegexPreviewKind
 import jp.titze.intellij.helix.action.HelixShellActions
@@ -300,40 +301,42 @@ class HelixPromptBar(private val editor: Editor) :
         }
 
         try {
-            when (currentType) {
-                HelixPromptType.SEARCH -> {
-                    HelixActions.previewSearch(
-                        editor,
-                        query,
-                        backward = false,
-                        count = currentCount,
-                        baseSnapshot = baseSnapshot,
-                    )
-                    val matches = HelixActions.countDocumentRegexMatches(editor, query)
-                    updateStatusText(matches)
+            HelixReadAction.runWriteIntent {
+                when (currentType) {
+                    HelixPromptType.SEARCH -> {
+                        HelixActions.previewSearch(
+                            editor,
+                            query,
+                            backward = false,
+                            count = currentCount,
+                            baseSnapshot = baseSnapshot,
+                        )
+                        val matches = HelixActions.countDocumentRegexMatches(editor, query)
+                        updateStatusText(matches)
+                    }
+
+                    HelixPromptType.RSEARCH -> {
+                        HelixActions.previewSearch(
+                            editor,
+                            query,
+                            backward = true,
+                            count = currentCount,
+                            baseSnapshot = baseSnapshot,
+                        )
+                        val matches = HelixActions.countDocumentRegexMatches(editor, query)
+                        updateStatusText(matches)
+                    }
+
+                    HelixPromptType.SELECT -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.SELECT)
+
+                    HelixPromptType.SPLIT -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.SPLIT)
+
+                    HelixPromptType.KEEP -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.KEEP)
+
+                    HelixPromptType.REMOVE -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.REMOVE)
+
+                    else -> Unit
                 }
-
-                HelixPromptType.RSEARCH -> {
-                    HelixActions.previewSearch(
-                        editor,
-                        query,
-                        backward = true,
-                        count = currentCount,
-                        baseSnapshot = baseSnapshot,
-                    )
-                    val matches = HelixActions.countDocumentRegexMatches(editor, query)
-                    updateStatusText(matches)
-                }
-
-                HelixPromptType.SELECT -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.SELECT)
-
-                HelixPromptType.SPLIT -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.SPLIT)
-
-                HelixPromptType.KEEP -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.KEEP)
-
-                HelixPromptType.REMOVE -> applyRegexSelectionPreview(query, HelixRegexPreviewKind.REMOVE)
-
-                else -> Unit
             }
         } catch (_: Exception) {
             HelixRegexPreviewHighlighter.clear(editor)
@@ -399,27 +402,29 @@ class HelixPromptBar(private val editor: Editor) :
 
         if (query.isNotEmpty() && !editor.isDisposed) {
             HelixPromptHistory.add(type.toCategory(), query)
-            when (type) {
-                HelixPromptType.SEARCH -> {
-                    HelixActions.lastSearchPattern = query
-                    HelixActions.lastSearchBackward = false
-                }
+            HelixReadAction.runWriteIntent {
+                when (type) {
+                    HelixPromptType.SEARCH -> {
+                        HelixActions.lastSearchPattern = query
+                        HelixActions.lastSearchBackward = false
+                    }
 
-                HelixPromptType.RSEARCH -> {
-                    HelixActions.lastSearchPattern = query
-                    HelixActions.lastSearchBackward = true
-                }
+                    HelixPromptType.RSEARCH -> {
+                        HelixActions.lastSearchPattern = query
+                        HelixActions.lastSearchBackward = true
+                    }
 
-                HelixPromptType.SELECT -> HelixActions.selectRegex(editor, query)
+                    HelixPromptType.SELECT -> HelixActions.selectRegex(editor, query)
 
-                HelixPromptType.SPLIT -> HelixActions.splitSelection(editor, query)
+                    HelixPromptType.SPLIT -> HelixActions.splitSelection(editor, query)
 
-                HelixPromptType.KEEP -> HelixActions.filterSelections(editor, query, keepMatching = true)
+                    HelixPromptType.KEEP -> HelixActions.filterSelections(editor, query, keepMatching = true)
 
-                HelixPromptType.REMOVE -> HelixActions.filterSelections(editor, query, keepMatching = false)
+                    HelixPromptType.REMOVE -> HelixActions.filterSelections(editor, query, keepMatching = false)
 
-                else -> if (type.isShellType) {
-                    HelixShellActions.executePromptCommand(editor, type, query, snapshot)
+                    else -> if (type.isShellType) {
+                        HelixShellActions.executePromptCommand(editor, type, query, snapshot)
+                    }
                 }
             }
         }
@@ -431,7 +436,9 @@ class HelixPromptBar(private val editor: Editor) :
         historyNavigator.reset()
         if (!editor.isDisposed) {
             if (currentType == HelixPromptType.SEARCH || currentType == HelixPromptType.RSEARCH) {
-                HelixActions.restoreCarets(editor, baseSnapshot)
+                HelixReadAction.runWriteIntent {
+                    HelixActions.restoreCarets(editor, baseSnapshot)
+                }
             }
         }
         hideBar()

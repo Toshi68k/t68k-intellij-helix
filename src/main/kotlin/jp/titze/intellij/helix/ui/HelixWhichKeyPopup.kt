@@ -15,6 +15,7 @@ import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.macro.HelixMacroExecutor
 import jp.titze.intellij.helix.settings.HelixSettings
@@ -194,7 +195,9 @@ object HelixWhichKeyPopup {
                     onToggleHintAction = null
                 }
                 if (!isHandlingSelection) {
-                    host.onClosedWithoutSelection()
+                    HelixReadAction.runWriteIntent {
+                        host.onClosedWithoutSelection()
+                    }
                 }
             }
         })
@@ -355,7 +358,9 @@ object HelixWhichKeyPopup {
         mainPanel.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
                 if (e.keyCode == KeyEvent.VK_ESCAPE) {
-                    host.onEscPressed { hide() }
+                    HelixReadAction.runWriteIntent {
+                        host.onEscPressed { hide() }
+                    }
                     e.consume()
                     return
                 }
@@ -379,7 +384,9 @@ object HelixWhichKeyPopup {
                 if (ch != KeyEvent.CHAR_UNDEFINED && ch != '\u001B' && ch != '\t') {
                     isHandlingSelection = true
                     try {
-                        host.handleTypedChar(ch) { hide() }
+                        HelixReadAction.runWriteIntent {
+                            host.handleTypedChar(ch) { hide() }
+                        }
                     } finally {
                         isHandlingSelection = false
                     }
@@ -460,7 +467,9 @@ object HelixWhichKeyPopup {
                 if (item.key.contains("-")) return@WhichKeyRow
                 isHandlingSelection = true
                 try {
-                    host.handleItemClick(item) { hide() }
+                    HelixReadAction.runWriteIntent {
+                        host.handleItemClick(item) { hide() }
+                    }
                 } finally {
                     isHandlingSelection = false
                 }
@@ -582,7 +591,9 @@ object HelixWhichKeyPopup {
         if (ch != null) {
             isHandlingSelection = true
             try {
-                host.handleWindowCtrlChord(ch) { hide() }
+                HelixReadAction.runWriteIntent {
+                    host.handleWindowCtrlChord(ch) { hide() }
+                }
             } finally {
                 isHandlingSelection = false
             }

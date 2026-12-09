@@ -14,11 +14,11 @@ import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
-import jp.titze.intellij.helix.settings.HelixLineNavigationMode
-import jp.titze.intellij.helix.settings.HelixScratchSplitMode
-import jp.titze.intellij.helix.settings.HelixSearchUiMode
+import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
+import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
@@ -283,72 +283,6 @@ internal object HelixBuiltinCommands {
         },
         HelixCommandItem("reload", emptyList(), "Synchronize / reload buffer from disk") { editor ->
             HelixActionDelegate.executeAction("Synchronize", editor)
-        },
-        HelixCommandItem("toggle-search-ui", emptyList(), "Toggle search UI (Stock Helix / Popup)") { _ ->
-            HelixSettings.instance.searchUiMode =
-                if (HelixSettings.instance.searchUiMode == HelixSearchUiMode.STOCK_HELIX) {
-                    HelixSearchUiMode.POPUP
-                } else {
-                    HelixSearchUiMode.STOCK_HELIX
-                }
-        },
-        HelixCommandItem("set-search-ui-stock", emptyList(), "Set search UI to Stock Helix inline bar") { _ ->
-            HelixSettings.instance.searchUiMode = HelixSearchUiMode.STOCK_HELIX
-        },
-        HelixCommandItem("set-search-ui-popup", emptyList(), "Set search UI to Popup dialog") { _ ->
-            HelixSettings.instance.searchUiMode = HelixSearchUiMode.POPUP
-        },
-        HelixCommandItem(
-            "toggle-line-navigation",
-            listOf("toggle-line-nav", "line-navigation-mode", "toggle-line-navigation-mode"),
-            "Toggle line navigation mode (Stock Helix visual j/k <-> Vim physical j/k)",
-        ) { _ ->
-            HelixSettings.instance.lineNavigationMode =
-                if (HelixSettings.instance.lineNavigationMode == HelixLineNavigationMode.HELIX_STANDARD) {
-                    HelixLineNavigationMode.VIM_STANDARD
-                } else {
-                    HelixLineNavigationMode.HELIX_STANDARD
-                }
-        },
-        HelixCommandItem(
-            "set-line-nav-helix",
-            listOf("set-line-nav-stock"),
-            "Set line navigation to Stock Helix (j/k: visual line, gj/gk: physical line)",
-        ) { _ ->
-            HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
-        },
-        HelixCommandItem(
-            "set-line-nav-vim",
-            listOf("set-line-nav-physical"),
-            "Set line navigation to Vim Standard (j/k: physical line, gj/gk: visual line)",
-        ) { _ ->
-            HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.VIM_STANDARD
-        },
-        HelixCommandItem(
-            "toggle-scratch-mode",
-            listOf("toggle-scratch", "scratch-mode"),
-            "Toggle scratch split mode (Interactive picker <-> Instant empty buffer)",
-        ) { _ ->
-            HelixSettings.instance.scratchSplitMode =
-                if (HelixSettings.instance.scratchSplitMode == HelixScratchSplitMode.INTERACTIVE) {
-                    HelixScratchSplitMode.EMPTY_BUFFER
-                } else {
-                    HelixScratchSplitMode.INTERACTIVE
-                }
-        },
-        HelixCommandItem(
-            "set-scratch-mode-interactive",
-            listOf("set-scratch-mode-file"),
-            "Set scratch split mode to interactive language picker (NewScratchFile)",
-        ) { _ ->
-            HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.INTERACTIVE
-        },
-        HelixCommandItem(
-            "set-scratch-mode-buffer",
-            listOf("set-scratch-mode-plain", "set-scratch-mode-helix"),
-            "Set scratch split mode to instant empty buffer (NewScratchBuffer)",
-        ) { _ ->
-            HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.EMPTY_BUFFER
         },
         HelixCommandItem("jumps", emptyList(), "Open jumplist picker") { editor ->
             HelixJumplistPopup.show(editor)
@@ -810,8 +744,24 @@ internal object HelixBuiltinCommands {
             HelixKeyHandler.recordJump(editor)
             HelixDirectoryFilePickerPopup.show(editor)
         },
-        HelixCommandItem("buffer", listOf("b"), "Open buffer switcher (RecentFiles)") { editor ->
-            HelixActionDelegate.executeAction("RecentFiles", editor)
+        HelixCommandItem(
+            "buffer",
+            listOf("b"),
+            "Open buffer picker (or legacy RecentFiles)",
+        ) { editor ->
+            HelixKeyHandler.recordJump(editor)
+            if (HelixSettings.instance.bufferPickerMode == HelixBufferPickerMode.HELIX_NATIVE) {
+                HelixBufferPickerPopup.show(editor)
+            } else {
+                HelixActionDelegate.executeAction("RecentFiles", editor)
+            }
+        },
+        HelixCommandItem(
+            "diagnostics",
+            listOf("diag", "file-diagnostics", "diagnostics-picker"),
+            "Open file diagnostics picker popup",
+        ) { editor ->
+            HelixDiagnosticsPickerPopup.show(editor)
         },
         HelixCommandItem("find", emptyList(), "Find in project files (FindInPath)") { editor ->
             HelixActionDelegate.executeAction("FindInPath", editor)

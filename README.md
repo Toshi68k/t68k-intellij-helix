@@ -541,7 +541,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 |---------------------------|--------------------------------------------|----------------------------------------------|--------------------------------------------------------|
 | `space + f`               | `file_picker`                              | `GotoFile`                                   | Dedicated fuzzy file picker                            |
 | `space + F`               | `file_picker_in_current_directory`         | —                                            | Open fuzzy file picker in current buffer's directory   |
-| `space + b`               | `buffer_picker`                            | `RecentFiles`                                | Open buffer / tab switcher                             |
+| `space + b`               | `buffer_picker`                            | `jp.titze.intellij.helix.bufferPicker`       | Open Helix buffer picker (open splits + recent files, `Ctrl+d` close; configurable to `RecentFiles`) |
 | `space + B`               | `recent_locations`                         | `RecentLocations`                            | Open recent visited and edited locations picker        |
 | `space + /`               | `global_search`                            | `FindInPath`                                 | Live project-wide text search (live grep) with preview |
 | `space + j`               | `jumplist_picker`                          | —                                            | Open interactive jumplist picker popup                 |
@@ -550,7 +550,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + g`               | `changed_file_picker`                      | `ActivateVersionControlToolWindow`           | Open / toggle Git version control changes window       |
 | `space + s`               | `symbol_picker`                            | `FileStructurePopup`                         | Document symbols / outline picker                      |
 | `space + S`               | `workspace_symbol_picker`                  | `GotoSymbol`                                 | Workspace-wide symbol picker across AST                |
-| `space + d`               | `diagnostics_picker`                       | `ShowErrorDescription`                       | Diagnostic error inspection under caret                |
+| `space + d`               | `diagnostics_picker`                       | `jp.titze.intellij.helix.diagnosticsPicker`  | Open file diagnostics picker (all errors/warnings in file; configurable to `ShowErrorDescription`) |
 | `space + D`               | `workspace_diagnostics_picker`             | `ActivateProblemsViewToolWindow`             | Workspace diagnostics (IntelliJ Problems panel)        |
 | `space + a`               | `code_action`                              | `ShowIntentionActions`                       | Code actions & quick-fixes (Alt+Enter)                 |
 | `space + r`               | `rename_symbol`                            | `RenameElement`                              | Refactor rename symbol                                 |
@@ -755,7 +755,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:reload` / `:e!` &rarr; Reload file from disk (`SynchronizeCurrentFile`)
 - `:open` / `:edit` / `:e [file]` / `:file-picker` &rarr; Open fuzzy file picker (`GotoFile`) or open file by path
 - `:file-picker-in-current-directory` &rarr; Open fuzzy file picker in current buffer's directory
-- `:buffer` / `:b` &rarr; Open buffer switcher (`RecentFiles`)
+- `:buffer` / `:b` &rarr; Open Helix buffer picker (supports `Ctrl+d` in-picker closing, or legacy `RecentFiles`)
+- `:diagnostics` / `:diag` / `:file-diagnostics` &rarr; Open Helix file diagnostics picker (`space + d`)
 - `:buffer-close` / `:bc` / `:bclose` &rarr; Close active tab (`CloseContent`)
 - `:buffer-close-others` / `:bco` / `:bcloseother` &rarr; Close all other tabs (`CloseAllEditorsButActive`)
 - `:buffer-close-all` / `:bca` / `:bcloseall` &rarr; Close all editor tabs (`CloseAllEditors`)
@@ -774,7 +775,7 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:toggle-helix` &rarr; Toggle Helix modal editing globally on or off
 - `:set-option <key> <value>` / `:set <key> <value>` (or `:set <key>=<value>`) &rarr; Set runtime or editor option
   (`soft-wrap.enable`, `inlay-hints.enable`, `whitespace.render`, `line-number`, `sticky-context`, `breadcrumbs.enable`,
-  `search-ui`, `line-nav`, `scratch-mode`, `color-modes`, `cursor-tint`)
+  `search-ui`, `line-nav`, `scratch-mode`, `buffer-picker`, `diagnostics-picker`, `color-modes`, `cursor-tint`)
 - `:toggle-option <key> [val1 val2 ...]` / `:toggle <key> [val1 val2 ...]` &rarr; Toggle runtime or editor option on/off,
   or cycle through space-separated values (e.g. `:toggle line-number relative absolute`, `:toggle whitespace.render all none`)
 - `:toggle-color-modes` / `:color-modes` &rarr; Toggle mode-colored status pill (`color-modes = true|false`)
@@ -792,6 +793,10 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
   (also `:set-option scratch-mode interactive|buffer`)
 - `:toggle-line-nav` / `:line-nav` &rarr; Toggle line navigation mode (Stock visual vs Vim physical)
   (also `:set-option line-nav helix|vim`)
+- `:toggle-buffer-picker` / `:buffer-picker-mode` &rarr; Toggle `space + b` / `:b` between Helix Buffer Picker and legacy `RecentFiles`
+  (also `:set-option buffer-picker helix|ide` or `:set-buffer-picker-helix` / `:set-buffer-picker-ide`)
+- `:toggle-diagnostics-picker` / `:diagnostics-picker-mode` &rarr; Toggle `space + d` between Helix File Diagnostics Picker and legacy `ShowErrorDescription`
+  (also `:set-option diagnostics-picker helix|ide` or `:set-diagnostics-picker-helix` / `:set-diagnostics-picker-ide`)
 - `:jumps` &rarr; Open interactive jumplist picker
 - `:reg` / `:registers` &rarr; Open interactive registers picker popup
 - `:increment` / `:inc` &rarr; Increment integer under cursor or within selection (`Ctrl+a`)

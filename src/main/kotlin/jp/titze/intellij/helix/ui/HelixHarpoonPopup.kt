@@ -11,12 +11,12 @@ import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
 import com.intellij.util.ui.JBUI
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.harpoon.HarpoonSlotState
 import jp.titze.intellij.helix.harpoon.HelixHarpoonEntry
 import jp.titze.intellij.helix.harpoon.HelixHarpoonService
 import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
@@ -31,7 +31,6 @@ import javax.swing.BoxLayout
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
-import javax.swing.ListSelectionModel
 
 data class HarpoonListItem(val slotIndex: Int, val entry: HelixHarpoonEntry?, val dormant: HarpoonSlotState? = null)
 
@@ -106,16 +105,12 @@ object HelixHarpoonPopup {
             HarpoonListItem(i, entry, if (entry == null) service.getDormantSlot(i) else null)
         }
         val listModel = CollectionListModel(items)
-        val list = JBList(listModel).apply {
-            selectionMode = ListSelectionModel.SINGLE_SELECTION
-            isOpaque = false
+        val list = HelixPopupList(listModel).apply {
             background = CARD_BG
-            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             selectedIndex = 0
+            fixedCellHeight = JBUI.scale(30)
+            cellRenderer = createCellRenderer(project)
         }
-        HelixListUI.install(list)
-        list.fixedCellHeight = JBUI.scale(30)
-        list.cellRenderer = createCellRenderer(project)
 
         val scrollPane = com.intellij.ui.components.JBScrollPane(list).apply {
             border = JBUI.Borders.empty()
@@ -169,7 +164,7 @@ object HelixHarpoonPopup {
         setupKeyListeners(list, popup, editor, service, ::refreshList)
         setupMouseListeners(list, popup, editor, service)
 
-        popup.showInBestPositionFor(editor)
+        popup.showCenteredInCurrentWindow(project)
     }
 
     private fun setupKeyListeners(
@@ -181,70 +176,72 @@ object HelixHarpoonPopup {
     ) {
         list.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
-                when (e.keyCode) {
-                    KeyEvent.VK_ESCAPE, KeyEvent.VK_Q -> popup.cancel()
+                HelixReadAction.runWriteIntent {
+                    when (e.keyCode) {
+                        KeyEvent.VK_ESCAPE, KeyEvent.VK_Q -> popup.cancel()
 
-                    KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
-                        val sel = list.selectedValue
-                        if (sel?.entry != null) {
-                            popup.cancel()
-                            service.jumpToSlot(sel.slotIndex, editor)
+                        KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
+                            val sel = list.selectedValue
+                            if (sel?.entry != null) {
+                                popup.cancel()
+                                service.jumpToSlot(sel.slotIndex, editor)
+                            }
                         }
-                    }
 
-                    KeyEvent.VK_A -> {
-                        val sel = list.selectedValue
-                        if (sel != null) {
-                            service.setSlot(sel.slotIndex, editor)
-                        } else {
-                            service.pinCurrent(editor)
-                        }
-                        refreshList()
-                    }
-
-                    KeyEvent.VK_D, KeyEvent.VK_X, KeyEvent.VK_DELETE -> {
-                        val sel = list.selectedValue
-                        if (sel != null) {
-                            service.clearSlot(sel.slotIndex)
+                        KeyEvent.VK_A -> {
+                            val sel = list.selectedValue
+                            if (sel != null) {
+                                service.setSlot(sel.slotIndex, editor)
+                            } else {
+                                service.pinCurrent(editor)
+                            }
                             refreshList()
                         }
-                    }
 
-                    KeyEvent.VK_J, KeyEvent.VK_DOWN -> {
-                        if (e.isShiftDown) {
-                            val cur = list.selectedIndex
-                            if (cur < HelixHarpoonService.SLOT_COUNT - 1) {
-                                service.swapSlots(cur, cur + 1)
-                                list.selectedIndex = cur + 1
+                        KeyEvent.VK_D, KeyEvent.VK_X, KeyEvent.VK_DELETE -> {
+                            val sel = list.selectedValue
+                            if (sel != null) {
+                                service.clearSlot(sel.slotIndex)
                                 refreshList()
                             }
-                        } else {
-                            val next = (list.selectedIndex + 1).coerceAtMost(HelixHarpoonService.SLOT_COUNT - 1)
-                            list.selectedIndex = next
                         }
-                        e.consume()
-                    }
 
-                    KeyEvent.VK_K, KeyEvent.VK_UP -> {
-                        if (e.isShiftDown) {
-                            val cur = list.selectedIndex
-                            if (cur > 0) {
-                                service.swapSlots(cur, cur - 1)
-                                list.selectedIndex = cur - 1
-                                refreshList()
+                        KeyEvent.VK_J, KeyEvent.VK_DOWN -> {
+                            if (e.isShiftDown) {
+                                val cur = list.selectedIndex
+                                if (cur < HelixHarpoonService.SLOT_COUNT - 1) {
+                                    service.swapSlots(cur, cur + 1)
+                                    list.selectedIndex = cur + 1
+                                    refreshList()
+                                }
+                            } else {
+                                val next = (list.selectedIndex + 1).coerceAtMost(HelixHarpoonService.SLOT_COUNT - 1)
+                                list.selectedIndex = next
                             }
-                        } else {
-                            val prev = (list.selectedIndex - 1).coerceAtLeast(0)
-                            list.selectedIndex = prev
+                            e.consume()
                         }
-                        e.consume()
-                    }
 
-                    in KeyEvent.VK_1..KeyEvent.VK_5 -> {
-                        val slot = e.keyCode - KeyEvent.VK_1
-                        if (service.getSlot(slot) != null) {
-                            popup.cancel()
-                            service.jumpToSlot(slot, editor)
+                        KeyEvent.VK_K, KeyEvent.VK_UP -> {
+                            if (e.isShiftDown) {
+                                val cur = list.selectedIndex
+                                if (cur > 0) {
+                                    service.swapSlots(cur, cur - 1)
+                                    list.selectedIndex = cur - 1
+                                    refreshList()
+                                }
+                            } else {
+                                val prev = (list.selectedIndex - 1).coerceAtLeast(0)
+                                list.selectedIndex = prev
+                            }
+                            e.consume()
+                        }
+
+                        in KeyEvent.VK_1..KeyEvent.VK_5 -> {
+                            val slot = e.keyCode - KeyEvent.VK_1
+                            if (service.getSlot(slot) != null) {
+                                popup.cancel()
+                                service.jumpToSlot(slot, editor)
+                            }
                         }
                     }
                 }
@@ -265,7 +262,9 @@ object HelixHarpoonPopup {
                     val item = list.model.getElementAt(idx)
                     if (item?.entry != null) {
                         popup.cancel()
-                        service.jumpToSlot(item.slotIndex, editor)
+                        HelixReadAction.runWriteIntent {
+                            service.jumpToSlot(item.slotIndex, editor)
+                        }
                     }
                 }
             }
@@ -335,6 +334,7 @@ object HelixHarpoonPopup {
             private val westDetails = JPanel().apply {
                 layout = BoxLayout(this, BoxLayout.X_AXIS)
                 isOpaque = false
+                minimumSize = Dimension(0, 0)
                 add(nameLabel)
                 add(Box.createHorizontalStrut(JBUI.scale(6)))
                 add(dirLabel)

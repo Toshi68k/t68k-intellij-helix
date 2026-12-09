@@ -10,16 +10,15 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixRegisterActions
 import jp.titze.intellij.helix.register.HelixRegisterItem
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
@@ -35,7 +34,7 @@ import javax.swing.BoxLayout
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
-import javax.swing.ListSelectionModel
+import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
@@ -58,13 +57,19 @@ object HelixRegistersPopup {
     private val INPUT_BG get() = HelixTheme.INPUT_BG
 
     private const val POPUP_WIDTH = 560
-    private const val POPUP_HEIGHT = 380
+    private const val VISIBLE_ROWS = 10
     private const val PREVIEW_MAX_CHARS = 40
     private const val PAGE_STEP = 6
 
-    private class RoundedCardPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+    private class RoundedCardPanel(layout: java.awt.LayoutManager, private val targetWidth: Int = POPUP_WIDTH) :
+        JPanel(layout) {
         init {
             isOpaque = false
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val d = super.getPreferredSize()
+            return Dimension(JBUI.scale(targetWidth), d.height)
         }
 
         override fun paintComponent(g: Graphics) {
@@ -131,7 +136,6 @@ object HelixRegistersPopup {
         val allItems = HelixRegisterManager.getAllRegisters(editor)
         val mainPanel = RoundedCardPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(8)
-            preferredSize = Dimension(JBUI.scale(POPUP_WIDTH), JBUI.scale(POPUP_HEIGHT))
         }
 
         val textField = createSearchField()
@@ -144,12 +148,13 @@ object HelixRegistersPopup {
 
         val listModel = CollectionListModel(allItems)
         val list = createRegisterList(listModel)
-        list.prototypeCellValue = allItems.firstOrNull()
-        val scrollPane = JBScrollPane(list).apply {
-            border = JBUI.Borders.empty(4, 6)
-            horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-        }
-        HelixScrollBarUI.apply(scrollPane, list)
+        val rowHeight = HelixListUI.configureFixedRowSizing(list, VISIBLE_ROWS)
+        val scrollPane = HelixListUI.createSizedScrollPane(
+            list = list,
+            viewportWidth = JBUI.scale(POPUP_WIDTH - 28),
+            visibleRows = VISIBLE_ROWS,
+            rowHeight = rowHeight,
+        )
         mainPanel.add(scrollPane, BorderLayout.CENTER)
 
         val popup = JBPopupFactory.getInstance()
@@ -163,7 +168,7 @@ object HelixRegistersPopup {
             .createPopup()
 
         setupListeners(textField, list, listModel, allItems, popup, editor)
-        popup.showInBestPositionFor(editor)
+        popup.showCenteredInCurrentWindow(project)
     }
 
     private fun createHeaderPanel(count: Int): JPanel = JPanel(BorderLayout()).apply {
@@ -198,13 +203,11 @@ object HelixRegistersPopup {
         add(inputPanel, BorderLayout.CENTER)
     }
 
-    private fun createRegisterList(listModel: CollectionListModel<HelixRegisterItem>): JBList<HelixRegisterItem> {
-        val list = JBList(listModel)
-        list.selectionMode = ListSelectionModel.SINGLE_SELECTION
-        list.selectedIndex = 0
-        list.isOpaque = false
-        list.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        HelixListUI.install(list)
+    internal fun createRegisterList(listModel: CollectionListModel<HelixRegisterItem>): JBList<HelixRegisterItem> {
+        val list = HelixPopupList(listModel)
+        if (listModel.size > 0) {
+            list.selectedIndex = 0
+        }
         list.cellRenderer = createCellRenderer()
         return list
     }
@@ -215,7 +218,7 @@ object HelixRegistersPopup {
                 var isSelectedRow = false
                 init {
                     isOpaque = false
-                    border = JBUI.Borders.empty(4, 8)
+                    border = JBUI.Borders.empty(4, 8, 4, 14)
                 }
 
                 override fun paintComponent(g: Graphics) {
@@ -243,6 +246,8 @@ object HelixRegistersPopup {
             private val snippetLabel = JBLabel().apply {
                 font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11.5f))
                 foreground = ITEM_SNIPPET_COLOR
+                horizontalAlignment = SwingConstants.RIGHT
+                minimumSize = Dimension(0, 0)
             }
 
             init {
@@ -250,12 +255,13 @@ object HelixRegistersPopup {
                 val westDetails = JPanel().apply {
                     layout = BoxLayout(this, BoxLayout.X_AXIS)
                     isOpaque = false
+                    minimumSize = Dimension(0, 0)
                     add(nameLabel)
                     add(Box.createHorizontalStrut(JBUI.scale(6)))
                     add(tagLabel)
                 }
                 textPanel.add(westDetails, BorderLayout.WEST)
-                textPanel.add(snippetLabel, BorderLayout.EAST)
+                textPanel.add(snippetLabel, BorderLayout.CENTER)
                 cellPanel.add(textPanel, BorderLayout.CENTER)
             }
 
@@ -277,6 +283,13 @@ object HelixRegistersPopup {
                     } else {
                         preview
                     }
+                    cellPanel.toolTipText = value.previewText
+                } else {
+                    badge.setText("\"")
+                    nameLabel.text = " "
+                    tagLabel.text = ""
+                    snippetLabel.text = " "
+                    cellPanel.toolTipText = null
                 }
                 return cellPanel
             }
@@ -312,7 +325,9 @@ object HelixRegistersPopup {
             val selected = list.selectedValue
             popup.cancel()
             if (selected?.entry != null) {
-                HelixRegisterActions.paste(editor, after = true, register = selected.register)
+                HelixReadAction.runWriteIntent {
+                    HelixRegisterActions.paste(editor, after = true, register = selected.register)
+                }
             }
         }
 

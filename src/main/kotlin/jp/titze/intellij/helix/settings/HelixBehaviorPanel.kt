@@ -41,6 +41,11 @@ class HelixBehaviorPanel {
     internal var helixNativeMacroRadio: JBRadioButton? = null
     internal var ideActionMacroRadio: JBRadioButton? = null
 
+    internal var helixBufferPickerRadio: JBRadioButton? = null
+    internal var ideRecentFilesPickerRadio: JBRadioButton? = null
+    internal var helixDiagnosticsPickerRadio: JBRadioButton? = null
+    internal var ideErrorDescriptionPickerRadio: JBRadioButton? = null
+
     private var stockHelixRadio: JBRadioButton? = null
     private var popupRadio: JBRadioButton? = null
     private var promptHistorySpinner: JBIntSpinner? = null
@@ -74,6 +79,10 @@ class HelixBehaviorPanel {
         contentBox.add(createEscapeModeGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createMacroRecordingGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createBufferPickerGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createDiagnosticsPickerGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createSearchGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
@@ -188,6 +197,68 @@ class HelixBehaviorPanel {
         optionsPanel.add(ideMacro)
 
         val helpLabel = JBLabel(HelixBundle.message("settings.macroRecording.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 6))
+        inner.border = JBUI.Borders.emptyLeft(8)
+        inner.add(optionsPanel, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
+    private fun createBufferPickerGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.bufferPicker.title")), BorderLayout.NORTH)
+
+        val radioGroup = ButtonGroup()
+        val helixNative = JBRadioButton(HelixBundle.message("settings.bufferPicker.mode.helix"))
+        val ideRecentFiles = JBRadioButton(HelixBundle.message("settings.bufferPicker.mode.ide"))
+        helixBufferPickerRadio = helixNative
+        ideRecentFilesPickerRadio = ideRecentFiles
+        radioGroup.add(helixNative)
+        radioGroup.add(ideRecentFiles)
+
+        val optionsPanel = JPanel(GridLayout(2, 1, 0, 6))
+        optionsPanel.border = JBUI.Borders.emptyLeft(12)
+        optionsPanel.add(helixNative)
+        optionsPanel.add(ideRecentFiles)
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.bufferPicker.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 6))
+        inner.border = JBUI.Borders.emptyLeft(8)
+        inner.add(optionsPanel, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
+    private fun createDiagnosticsPickerGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.diagnosticsPicker.title")), BorderLayout.NORTH)
+
+        val radioGroup = ButtonGroup()
+        val helixNative = JBRadioButton(HelixBundle.message("settings.diagnosticsPicker.mode.helix"))
+        val ideErrorDesc = JBRadioButton(HelixBundle.message("settings.diagnosticsPicker.mode.ide"))
+        helixDiagnosticsPickerRadio = helixNative
+        ideErrorDescriptionPickerRadio = ideErrorDesc
+        radioGroup.add(helixNative)
+        radioGroup.add(ideErrorDesc)
+
+        val optionsPanel = JPanel(GridLayout(2, 1, 0, 6))
+        optionsPanel.border = JBUI.Borders.emptyLeft(12)
+        optionsPanel.add(helixNative)
+        optionsPanel.add(ideErrorDesc)
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.diagnosticsPicker.help"))
         helpLabel.font = JBUI.Fonts.smallFont()
         helpLabel.foreground = UIUtil.getContextHelpForeground()
         helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
@@ -375,24 +446,49 @@ class HelixBehaviorPanel {
             HelixMacroRecordingMode.HELIX_NATIVE
         }
 
+    private fun getSelectedBufferPickerMode(): HelixBufferPickerMode =
+        if (ideRecentFilesPickerRadio?.isSelected == true) {
+            HelixBufferPickerMode.IDE_RECENT_FILES
+        } else {
+            HelixBufferPickerMode.HELIX_NATIVE
+        }
+
+    private fun getSelectedDiagnosticsPickerMode(): HelixDiagnosticsPickerMode =
+        if (ideErrorDescriptionPickerRadio?.isSelected == true) {
+            HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+        } else {
+            HelixDiagnosticsPickerMode.HELIX_NATIVE
+        }
+
     fun isModified(settings: HelixSettings = HelixSettings.instance): Boolean {
         val lineNavModified = getSelectedLineNavigationMode() != settings.lineNavigationMode
         val escapeModeModified = !HelixEffectiveSettings.isOverridden("escape-mode") &&
             getSelectedEscapeMode() != settings.escapeMode
         val macroModeModified = getSelectedMacroRecordingMode() != settings.macroRecordingMode
-        val searchModified = getSelectedSearchUiMode() != settings.searchUiMode ||
-            promptHistorySpinner?.number != settings.promptHistoryMaxEntries ||
-            (
-                !HelixEffectiveSettings.isOverridden("search.smart-case") &&
-                    searchSmartCaseCheckBox?.isSelected != settings.searchSmartCase
-                ) ||
-            (
-                !HelixEffectiveSettings.isOverridden("search.wrap-around") &&
-                    searchWrapAroundCheckBox?.isSelected != settings.searchWrapAround
-                )
+        val pickerModesModified = getSelectedBufferPickerMode() != settings.bufferPickerMode ||
+            getSelectedDiagnosticsPickerMode() != settings.diagnosticsPickerMode
+        val searchModified = isSearchModified(settings)
         val scratchOrJumpModified = getSelectedScratchSplitMode() != settings.scratchSplitMode ||
             jumpListSpinner?.number != settings.jumpListMaxEntries
-        return lineNavModified || escapeModeModified || macroModeModified || searchModified || scratchOrJumpModified
+        return listOf(
+            lineNavModified,
+            escapeModeModified,
+            macroModeModified,
+            pickerModesModified,
+            searchModified,
+            scratchOrJumpModified,
+        ).any { it }
+    }
+
+    private fun isSearchModified(settings: HelixSettings): Boolean {
+        val smartCaseChanged = !HelixEffectiveSettings.isOverridden("search.smart-case") &&
+            searchSmartCaseCheckBox?.isSelected != settings.searchSmartCase
+        val wrapChanged = !HelixEffectiveSettings.isOverridden("search.wrap-around") &&
+            searchWrapAroundCheckBox?.isSelected != settings.searchWrapAround
+        return getSelectedSearchUiMode() != settings.searchUiMode ||
+            promptHistorySpinner?.number != settings.promptHistoryMaxEntries ||
+            smartCaseChanged ||
+            wrapChanged
     }
 
     fun apply(settings: HelixSettings = HelixSettings.instance) {
@@ -401,6 +497,8 @@ class HelixBehaviorPanel {
             settings.escapeMode = getSelectedEscapeMode()
         }
         settings.macroRecordingMode = getSelectedMacroRecordingMode()
+        settings.bufferPickerMode = getSelectedBufferPickerMode()
+        settings.diagnosticsPickerMode = getSelectedDiagnosticsPickerMode()
         settings.searchUiMode = getSelectedSearchUiMode()
         promptHistorySpinner?.let {
             settings.promptHistoryMaxEntries = it.number
@@ -436,6 +534,14 @@ class HelixBehaviorPanel {
         helixNativeMacroRadio?.isSelected = (settings.macroRecordingMode == HelixMacroRecordingMode.HELIX_NATIVE)
         ideActionMacroRadio?.isSelected = (settings.macroRecordingMode == HelixMacroRecordingMode.IDE_ACTION_MACRO)
 
+        helixBufferPickerRadio?.isSelected = (settings.bufferPickerMode == HelixBufferPickerMode.HELIX_NATIVE)
+        ideRecentFilesPickerRadio?.isSelected = (settings.bufferPickerMode == HelixBufferPickerMode.IDE_RECENT_FILES)
+
+        helixDiagnosticsPickerRadio?.isSelected =
+            (settings.diagnosticsPickerMode == HelixDiagnosticsPickerMode.HELIX_NATIVE)
+        ideErrorDescriptionPickerRadio?.isSelected =
+            (settings.diagnosticsPickerMode == HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION)
+
         stockHelixRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.STOCK_HELIX)
         popupRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.POPUP)
         promptHistorySpinner?.value = settings.promptHistoryMaxEntries
@@ -462,6 +568,10 @@ class HelixBehaviorPanel {
         escapeModeNotice = null
         helixNativeMacroRadio = null
         ideActionMacroRadio = null
+        helixBufferPickerRadio = null
+        ideRecentFilesPickerRadio = null
+        helixDiagnosticsPickerRadio = null
+        ideErrorDescriptionPickerRadio = null
         stockHelixRadio = null
         popupRadio = null
         promptHistorySpinner = null

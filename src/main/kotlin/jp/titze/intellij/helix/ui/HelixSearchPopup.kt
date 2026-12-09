@@ -14,6 +14,7 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixRegexActions
 import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.state.HelixMode
@@ -266,7 +267,9 @@ object HelixSearchPopup {
                 statusLabel.foreground = HINT_FG
             } else {
                 try {
-                    val matches = HelixActions.countDocumentRegexMatches(editor, query)
+                    val matches = HelixReadAction.compute {
+                        HelixActions.countDocumentRegexMatches(editor, query)
+                    }
                     val displayMatches = if (matches >=
                         HelixRegexActions.MAX_MATCH_COUNT
                     ) {
@@ -300,13 +303,15 @@ object HelixSearchPopup {
                         val pattern = textField.text
                         popup.cancel()
                         if (pattern.isNotEmpty()) {
-                            val state = HelixStateManager.getOrCreate(editor)
-                            if (state.mode == HelixMode.SELECT) {
-                                HelixActions.lastSearchPattern = pattern
-                                HelixActions.lastSearchBackward = backward
-                                HelixSearchActions.searchNext(editor, count = count)
-                            } else {
-                                HelixActions.search(editor, pattern, backward = backward, count = count)
+                            HelixReadAction.runWriteIntent {
+                                val state = HelixStateManager.getOrCreate(editor)
+                                if (state.mode == HelixMode.SELECT) {
+                                    HelixActions.lastSearchPattern = pattern
+                                    HelixActions.lastSearchBackward = backward
+                                    HelixSearchActions.searchNext(editor, count = count)
+                                } else {
+                                    HelixActions.search(editor, pattern, backward = backward, count = count)
+                                }
                             }
                         }
                         e.consume()

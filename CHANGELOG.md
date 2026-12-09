@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Dedicated Helix Buffer Picker (`Space+b` / `:b`)**:
+  - Replaced the direct `RecentFiles` delegation on `Space+b` / `:b` (`:buffer`) with a Helix-themed floating buffer picker that prioritizes open split buffers ahead of closed recent files, marks active, modified (`[+]`), and multi-split (`split N`) status badges, supports live filtering and <kbd>Enter</kbd> / double-click switching, and lets you press <kbd>Ctrl+d</kbd> to close open buffers without leaving the picker.
+  - Added **Buffer Picker (`Space+b` / `:b`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus a one-time upgrade prompt, `:toggle-buffer-picker`, `:set buffer-picker ide|helix`) so users who prefer IntelliJ's legacy `RecentFiles` popup can switch back anytime.
+- **Dedicated File Diagnostics Picker (`Space+d` / `:diagnostics`)**:
+  - Replaced the caret-only `ShowErrorDescription` delegation on `Space+d` with a Helix-themed floating file diagnostics picker (`Space+d` and `:diagnostics` / `:diag`) listing every error, warning, weak warning, and info item in the active buffer sorted by severity and position—complete with severity icons, `line:col` badges, trimmed code line previews, live filtering, and <kbd>Enter</kbd> jump (`Space+D` remains Workspace Diagnostics in the Problems tool window).
+  - Added **Diagnostics Picker (`Space+d`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus the one-time Pickers upgrade prompt, `:toggle-diagnostics-picker`, `:set diagnostics-picker ide|helix`) so users can switch `Space+d` back to IntelliJ's caret diagnostic tooltip anytime.
 - **Native Register-Scoped Keystroke Macro Recording (`Q` / `q` / `@` Register)**:
   - Pressing `Q` now records modal Helix keystrokes and Insert-mode typed text directly into the `@` default macro register (or `"a`–`"z` with `"<reg>Q`, and `"A`–`"Z` to append), displaying a live `[REC @: ...]` / `[REC @a: ...]` keystroke preview in the status bar widget and persisting canonical `@...` strings that can be inspected or pasted via `"`, `:reg`, `"@p`, and `Ctrl+r @`.
   - Pressing `q` (or `"<reg>q` and `[count]q`) replays the Helix macro stored in the target register deterministically—including full Insert-mode typing, `<esc>`, `<ret>`, `<tab>`, `<backspace>`, `<C-r><reg>`, and `Alt`/`Ctrl` chords—and falls back to IntelliJ's `PlaybackLastMacro` when that register holds no Helix macro.
@@ -30,6 +36,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Floating Picker Row Layout & Hover Overflow (`Space+b`, `Space+d`, `Space+F`, `:`, `:macros`, `:reg`, `Ctrl+O`)**:
+  - Fixed long file paths and filenames overlapping on the same row, disabled the external white hover spillover box when hovering truncated rows, showed parent directories without duplicating filenames in the buffer and directory file pickers (with left-ellipsis truncation for deep paths), and sized picker viewports to exact whole rows so bottom items are no longer clipped in half.
+- **Centered Floating Picker Positioning**:
+  - Updated floating pickers (`Space+b`, `Space+d`, `Space+F` / `:f`, `:macros`, `:reg`, and Harpoon quick slots) to open centered inside the active IntelliJ window rather than anchored at the caret, preventing popups from extending outside non-maximized IDE frames near screen edges.
 - **Custom `Ctrl` (`C-*`) Keybindings & Multi-Stroke `Ctrl` Chords**:
   - Fixed custom `Ctrl` bindings in `intellij.toml` / `config.toml` (global and project-local `.helix/intellij.toml`) and **Settings → Tools → Helix Keymap → Keybindings** being ignored at runtime—now executing previously unbound combinations (such as `C-j`, `C-k`, `C-/`, and `C-S-*`), multi-stroke `Ctrl` chords (`C-j d`, `C-j C-k`, `space C-s`), `"no_op"` unbindings, and overrides of built-in `Ctrl` shortcuts across Normal, Select, and Insert modes.
   - Preserved Windows/Linux default IDE ownership for uncustomized Insert-mode shortcuts (`Ctrl+S`, `Ctrl+A`, `Ctrl+C`, etc.) and honored explicit **IDE** overrides in **Settings → Tools → Helix Keymap → Ctrl Key Handling**, while allowing explicit user `C-*` bindings to override built-in Helix defaults.

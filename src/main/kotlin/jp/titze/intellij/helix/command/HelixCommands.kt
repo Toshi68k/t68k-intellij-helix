@@ -20,12 +20,16 @@ import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixBufferPickerMode
+import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
 import jp.titze.intellij.helix.settings.HelixScratchSplitMode
 import jp.titze.intellij.helix.settings.HelixSearchUiMode
 import jp.titze.intellij.helix.settings.HelixSettings
+import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
+import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
 import java.io.File
@@ -300,6 +304,7 @@ object HelixCommands {
     private fun executeFallbackCommand(cleanCmd: String, editor: Editor) {
         if (executeVcsCommand(cleanCmd, editor)) return
         if (executeRefactorFallbackCommand(cleanCmd, editor)) return
+        if (executeLegacySettingFallback(cleanCmd)) return
 
         when (cleanCmd) {
             "jumps" -> HelixJumplistPopup.show(editor)
@@ -359,7 +364,17 @@ object HelixCommands {
 
             "unfold-all", "unfold_all" -> HelixActionDelegate.executeAction("ExpandAllRegions", editor)
 
-            "b", "buffer" -> HelixActionDelegate.executeAction("RecentFiles", editor)
+            "b", "buffer" -> {
+                if (HelixSettings.instance.bufferPickerMode == HelixBufferPickerMode.HELIX_NATIVE) {
+                    HelixBufferPickerPopup.show(editor)
+                } else {
+                    HelixActionDelegate.executeAction("RecentFiles", editor)
+                }
+            }
+
+            "diagnostics", "diag", "file-diagnostics", "diagnostics-picker" -> {
+                HelixDiagnosticsPickerPopup.show(editor)
+            }
 
             "find" -> HelixActionDelegate.executeAction("FindInPath", editor)
 
@@ -380,65 +395,6 @@ object HelixCommands {
                 HelixSplitActions.openScratch(editor, "NewScratchBuffer")
             }
 
-            "set search-ui=inline", "set search-ui=stock" -> {
-                HelixSettings.instance.searchUiMode = HelixSearchUiMode.STOCK_HELIX
-            }
-
-            "set search-ui=popup" -> {
-                HelixSettings.instance.searchUiMode = HelixSearchUiMode.POPUP
-            }
-
-            "toggle-search-ui", "search-ui" -> {
-                val current = HelixSettings.instance.searchUiMode
-                val next =
-                    if (current ==
-                        HelixSearchUiMode.STOCK_HELIX
-                    ) {
-                        HelixSearchUiMode.POPUP
-                    } else {
-                        HelixSearchUiMode.STOCK_HELIX
-                    }
-                HelixSettings.instance.searchUiMode = next
-            }
-
-            "set line-nav=helix", "set line-nav=stock" -> {
-                HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
-            }
-
-            "set line-nav=vim", "set line-nav=physical" -> {
-                HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.VIM_STANDARD
-            }
-
-            "toggle-line-nav", "toggle-line-navigation", "line-nav" -> {
-                val current = HelixSettings.instance.lineNavigationMode
-                val next = if (current == HelixLineNavigationMode.HELIX_STANDARD) {
-                    HelixLineNavigationMode.VIM_STANDARD
-                } else {
-                    HelixLineNavigationMode.HELIX_STANDARD
-                }
-                HelixSettings.instance.lineNavigationMode = next
-            }
-
-            "set scratch-mode=interactive", "set scratch-mode=file" -> {
-                HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.INTERACTIVE
-            }
-
-            "set scratch-mode=buffer", "set scratch-mode=plain",
-            "set scratch-mode=helix", "set scratch-mode=empty",
-            -> {
-                HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.EMPTY_BUFFER
-            }
-
-            "toggle-scratch-mode", "toggle-scratch", "scratch-mode" -> {
-                val current = HelixSettings.instance.scratchSplitMode
-                val next = if (current == HelixScratchSplitMode.INTERACTIVE) {
-                    HelixScratchSplitMode.EMPTY_BUFFER
-                } else {
-                    HelixScratchSplitMode.INTERACTIVE
-                }
-                HelixSettings.instance.scratchSplitMode = next
-            }
-
             "reflow", "reflow-paragraph", "fill-paragraph" -> {
                 if (HelixEditorEligibility.ensureWritable(editor)) {
                     HelixActionDelegate.executeAction("FillParagraph", editor)
@@ -457,6 +413,66 @@ object HelixCommands {
                 HelixActions.reverseSelectionsContents(editor)
             }
         }
+    }
+
+    private fun executeLegacySettingFallback(cleanCmd: String): Boolean {
+        when (cleanCmd) {
+            "set search-ui=inline", "set search-ui=stock" -> {
+                HelixSettings.instance.searchUiMode = HelixSearchUiMode.STOCK_HELIX
+            }
+
+            "set search-ui=popup" -> {
+                HelixSettings.instance.searchUiMode = HelixSearchUiMode.POPUP
+            }
+
+            "toggle-search-ui", "search-ui" -> {
+                HelixSettings.instance.searchUiMode =
+                    if (HelixSettings.instance.searchUiMode == HelixSearchUiMode.STOCK_HELIX) {
+                        HelixSearchUiMode.POPUP
+                    } else {
+                        HelixSearchUiMode.STOCK_HELIX
+                    }
+            }
+
+            "set line-nav=helix", "set line-nav=stock" -> {
+                HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
+            }
+
+            "set line-nav=vim", "set line-nav=physical" -> {
+                HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.VIM_STANDARD
+            }
+
+            "toggle-line-nav", "toggle-line-navigation", "line-nav" -> {
+                HelixSettings.instance.lineNavigationMode =
+                    if (HelixSettings.instance.lineNavigationMode == HelixLineNavigationMode.HELIX_STANDARD) {
+                        HelixLineNavigationMode.VIM_STANDARD
+                    } else {
+                        HelixLineNavigationMode.HELIX_STANDARD
+                    }
+            }
+
+            "set scratch-mode=interactive", "set scratch-mode=file" -> {
+                HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.INTERACTIVE
+            }
+
+            "set scratch-mode=buffer", "set scratch-mode=plain",
+            "set scratch-mode=helix", "set scratch-mode=empty",
+            -> {
+                HelixSettings.instance.scratchSplitMode = HelixScratchSplitMode.EMPTY_BUFFER
+            }
+
+            "toggle-scratch-mode", "toggle-scratch", "scratch-mode" -> {
+                HelixSettings.instance.scratchSplitMode =
+                    if (HelixSettings.instance.scratchSplitMode == HelixScratchSplitMode.INTERACTIVE) {
+                        HelixScratchSplitMode.EMPTY_BUFFER
+                    } else {
+                        HelixScratchSplitMode.INTERACTIVE
+                    }
+            }
+
+            else -> return false
+        }
+        return true
     }
 
     private fun executeVcsCommand(cleanCmd: String, editor: Editor): Boolean = when (cleanCmd) {
@@ -678,6 +694,20 @@ object HelixCommands {
                     )
         }
 
+        "buffer-picker", "buffer-picker.mode", "buffer.picker" -> {
+            val mode = HelixSettings.instance.bufferPickerMode
+            val cand = candidate.lowercase()
+            (mode == HelixBufferPickerMode.HELIX_NATIVE && cand in listOf("helix", "native")) ||
+                (mode == HelixBufferPickerMode.IDE_RECENT_FILES && cand in listOf("ide", "recent", "recent-files"))
+        }
+
+        "diagnostics-picker", "diagnostics-picker.mode", "diagnostics.picker" -> {
+            val mode = HelixSettings.instance.diagnosticsPickerMode
+            val cand = candidate.lowercase()
+            (mode == HelixDiagnosticsPickerMode.HELIX_NATIVE && cand in listOf("helix", "native")) ||
+                (mode == HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION && cand in listOf("ide", "tooltip"))
+        }
+
         else -> false
     }
 
@@ -709,9 +739,7 @@ object HelixCommands {
                         true
                     }
 
-                    else -> {
-                        false
-                    }
+                    else -> false
                 }
             }
 
@@ -727,9 +755,7 @@ object HelixCommands {
                         true
                     }
 
-                    else -> {
-                        false
-                    }
+                    else -> false
                 }
             }
 
@@ -745,9 +771,39 @@ object HelixCommands {
                         true
                     }
 
-                    else -> {
-                        false
+                    else -> false
+                }
+            }
+
+            "buffer-picker", "buffer-picker.mode", "buffer.picker" -> {
+                when (normVal) {
+                    in listOf("helix", "native") -> {
+                        HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
+                        true
                     }
+
+                    in listOf("ide", "recent", "recent-files", "recent_files") -> {
+                        HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.IDE_RECENT_FILES
+                        true
+                    }
+
+                    else -> false
+                }
+            }
+
+            "diagnostics-picker", "diagnostics-picker.mode", "diagnostics.picker" -> {
+                when (normVal) {
+                    in listOf("helix", "native") -> {
+                        HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+                        true
+                    }
+
+                    in listOf("ide", "tooltip", "error-description", "error_description") -> {
+                        HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+                        true
+                    }
+
+                    else -> false
                 }
             }
 
@@ -785,6 +841,27 @@ object HelixCommands {
                 } else {
                     HelixScratchSplitMode.INTERACTIVE
                 }
+                true
+            }
+
+            "buffer-picker", "buffer-picker.mode", "buffer.picker" -> {
+                val current = HelixSettings.instance.bufferPickerMode
+                HelixSettings.instance.bufferPickerMode = if (current == HelixBufferPickerMode.HELIX_NATIVE) {
+                    HelixBufferPickerMode.IDE_RECENT_FILES
+                } else {
+                    HelixBufferPickerMode.HELIX_NATIVE
+                }
+                true
+            }
+
+            "diagnostics-picker", "diagnostics-picker.mode", "diagnostics.picker" -> {
+                val current = HelixSettings.instance.diagnosticsPickerMode
+                HelixSettings.instance.diagnosticsPickerMode =
+                    if (current == HelixDiagnosticsPickerMode.HELIX_NATIVE) {
+                        HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+                    } else {
+                        HelixDiagnosticsPickerMode.HELIX_NATIVE
+                    }
                 true
             }
 
