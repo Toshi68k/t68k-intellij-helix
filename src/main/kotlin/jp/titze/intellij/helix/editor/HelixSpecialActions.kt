@@ -20,6 +20,8 @@ import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.toolwindow.HelixToolWindowGuard
 import jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher
+import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
+import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixHarpoonPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
@@ -305,6 +307,20 @@ class HelixDirectoryFilePickerAction : HelixEditorAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
         HelixDirectoryFilePickerPopup.show(editor)
+    }
+}
+
+class HelixBufferPickerAction : HelixEditorAction() {
+    override fun actionPerformed(e: AnActionEvent) {
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
+        HelixBufferPickerPopup.show(editor)
+    }
+}
+
+class HelixDiagnosticsPickerAction : HelixEditorAction() {
+    override fun actionPerformed(e: AnActionEvent) {
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
+        HelixDiagnosticsPickerPopup.show(editor)
     }
 }
 

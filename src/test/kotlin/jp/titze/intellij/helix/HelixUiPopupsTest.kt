@@ -31,6 +31,8 @@ import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
 import jp.titze.intellij.helix.motion.HelixMotionHistory
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixBufferPickerMode
+import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
@@ -39,11 +41,18 @@ import jp.titze.intellij.helix.settings.HelixSearchUiMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.ui.BufferPickerItem
+import jp.titze.intellij.helix.ui.DirectoryFileItem
+import jp.titze.intellij.helix.ui.FileDiagnosticItem
+import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
+import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixListUI
+import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixPromptBar
 import jp.titze.intellij.helix.ui.HelixPromptType
 import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
+import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchPopup
 import jp.titze.intellij.helix.ui.HelixSelectRegexPopup
 import jp.titze.intellij.helix.ui.HelixStatusBarWidget
@@ -62,6 +71,13 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixMotionHistory.lastMotion = null
         HelixInsertTracker.reset()
         HelixKeymapManager.resetToDefaults()
+        HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
+        HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixBufferPickerPopup.isShowing = false
+        HelixBufferPickerPopup.fileOpener = null
+        HelixBufferPickerPopup.bufferCloser = null
+        HelixDiagnosticsPickerPopup.isShowing = false
+        HelixDiagnosticsPickerPopup.diagnosticJumper = null
         HelixWhichKeyPopup.hide()
         HelixSearchPopup.cancelActive()
         HelixSelectRegexPopup.cancelActive()
@@ -71,6 +87,13 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixWhichKeyPopup.hide()
         HelixSearchPopup.cancelActive()
         HelixSelectRegexPopup.cancelActive()
+        HelixBufferPickerPopup.isShowing = false
+        HelixBufferPickerPopup.fileOpener = null
+        HelixBufferPickerPopup.bufferCloser = null
+        HelixDiagnosticsPickerPopup.isShowing = false
+        HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
+        HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
         if (myFixture.editor != null && !myFixture.editor.isDisposed) {
             HelixRegexPreviewHighlighter.clear(myFixture.editor)
         }
@@ -902,6 +925,18 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
                 true
             }
 
+            // Default HELIX_NATIVE opens HelixBufferPickerPopup instead of delegating to RecentFiles
+            HelixCommandPopup.executeCommand("buffer", editor)
+            HelixBufferPickerPopup.isShowing.shouldBeTrue()
+            executedActions.isEmpty().shouldBeTrue()
+
+            HelixBufferPickerPopup.isShowing = false
+            HelixCommandPopup.executeCommand("b", editor)
+            HelixBufferPickerPopup.isShowing.shouldBeTrue()
+            executedActions.isEmpty().shouldBeTrue()
+
+            // Legacy IDE_RECENT_FILES delegates to RecentFiles
+            HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.IDE_RECENT_FILES
             HelixCommandPopup.executeCommand("buffer", editor)
             executedActions.last() shouldBe "RecentFiles"
 
@@ -917,6 +952,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             val findCmd = HelixCommandPopup.COMMANDS.first { it.name == "find" }
             findCmd.matches("find").shouldBeTrue()
         } finally {
+            HelixBufferPickerPopup.isShowing = false
             HelixActionDelegate.actionExecutor = originalExecutor
         }
     }
@@ -1394,17 +1430,17 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             widget.getTooltipText() shouldContain "Recording Macro (@): $longSeq"
 
             // Which-Key " and C-r menus include @ Default macro
-            jp.titze.intellij.helix.register.HelixRegisterManager.recordMacro('@', "@dwj")
-            val regMenu = jp.titze.intellij.helix.ui.HelixWhichKeyMenus.getMenu("\"", editor)
+            HelixRegisterManager.recordMacro('@', "@dwj")
+            val regMenu = HelixWhichKeyMenus.getMenu("\"", editor)
             val atItem = regMenu?.second?.firstOrNull { it.key == "@" }
             atItem.shouldNotBeNull()
             atItem.label shouldBe "Default macro"
             atItem.snippet shouldBe "[macro] @dwj"
 
-            val insertRegMenu = jp.titze.intellij.helix.ui.HelixWhichKeyMenus.getMenu("C-r", editor)
+            val insertRegMenu = HelixWhichKeyMenus.getMenu("C-r", editor)
             insertRegMenu?.second?.any { it.key == "@" && it.snippet == "[macro] @dwj" }?.shouldBeTrue()
         } finally {
-            jp.titze.intellij.helix.register.HelixRegisterManager.clear()
+            HelixRegisterManager.clear()
             widget.dispose()
         }
     }
@@ -3511,5 +3547,370 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixCommandPopup.executeCommand("select-semantic-occurrences invalidscope", editor)
         caretModel.caretCount shouldBe 1
         caretModel.primaryCaret.hasSelection().shouldBeFalse()
+    }
+
+    fun testBufferPickerCollectFilterCloseAndSpaceRouting() {
+        val alphaFile = myFixture.configureByText("alpha.kt", "fun alpha() = 1").virtualFile
+        val betaFile = myFixture.configureByText("beta.kt", "fun beta() = 2").virtualFile
+        val activeEditor = myFixture.editor
+
+        // 1. Item filtering (filename, path, status, multi-token, fuzzy)
+        val mockOpenItem = BufferPickerItem(
+            file = betaFile,
+            fileName = "BetaService.kt",
+            relativePath = "src/service/BetaService.kt",
+            isOpen = true,
+            isCurrent = true,
+            isModified = true,
+            splitLabel = "active • split 1",
+        )
+        mockOpenItem.matches("").shouldBeTrue()
+        mockOpenItem.matches("beta").shouldBeTrue()
+        mockOpenItem.matches("src service").shouldBeTrue()
+        mockOpenItem.matches("split").shouldBeTrue()
+        mockOpenItem.matches("bsvc").shouldBeTrue()
+        mockOpenItem.matches("nonexistent").shouldBeFalse()
+
+        // 2. collectBuffers lists current file first, open buffers ahead of closed recent files
+        val fem = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project)
+        fem.openFile(alphaFile, false)
+        fem.openFile(betaFile, true)
+
+        val initialItems = HelixBufferPickerPopup.collectBuffers(project, activeEditor)
+        initialItems.shouldNotBeEmpty()
+        initialItems.first().file shouldBe betaFile
+        initialItems.first().isCurrent.shouldBeTrue()
+        initialItems.first().isOpen.shouldBeTrue()
+        initialItems.any { it.file == alphaFile && it.isOpen }.shouldBeTrue()
+
+        // Mark alpha doc modified -> collected item reflects isModified
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            val alphaDoc = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(alphaFile)!!
+            alphaDoc.setText("fun alpha() = 42")
+        }
+        val modifiedAlpha = HelixBufferPickerPopup.collectBuffers(project, activeEditor)
+            .first { it.file == alphaFile }
+        modifiedAlpha.isModified.shouldBeTrue()
+
+        // 3. closeBuffer delegates to bufferCloser hook and real closeFile updates open buffers
+        val closedViaHook = mutableListOf<String>()
+        HelixBufferPickerPopup.bufferCloser = { _, item -> closedViaHook.add(item.fileName) }
+        HelixBufferPickerPopup.closeBuffer(project, modifiedAlpha).shouldBeTrue()
+        closedViaHook shouldBe listOf(modifiedAlpha.fileName)
+
+        HelixBufferPickerPopup.bufferCloser = null
+        HelixBufferPickerPopup.closeBuffer(project, modifiedAlpha).shouldBeTrue()
+        fem.openFiles.contains(alphaFile).shouldBeFalse()
+
+        // 4. openSelectedBuffer delegates cleanly through fileOpener hook
+        val opened = mutableListOf<String>()
+        HelixBufferPickerPopup.fileOpener = { _, vf -> opened.add(vf.name) }
+        HelixBufferPickerPopup.openSelectedBuffer(activeEditor, alphaFile)
+        opened shouldBe listOf("alpha.kt")
+
+        // 5. space+b routing, runtime toggles, and dynamic Which-Key entry
+        val executedActions = mutableListOf<String>()
+        val originalExecutor = HelixActionDelegate.actionExecutor
+        try {
+            HelixActionDelegate.actionExecutor = { actionId, _ ->
+                executedActions.add(actionId)
+                true
+            }
+
+            // HELIX_NATIVE default
+            HelixKeyHandler.handleKey(' ', activeEditor)
+            HelixKeyHandler.handleKey('b', activeEditor).shouldBeTrue()
+            HelixBufferPickerPopup.isShowing.shouldBeTrue()
+            executedActions.isEmpty().shouldBeTrue()
+            HelixWhichKeyMenus.spaceItems.first { it.key == "b" }.intelliJAction shouldBe
+                "jp.titze.intellij.helix.bufferPicker"
+
+            // Toggle to IDE_RECENT_FILES via command palette
+            HelixBufferPickerPopup.isShowing = false
+            HelixCommandPopup.executeCommand("toggle-buffer-picker", activeEditor)
+            HelixSettings.instance.bufferPickerMode shouldBe HelixBufferPickerMode.IDE_RECENT_FILES
+            HelixWhichKeyMenus.spaceItems.first { it.key == "b" }.intelliJAction shouldBe "RecentFiles"
+
+            HelixKeyHandler.handleKey(' ', activeEditor)
+            HelixKeyHandler.handleKey('b', activeEditor).shouldBeTrue()
+            executedActions.last() shouldBe "RecentFiles"
+            HelixBufferPickerPopup.isShowing.shouldBeFalse()
+
+            // Set back to helix via :set and :set-buffer-picker-ide / -helix
+            HelixCommandPopup.executeCommand("set buffer-picker helix", activeEditor)
+            HelixSettings.instance.bufferPickerMode shouldBe HelixBufferPickerMode.HELIX_NATIVE
+            HelixCommandPopup.executeCommand("set-buffer-picker-ide", activeEditor)
+            HelixSettings.instance.bufferPickerMode shouldBe HelixBufferPickerMode.IDE_RECENT_FILES
+            HelixCommandPopup.executeCommand("set-buffer-picker-helix", activeEditor)
+            HelixSettings.instance.bufferPickerMode shouldBe HelixBufferPickerMode.HELIX_NATIVE
+        } finally {
+            HelixActionDelegate.actionExecutor = originalExecutor
+        }
+    }
+
+    fun testFileDiagnosticsPickerCollectSortJumpAndSpaceRouting() {
+        val code = """
+            fun demo() {
+                val infoLine = 1
+                val errorLine = missingSymbol
+                val warnLine = unusedVar
+            }
+        """.trimIndent()
+        myFixture.configureByText("DiagDemo.kt", code)
+        val editor = myFixture.editor
+        val doc = editor.document
+
+        // 1. Item filtering (message, severity, line:col, code preview, multi-token)
+        val sampleItem = FileDiagnosticItem(
+            severity = com.intellij.lang.annotation.HighlightSeverity.ERROR,
+            severityName = "error",
+            message = "Unresolved reference: missingSymbol",
+            line = 3,
+            column = 21,
+            startOffset = code.indexOf("missingSymbol"),
+            endOffset = code.indexOf("missingSymbol") + "missingSymbol".length,
+            codePreview = "val errorLine = missingSymbol",
+        )
+        sampleItem.matches("").shouldBeTrue()
+        sampleItem.matches("unresolved").shouldBeTrue()
+        sampleItem.matches("error 3:21").shouldBeTrue()
+        sampleItem.matches("errorLine").shouldBeTrue()
+        sampleItem.matches("doesNotExist").shouldBeFalse()
+
+        // 2. Empty file produces empty diagnostics list
+        HelixDiagnosticsPickerPopup.collectDiagnostics(editor).isEmpty().shouldBeTrue()
+
+        // 3. Add diagnostics of mixed severities and verify severity-descending then offset-ascending sort
+        val markup = editor.markupModel
+        fun addDiag(token: String, type: com.intellij.codeInsight.daemon.impl.HighlightInfoType, msg: String) {
+            val start = code.indexOf(token)
+            val end = start + token.length
+            val hl = markup.addRangeHighlighter(
+                start,
+                end,
+                com.intellij.openapi.editor.markup.HighlighterLayer.ERROR,
+                null,
+                com.intellij.openapi.editor.markup.HighlighterTargetArea.EXACT_RANGE,
+            )
+            hl.errorStripeTooltip = com.intellij.codeInsight.daemon.impl.HighlightInfo
+                .newHighlightInfo(type)
+                .range(start, end)
+                .descriptionAndTooltip(msg)
+                .create()
+        }
+
+        addDiag("infoLine", com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION, "Style hint")
+        addDiag("unusedVar", com.intellij.codeInsight.daemon.impl.HighlightInfoType.WARNING, "Unused variable")
+        addDiag("missingSymbol", com.intellij.codeInsight.daemon.impl.HighlightInfoType.ERROR, "Unresolved symbol")
+        // Duplicate at exact same range/message should be deduplicated
+        addDiag("missingSymbol", com.intellij.codeInsight.daemon.impl.HighlightInfoType.ERROR, "Unresolved symbol")
+
+        val collected = HelixDiagnosticsPickerPopup.collectDiagnostics(editor)
+        collected.map { it.severityName to it.message } shouldBe listOf(
+            "error" to "Unresolved symbol",
+            "warning" to "Unused variable",
+            "info" to "Style hint",
+        )
+        val firstDiag = collected.first()
+        firstDiag.line shouldBe doc.getLineNumber(code.indexOf("missingSymbol")) + 1
+        firstDiag.codePreview shouldBe "val errorLine = missingSymbol"
+
+        // 4. jumpToDiagnostic moves caret, records jump, exits SELECT mode
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        HelixStateManager.getOrCreate(editor).setMode(HelixMode.SELECT)
+        HelixDiagnosticsPickerPopup.jumpToDiagnostic(editor, collected[1])
+        editor.caretModel.offset shouldBe collected[1].startOffset
+        HelixStateManager.getOrCreate(editor).mode shouldBe HelixMode.NORMAL
+
+        // Also test diagnosticJumper hook
+        val jumped = mutableListOf<FileDiagnosticItem>()
+        HelixDiagnosticsPickerPopup.diagnosticJumper = { _, item -> jumped.add(item) }
+        HelixDiagnosticsPickerPopup.jumpToDiagnostic(editor, firstDiag)
+        jumped shouldBe listOf(firstDiag)
+
+        // 5. space+d / :diagnostics routing, space+D unchanged, toggles, Which-Key
+        val executedActions = mutableListOf<String>()
+        val originalExecutor = HelixActionDelegate.actionExecutor
+        try {
+            HelixActionDelegate.actionExecutor = { actionId, _ ->
+                executedActions.add(actionId)
+                true
+            }
+
+            // HELIX_NATIVE default on space+d and :diagnostics
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('d', editor).shouldBeTrue()
+            HelixDiagnosticsPickerPopup.isShowing.shouldBeTrue()
+            executedActions.isEmpty().shouldBeTrue()
+            HelixWhichKeyMenus.spaceItems.first { it.key == "d" }.intelliJAction shouldBe
+                "jp.titze.intellij.helix.diagnosticsPicker"
+
+            HelixDiagnosticsPickerPopup.isShowing = false
+            HelixCommandPopup.executeCommand("diagnostics", editor)
+            HelixDiagnosticsPickerPopup.isShowing.shouldBeTrue()
+
+            // space+D stays Workspace Diagnostics
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('D', editor).shouldBeTrue()
+            executedActions.last() shouldBe "ActivateProblemsViewToolWindow"
+
+            // Toggle to legacy IDE_ERROR_DESCRIPTION
+            HelixDiagnosticsPickerPopup.isShowing = false
+            HelixCommandPopup.executeCommand("toggle-diagnostics-picker", editor)
+            HelixSettings.instance.diagnosticsPickerMode shouldBe
+                HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+            HelixWhichKeyMenus.spaceItems.first { it.key == "d" }.intelliJAction shouldBe "ShowErrorDescription"
+
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('d', editor).shouldBeTrue()
+            executedActions.last() shouldBe "ShowErrorDescription"
+            HelixDiagnosticsPickerPopup.isShowing.shouldBeFalse()
+
+            // Switch back via :set and :set-diagnostics-picker-*
+            HelixCommandPopup.executeCommand("set diagnostics-picker helix", editor)
+            HelixSettings.instance.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.HELIX_NATIVE
+            HelixCommandPopup.executeCommand("set-diagnostics-picker-ide", editor)
+            HelixSettings.instance.diagnosticsPickerMode shouldBe
+                HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+            HelixCommandPopup.executeCommand("set-diagnostics-picker-helix", editor)
+            HelixSettings.instance.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.HELIX_NATIVE
+        } finally {
+            HelixActionDelegate.actionExecutor = originalExecutor
+        }
+    }
+
+    fun testWhichKeyTypedSelectionOpensDiagnosticsPickerCleanly() {
+        myFixture.configureByText("WhichKeyDiag.kt", "fun ok() = 1\n")
+        val editor = myFixture.editor
+        val state = HelixStateManager.getOrCreate(editor)
+
+        val (_, items) = HelixWhichKeyMenus.getMenu("space") ?: error("space menu missing")
+        val panel = HelixWhichKeyPopup.createWhichKeyPanel("Space Menu", items, editor)
+
+        // Simulate pressing Space first (which leaves pendingSequence = " ") and then typing 'd'
+        // directly into the focused Which-Key panel key listener (without IdeEventQueue lock).
+        HelixKeyHandler.handleKey(' ', editor)
+        state.pendingSequence shouldBe " "
+
+        val keyTyped = KeyEvent(
+            panel,
+            KeyEvent.KEY_TYPED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_UNDEFINED,
+            'd',
+        )
+        panel.keyListeners.forEach { it.keyTyped(keyTyped) }
+
+        keyTyped.isConsumed.shouldBeTrue()
+        state.pendingSequence.isEmpty().shouldBeTrue()
+        HelixDiagnosticsPickerPopup.isShowing.shouldBeTrue()
+    }
+
+    fun testFloatingPickerListsDisableExpandableOverflowPreventOverlapAndFitWholeRows() {
+        val sampleFile = myFixture.configureByText(
+            "HelixDiagnosticsPickerPopup.kt",
+            "class HelixDiagnosticsPickerPopup",
+        ).virtualFile
+
+        // 1. Buffer Picker list configuration, exact integer row sizing, and non-overlapping cell rendering
+        val longPathItem = BufferPickerItem(
+            file = sampleFile,
+            fileName = "HelixDiagnosticsPickerPopup.kt",
+            relativePath = "src/main/kotlin/jp/titze/intellij/helix/ui/HelixDiagnosticsPickerPopup.kt",
+            isOpen = true,
+            isCurrent = true,
+            isModified = true,
+            splitLabel = "active • split 1",
+        )
+        val rootItem = BufferPickerItem(
+            file = sampleFile,
+            fileName = "README.md",
+            relativePath = "README.md",
+            isOpen = true,
+            isCurrent = false,
+            isModified = false,
+            splitLabel = "open",
+        )
+        val bufferModel = CollectionListModel(listOf(longPathItem, rootItem))
+        val bufferList = HelixBufferPickerPopup.createBufferList(bufferModel)
+        val rowHeight = HelixListUI.configureFixedRowSizing(bufferList, 12)
+        val bufferScrollPane = HelixBufferPickerPopup.createBufferScrollPane(bufferList, rowHeight)
+
+        bufferList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        bufferList.scrollableTracksViewportWidth.shouldBeTrue()
+        bufferList.fixedCellHeight shouldBe rowHeight
+        val viewportPrefHeight = bufferScrollPane.preferredSize.height -
+            bufferScrollPane.insets.top -
+            bufferScrollPane.insets.bottom
+        (viewportPrefHeight % rowHeight) shouldBe 0
+
+        // Lay out at real popup viewport width and verify filename/path never overlap or exceed bounds
+        bufferList.setBounds(0, 0, 592, rowHeight * 12)
+        val longComp = bufferList.cellRenderer.getListCellRendererComponent(
+            bufferList,
+            longPathItem,
+            0,
+            false,
+            false,
+        ) as java.awt.Container
+        longComp.setBounds(0, 0, 592, rowHeight)
+        layoutRecursively(longComp)
+
+        val textPanel = longComp.getComponent(1) as java.awt.Container
+        val westDetails = textPanel.getComponent(0)
+        val pathLabel = textPanel.getComponent(1) as com.intellij.ui.components.JBLabel
+        (westDetails.x + westDetails.width <= pathLabel.x).shouldBeTrue()
+        (pathLabel.x + pathLabel.width <= textPanel.width).shouldBeTrue()
+        (pathLabel.text == longPathItem.relativePath).shouldBeFalse()
+
+        // Root files omit duplicate filename on the right
+        val rootComp = bufferList.cellRenderer.getListCellRendererComponent(
+            bufferList,
+            rootItem,
+            1,
+            false,
+            false,
+        ) as java.awt.Container
+        val rootTextPanel = rootComp.getComponent(1) as java.awt.Container
+        val rootPathLabel = rootTextPanel.getComponent(1) as com.intellij.ui.components.JBLabel
+        rootPathLabel.text shouldBe ""
+
+        // 2. Directory helper checks
+        HelixListUI.extractParentDirectory("README.md") shouldBe ""
+        HelixListUI.extractParentDirectory("src/main/kotlin/App.kt") shouldBe "src/main/kotlin"
+
+        // 3. Sister pickers also disable ExpandableItemsHandler and track viewport width
+        val dirList = HelixDirectoryFilePickerPopup.createFileList(
+            CollectionListModel(listOf(DirectoryFileItem(sampleFile, "a/b/c/File.kt", "File.kt"))),
+        )
+        dirList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        dirList.scrollableTracksViewportWidth.shouldBeTrue()
+
+        val diagList = HelixDiagnosticsPickerPopup.createDiagnosticsList(CollectionListModel(emptyList()))
+        diagList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        diagList.scrollableTracksViewportWidth.shouldBeTrue()
+        HelixListUI.configureFixedRowSizing(diagList, 12) shouldBe diagList.fixedCellHeight
+
+        val cmdList = HelixCommandPopup.createCommandList(CollectionListModel(HelixCommandPopup.COMMANDS))
+        cmdList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        cmdList.scrollableTracksViewportWidth.shouldBeTrue()
+
+        val regList = HelixRegistersPopup.createRegisterList(CollectionListModel(emptyList()))
+        regList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        regList.scrollableTracksViewportWidth.shouldBeTrue()
+
+        val macroList = HelixMacrosPopup.createMacroList(CollectionListModel(emptyList()))
+        macroList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        macroList.scrollableTracksViewportWidth.shouldBeTrue()
+    }
+
+    private fun layoutRecursively(container: java.awt.Container) {
+        container.doLayout()
+        for (child in container.components) {
+            if (child is java.awt.Container) {
+                layoutRecursively(child)
+            }
+        }
     }
 }

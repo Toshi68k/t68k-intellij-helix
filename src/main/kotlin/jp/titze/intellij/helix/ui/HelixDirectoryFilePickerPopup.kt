@@ -15,13 +15,12 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.action.HelixReadAction
 import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
@@ -36,7 +35,7 @@ import javax.swing.BoxLayout
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
-import javax.swing.ListSelectionModel
+import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
@@ -84,9 +83,11 @@ object HelixDirectoryFilePickerPopup {
     private val INPUT_BG get() = HelixTheme.INPUT_BG
 
     private const val POPUP_WIDTH = 580
-    private const val POPUP_HEIGHT = 400
+    private const val VISIBLE_ROWS = 12
     private const val PAGE_STEP = 6
     private const val MAX_SCAN_FILES = 1000
+    private const val CELL_GAP = 10
+    private const val TEXT_GAP = 6
 
     private val IGNORED_DIRS = setOf(
         ".git", ".idea", ".gradle", "build", "out", "target", "node_modules", ".svn", ".hg",
@@ -96,9 +97,15 @@ object HelixDirectoryFilePickerPopup {
     var isShowing: Boolean = false
         internal set
 
-    private class RoundedCardPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+    private class RoundedCardPanel(layout: java.awt.LayoutManager, private val targetWidth: Int = POPUP_WIDTH) :
+        JPanel(layout) {
         init {
             isOpaque = false
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val d = super.getPreferredSize()
+            return Dimension(JBUI.scale(targetWidth), d.height)
         }
 
         override fun paintComponent(g: Graphics) {
@@ -204,7 +211,6 @@ object HelixDirectoryFilePickerPopup {
 
         val mainPanel = RoundedCardPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(8)
-            preferredSize = Dimension(JBUI.scale(POPUP_WIDTH), JBUI.scale(POPUP_HEIGHT))
         }
 
         val textField = createSearchField()
@@ -217,11 +223,13 @@ object HelixDirectoryFilePickerPopup {
 
         val listModel = CollectionListModel(allItems)
         val list = createFileList(listModel)
-        list.prototypeCellValue = allItems.firstOrNull()
-        val scrollPane = JBScrollPane(list).apply {
-            border = JBUI.Borders.empty(4, 6)
-        }
-        HelixScrollBarUI.apply(scrollPane, list)
+        val rowHeight = HelixListUI.configureFixedRowSizing(list, VISIBLE_ROWS)
+        val scrollPane = HelixListUI.createSizedScrollPane(
+            list = list,
+            viewportWidth = JBUI.scale(POPUP_WIDTH - 28),
+            visibleRows = VISIBLE_ROWS,
+            rowHeight = rowHeight,
+        )
         mainPanel.add(scrollPane, BorderLayout.CENTER)
         mainPanel.add(createFooterPanel(), BorderLayout.SOUTH)
 
@@ -241,20 +249,21 @@ object HelixDirectoryFilePickerPopup {
             .createPopup()
 
         setupListeners(textField, list, listModel, allItems, popup, editor)
-        popup.showInBestPositionFor(editor)
+        popup.showCenteredInCurrentWindow(project)
     }
 
-    private fun createHeaderPanel(dirName: String, count: Int): JPanel = JPanel(BorderLayout()).apply {
+    private fun createHeaderPanel(dirName: String, count: Int): JPanel = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
         isOpaque = false
         val title = JBLabel(HelixBundle.message("popup.filePicker.header", dirName, count)).apply {
             font = JBUI.Fonts.label().deriveFont(Font.BOLD, JBUI.scaleFontSize(13f).toFloat())
             foreground = TITLE_COLOR
+            minimumSize = Dimension(0, 0)
         }
         val hint = JBLabel(HelixBundle.message("popup.filePicker.hint")).apply {
             font = JBUI.Fonts.smallFont()
             foreground = CANCEL_COLOR
         }
-        add(title, BorderLayout.WEST)
+        add(title, BorderLayout.CENTER)
         add(hint, BorderLayout.EAST)
     }
 
@@ -276,25 +285,23 @@ object HelixDirectoryFilePickerPopup {
         add(inputPanel, BorderLayout.CENTER)
     }
 
-    private fun createFileList(listModel: CollectionListModel<DirectoryFileItem>): JBList<DirectoryFileItem> {
-        val list = JBList(listModel)
-        list.selectionMode = ListSelectionModel.SINGLE_SELECTION
-        list.selectedIndex = 0
-        list.isOpaque = false
-        list.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        HelixListUI.install(list)
+    internal fun createFileList(listModel: CollectionListModel<DirectoryFileItem>): JBList<DirectoryFileItem> {
+        val list = HelixPopupList(listModel)
+        if (listModel.size > 0) {
+            list.selectedIndex = 0
+        }
         list.cellRenderer = createCellRenderer()
         return list
     }
 
     private fun createCellRenderer(): ListCellRenderer<DirectoryFileItem> =
         object : ListCellRenderer<DirectoryFileItem> {
-            private val cellPanel = object : JPanel(BorderLayout(JBUI.scale(10), 0)) {
+            private val cellPanel = object : JPanel(BorderLayout(JBUI.scale(CELL_GAP), 0)) {
                 var isSelectedRow = false
 
                 init {
                     isOpaque = false
-                    border = JBUI.Borders.empty(4, 8)
+                    border = JBUI.Borders.empty(4, 8, 4, 14)
                 }
 
                 override fun paintComponent(g: Graphics) {
@@ -310,25 +317,28 @@ object HelixDirectoryFilePickerPopup {
             }
 
             private val badge = KeycapBadge()
-            private val textPanel = JPanel(BorderLayout(JBUI.scale(6), 0)).apply { isOpaque = false }
+            private val textPanel = JPanel(BorderLayout(JBUI.scale(TEXT_GAP), 0)).apply { isOpaque = false }
             private val nameLabel = JBLabel().apply {
                 font = JBUI.Fonts.label().deriveFont(Font.BOLD, JBUI.scaleFontSize(12f).toFloat())
                 foreground = ITEM_TEXT_COLOR
             }
+            private val westDetails = JPanel().apply {
+                layout = BoxLayout(this, BoxLayout.X_AXIS)
+                isOpaque = false
+                minimumSize = Dimension(0, 0)
+                add(nameLabel)
+            }
             private val pathLabel = JBLabel().apply {
                 font = JBUI.Fonts.smallFont()
                 foreground = ITEM_PATH_COLOR
+                horizontalAlignment = SwingConstants.RIGHT
+                minimumSize = Dimension(0, 0)
             }
 
             init {
                 cellPanel.add(badge, BorderLayout.WEST)
-                val westDetails = JPanel().apply {
-                    layout = BoxLayout(this, BoxLayout.X_AXIS)
-                    isOpaque = false
-                    add(nameLabel)
-                }
                 textPanel.add(westDetails, BorderLayout.WEST)
-                textPanel.add(pathLabel, BorderLayout.EAST)
+                textPanel.add(pathLabel, BorderLayout.CENTER)
                 cellPanel.add(textPanel, BorderLayout.CENTER)
             }
 
@@ -344,7 +354,24 @@ object HelixDirectoryFilePickerPopup {
                     val ext = value.file.extension ?: "file"
                     badge.setText(ext)
                     nameLabel.text = value.fileName
-                    pathLabel.text = value.relativePath
+
+                    val dir = HelixListUI.extractParentDirectory(value.relativePath)
+                    val occupiedLeft = badge.preferredSize.width +
+                        JBUI.scale(CELL_GAP) +
+                        westDetails.preferredSize.width +
+                        JBUI.scale(TEXT_GAP)
+                    val availablePathWidth = HelixListUI.computeTrailingWidth(list, cellPanel, occupiedLeft, gapPx = 0)
+                    pathLabel.text = HelixListUI.fitDirectoryTail(
+                        dir,
+                        availablePathWidth,
+                        pathLabel.getFontMetrics(pathLabel.font),
+                    )
+                    cellPanel.toolTipText = value.relativePath
+                } else {
+                    badge.setText("kt")
+                    nameLabel.text = " "
+                    pathLabel.text = " "
+                    cellPanel.toolTipText = null
                 }
                 return cellPanel
             }
@@ -390,7 +417,9 @@ object HelixDirectoryFilePickerPopup {
             val selected = list.selectedValue
             popup.cancel()
             if (selected != null) {
-                openSelectedFile(editor, selected.file)
+                HelixReadAction.runWriteIntent {
+                    openSelectedFile(editor, selected.file)
+                }
             }
         }
 

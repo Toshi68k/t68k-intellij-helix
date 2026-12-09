@@ -32,6 +32,8 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
         settings.escapeMode = HelixEscapeMode.HELIX_STANDARD
         settings.macroRecordingMode = HelixMacroRecordingMode.HELIX_NATIVE
+        settings.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
+        settings.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
         settings.lineNumberMode = HelixLineNumberMode.IDE_DEFAULT
         settings.jumpListMaxEntries = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
         settings.promptHistoryMaxEntries = HelixSettings.DEFAULT_PROMPT_HISTORY_MAX_ENTRIES
@@ -70,6 +72,8 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.lineNavigationMode shouldBe HelixLineNavigationMode.HELIX_STANDARD
         settings.escapeMode shouldBe HelixEscapeMode.HELIX_STANDARD
         settings.macroRecordingMode shouldBe HelixMacroRecordingMode.HELIX_NATIVE
+        settings.bufferPickerMode shouldBe HelixBufferPickerMode.HELIX_NATIVE
+        settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.HELIX_NATIVE
         settings.jumpListMaxEntries shouldBe 100
         settings.promptHistoryMaxEntries shouldBe 100
         settings.colorTheme shouldBe HelixColorTheme.SYNC
@@ -858,15 +862,19 @@ class HelixSettingsTest : BasePlatformTestCase() {
         HelixUpgradeNotices.collectApplicable("0.10.1", "0.11.0", futureCatalog)
             .map { it.id } shouldBe listOf("escape-mode-stock-helix-0.11.0")
 
-        // Upgrading 0.11.0 -> 0.12.0 shows the 0.12.0 macro recording notice
+        // Upgrading 0.11.0 -> 0.12.0 shows the two 0.12.0 notices
         HelixUpgradeNotices.collectApplicable("0.11.0", "0.12.0", futureCatalog)
-            .map { it.id } shouldBe listOf("macro-recording-helix-native-0.12.0")
+            .map { it.id } shouldBe listOf(
+            "macro-recording-helix-native-0.12.0",
+            "pickers-helix-native-0.12.0",
+        )
 
-        // Upgrading directly from pre-tracking ("") -> 0.12.0 collects both real notices
+        // Upgrading directly from pre-tracking ("") -> 0.12.0 collects all three real notices
         HelixUpgradeNotices.collectApplicable("", "0.12.0", futureCatalog)
             .map { it.id } shouldBe listOf(
             "escape-mode-stock-helix-0.11.0",
             "macro-recording-helix-native-0.12.0",
+            "pickers-helix-native-0.12.0",
         )
 
         // Upgrading 0.12.0 -> 0.13.0 collects future notice
@@ -900,12 +908,14 @@ class HelixSettingsTest : BasePlatformTestCase() {
             settings.lastSeenVersion shouldBe "0.11.0"
             settings.drainPendingUpgradeNotices().isEmpty().shouldBeTrue()
 
-            // Upgrade 0.11.0 -> 0.12.0 queues only the 0.12.0 macro recording notice
+            // Upgrade 0.11.0 -> 0.12.0 queues the two 0.12.0 Helix-native notices
             HelixSettings.pluginVersionProvider = { "0.12.0" }
             settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
             settings.lastSeenVersion shouldBe "0.12.0"
-            settings.drainPendingUpgradeNotices().map { it.id } shouldBe
-                listOf("macro-recording-helix-native-0.12.0")
+            settings.drainPendingUpgradeNotices().map { it.id } shouldBe listOf(
+                "macro-recording-helix-native-0.12.0",
+                "pickers-helix-native-0.12.0",
+            )
         } finally {
             HelixSettings.pluginVersionProvider = originalProvider
         }
@@ -1025,7 +1035,52 @@ class HelixSettingsTest : BasePlatformTestCase() {
         }
     }
 
-    fun testMacroRecordingUpgradeNoticeGuardsAndLegacyAction() {
+    fun testBufferAndDiagnosticsPickerSettingsPanelAndPersistence() {
+        val settings = HelixSettings.instance
+        settings.bufferPickerMode shouldBe HelixBufferPickerMode.HELIX_NATIVE
+        settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.HELIX_NATIVE
+
+        val panel = HelixBehaviorPanel()
+        try {
+            panel.reset(settings)
+            panel.isModified(settings).shouldBeFalse()
+            panel.helixBufferPickerRadio?.isSelected shouldBe true
+            panel.ideRecentFilesPickerRadio?.isSelected shouldBe false
+            panel.helixDiagnosticsPickerRadio?.isSelected shouldBe true
+            panel.ideErrorDescriptionPickerRadio?.isSelected shouldBe false
+
+            panel.ideRecentFilesPickerRadio?.isSelected = true
+            panel.isModified(settings).shouldBeTrue()
+            panel.apply(settings)
+            settings.bufferPickerMode shouldBe HelixBufferPickerMode.IDE_RECENT_FILES
+            settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.HELIX_NATIVE
+            panel.isModified(settings).shouldBeFalse()
+
+            panel.ideErrorDescriptionPickerRadio?.isSelected = true
+            panel.isModified(settings).shouldBeTrue()
+            panel.apply(settings)
+            settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+            panel.isModified(settings).shouldBeFalse()
+
+            // Verify XML state round-trip preserves legacy picker selections
+            val savedState = settings.state
+            savedState.bufferPickerMode shouldBe HelixBufferPickerMode.IDE_RECENT_FILES.name
+            savedState.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION.name
+            settings.loadState(savedState)
+            settings.bufferPickerMode shouldBe HelixBufferPickerMode.IDE_RECENT_FILES
+            settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+
+            panel.helixBufferPickerRadio?.isSelected = true
+            panel.helixDiagnosticsPickerRadio?.isSelected = true
+            panel.apply(settings)
+            settings.bufferPickerMode shouldBe HelixBufferPickerMode.HELIX_NATIVE
+            settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.HELIX_NATIVE
+        } finally {
+            panel.disposeUIResources()
+        }
+    }
+
+    fun testHelixNative012UpgradeNoticeGuardsAndLegacyActions() {
         val originalProvider = HelixSettings.pluginVersionProvider
         val settings = HelixSettings.instance
         try {
@@ -1036,56 +1091,98 @@ class HelixSettingsTest : BasePlatformTestCase() {
                 true
             }
 
-            // 1. Default upgrade from 0.11.0 displays once and drains on first project
+            // 1. Default upgrade from 0.11.0 displays both 0.12.0 notices once and drains
             settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
             HelixUpgradeNotices.showPending(project)
-            displayed.map { it.id } shouldBe listOf("macro-recording-helix-native-0.12.0")
+            displayed.map { it.id } shouldBe listOf(
+                "macro-recording-helix-native-0.12.0",
+                "pickers-helix-native-0.12.0",
+            )
 
             displayed.clear()
             HelixUpgradeNotices.showPending(project)
             displayed.isEmpty().shouldBeTrue()
 
-            // 2. Skip if [keys.normal] Q or q is rebound in keymap
+            // 2. Remapping Q skips only macro notice; pickers notice still displays
             HelixKeymapManager.bind(HelixMode.NORMAL, "Q", "move_line_down")
             settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
             HelixUpgradeNotices.showPending(project)
-            displayed.isEmpty().shouldBeTrue()
+            displayed.map { it.id } shouldBe listOf("pickers-helix-native-0.12.0")
+            displayed.clear()
             HelixKeymapManager.resetToDefaults()
 
+            // 3. Remapping BOTH space b and space d skips only pickers notice; macro notice still displays
+            HelixKeymapManager.bind(HelixMode.NORMAL, "space b", "file_picker")
+            HelixKeymapManager.bind(HelixMode.NORMAL, "space d", "file_picker")
+            settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
+            HelixUpgradeNotices.showPending(project)
+            displayed.map { it.id } shouldBe listOf("macro-recording-helix-native-0.12.0")
+            displayed.clear()
+            HelixKeymapManager.resetToDefaults()
+
+            // 4. Skip both if keymaps remapped or already switched to legacy
             HelixKeymapManager.bind(HelixMode.NORMAL, "q", "move_line_up")
+            HelixKeymapManager.bind(HelixMode.NORMAL, "space b", "file_picker")
+            HelixKeymapManager.bind(HelixMode.NORMAL, "space d", "file_picker")
             settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
             HelixUpgradeNotices.showPending(project)
             displayed.isEmpty().shouldBeTrue()
             HelixKeymapManager.resetToDefaults()
 
-            // 3. Skip if user already selected IDE_ACTION_MACRO
             settings.loadState(
                 HelixSettingsState().apply {
                     lastSeenVersion = "0.11.0"
                     macroRecordingMode = HelixMacroRecordingMode.IDE_ACTION_MACRO.name
+                    bufferPickerMode = HelixBufferPickerMode.IDE_RECENT_FILES.name
+                    diagnosticsPickerMode = HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION.name
                 },
             )
             HelixUpgradeNotices.showPending(project)
             displayed.isEmpty().shouldBeTrue()
 
-            // 4. Action button switches macroRecordingMode to IDE_ACTION_MACRO and expires notification
+            // 5. Each notice offers 2 clean inline actions; clicking opt-out updates only its own settings
             settings.loadState(HelixSettingsState().apply { lastSeenVersion = "0.11.0" })
             HelixUpgradeNotices.showPending(project)
-            val notice = displayed.single()
-            val fakeNotification = Notification(
+            val macroNotice = displayed[0]
+            val pickersNotice = displayed[1]
+
+            val macroNotification = Notification(
                 HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
-                notice.title(),
-                notice.content(),
+                macroNotice.title(),
+                macroNotice.content(),
                 NotificationType.INFORMATION,
             )
-            val actions = notice.createActions(project, fakeNotification)
-            actions.size shouldBe 2
-            val actionEvent = TestActionEvent.createTestEvent { dataId ->
-                if (Notification.KEY.`is`(dataId)) fakeNotification else null
+            val macroActions = macroNotice.createActions(project, macroNotification)
+            macroActions.map { it.templatePresentation.text } shouldBe listOf(
+                HelixBundle.message("notification.upgrade.macroRecording.action.ide"),
+                HelixBundle.message("notification.upgrade.macroRecording.action.settings"),
+            )
+            val macroEvent = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) macroNotification else null
             }
-            actions.first().actionPerformed(actionEvent)
+            macroActions.first().actionPerformed(macroEvent)
             settings.macroRecordingMode shouldBe HelixMacroRecordingMode.IDE_ACTION_MACRO
-            fakeNotification.isExpired.shouldBeTrue()
+            settings.bufferPickerMode shouldBe HelixBufferPickerMode.HELIX_NATIVE
+            macroNotification.isExpired.shouldBeTrue()
+
+            val pickersNotification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                pickersNotice.title(),
+                pickersNotice.content(),
+                NotificationType.INFORMATION,
+            )
+            val pickersActions = pickersNotice.createActions(project, pickersNotification)
+            pickersActions.map { it.templatePresentation.text } shouldBe listOf(
+                HelixBundle.message("notification.upgrade.pickers012.action.ide"),
+                HelixBundle.message("notification.upgrade.pickers012.action.settings"),
+            )
+            val pickersEvent = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) pickersNotification else null
+            }
+            pickersActions.first().actionPerformed(pickersEvent)
+            settings.bufferPickerMode shouldBe HelixBufferPickerMode.IDE_RECENT_FILES
+            settings.diagnosticsPickerMode shouldBe HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+            pickersNotification.isExpired.shouldBeTrue()
         } finally {
             HelixSettings.pluginVersionProvider = originalProvider
             HelixUpgradeNotices.notificationDisplayer = null

@@ -11,11 +11,11 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixActionDelegate
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.macro.HelixMacroItem
 import jp.titze.intellij.helix.macro.HelixMacroManager
 import java.awt.BorderLayout
@@ -36,7 +36,6 @@ import javax.swing.JButton
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
-import javax.swing.ListSelectionModel
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
@@ -59,13 +58,19 @@ object HelixMacrosPopup {
     private val INPUT_BG get() = HelixTheme.INPUT_BG
 
     private const val POPUP_WIDTH = 560
-    private const val POPUP_HEIGHT = 400
+    private const val VISIBLE_ROWS = 7
     private const val PREVIEW_MAX_CHARS = 64
     private const val PAGE_STEP = 6
 
-    private class RoundedCardPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+    private class RoundedCardPanel(layout: java.awt.LayoutManager, private val targetWidth: Int = POPUP_WIDTH) :
+        JPanel(layout) {
         init {
             isOpaque = false
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val d = super.getPreferredSize()
+            return Dimension(JBUI.scale(targetWidth), d.height)
         }
 
         override fun paintComponent(g: Graphics) {
@@ -121,7 +126,7 @@ object HelixMacrosPopup {
     }
 
     fun show(editor: Editor) {
-        if (editor.project == null) return
+        val project = editor.project ?: return
         val app = ApplicationManager.getApplication()
         if (app != null && (app.isUnitTestMode || app.isHeadlessEnvironment)) return
         if (app != null && !app.isDispatchThread) {
@@ -132,7 +137,6 @@ object HelixMacrosPopup {
         val allItems = HelixMacroManager.getAllMacros()
         val mainPanel = RoundedCardPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(8)
-            preferredSize = Dimension(JBUI.scale(POPUP_WIDTH), JBUI.scale(POPUP_HEIGHT))
         }
 
         val textField = createSearchField()
@@ -145,12 +149,13 @@ object HelixMacrosPopup {
 
         val listModel = CollectionListModel(allItems)
         val list = createMacroList(listModel)
-        list.prototypeCellValue = allItems.firstOrNull()
-        val scrollPane = JBScrollPane(list).apply {
-            border = JBUI.Borders.empty(4, 6)
-            horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-        }
-        HelixScrollBarUI.apply(scrollPane, list)
+        val rowHeight = HelixListUI.configureFixedRowSizing(list, VISIBLE_ROWS)
+        val scrollPane = HelixListUI.createSizedScrollPane(
+            list = list,
+            viewportWidth = JBUI.scale(POPUP_WIDTH - 28),
+            visibleRows = VISIBLE_ROWS,
+            rowHeight = rowHeight,
+        )
         mainPanel.add(scrollPane, BorderLayout.CENTER)
 
         val feedbackLabel = JBLabel("").apply {
@@ -181,7 +186,7 @@ object HelixMacrosPopup {
             .createPopup()
 
         setupListeners(textField, list, listModel, allItems, copyButton, feedbackLabel, popup, editor)
-        popup.showInBestPositionFor(editor)
+        popup.showCenteredInCurrentWindow(project)
     }
 
     private fun createHeaderPanel(count: Int): JPanel = JPanel(BorderLayout()).apply {
@@ -216,13 +221,11 @@ object HelixMacrosPopup {
         add(inputPanel, BorderLayout.CENTER)
     }
 
-    private fun createMacroList(listModel: CollectionListModel<HelixMacroItem>): JBList<HelixMacroItem> {
-        val list = JBList(listModel)
-        list.selectionMode = ListSelectionModel.SINGLE_SELECTION
-        list.selectedIndex = 0
-        list.isOpaque = false
-        list.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        HelixListUI.install(list)
+    internal fun createMacroList(listModel: CollectionListModel<HelixMacroItem>): JBList<HelixMacroItem> {
+        val list = HelixPopupList(listModel)
+        if (listModel.size > 0) {
+            list.selectedIndex = 0
+        }
         list.cellRenderer = createCellRenderer()
         return list
     }
@@ -232,7 +235,7 @@ object HelixMacrosPopup {
             var isSelectedRow = false
             init {
                 isOpaque = false
-                border = JBUI.Borders.empty(4, 8)
+                border = JBUI.Borders.empty(4, 8, 4, 14)
             }
 
             override fun paintComponent(g: Graphics) {
@@ -252,10 +255,11 @@ object HelixMacrosPopup {
             isOpaque = false
         }
 
-        private val topRow = JPanel(BorderLayout()).apply { isOpaque = false }
+        private val topRow = JPanel(BorderLayout(JBUI.scale(8), 0)).apply { isOpaque = false }
         private val nameLabel = JBLabel().apply {
             font = JBUI.Fonts.label().deriveFont(Font.BOLD)
             foreground = ITEM_TEXT_COLOR
+            minimumSize = Dimension(0, 0)
         }
         private val tagLabel = JBLabel().apply {
             font = JBUI.Fonts.smallFont()
@@ -266,12 +270,13 @@ object HelixMacrosPopup {
         private val snippetLabel = JBLabel().apply {
             font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11.5f))
             foreground = ITEM_SNIPPET_COLOR
+            minimumSize = Dimension(0, 0)
         }
 
         init {
-            topRow.add(nameLabel, BorderLayout.WEST)
+            topRow.add(nameLabel, BorderLayout.CENTER)
             topRow.add(tagLabel, BorderLayout.EAST)
-            bottomRow.add(snippetLabel, BorderLayout.WEST)
+            bottomRow.add(snippetLabel, BorderLayout.CENTER)
 
             textContainer.add(topRow, BorderLayout.NORTH)
             textContainer.add(bottomRow, BorderLayout.CENTER)
@@ -302,6 +307,13 @@ object HelixMacrosPopup {
                 } else {
                     preview
                 }
+                cellPanel.toolTipText = value.previewText
+            } else {
+                badge.setText("a")
+                nameLabel.text = " "
+                tagLabel.text = " "
+                snippetLabel.text = " "
+                cellPanel.toolTipText = null
             }
             return cellPanel
         }
@@ -341,13 +353,17 @@ object HelixMacrosPopup {
             val selected = list.selectedValue
             popup.cancel()
             if (selected != null) {
-                HelixMacroManager.playMacro(selected, count = 1, editor = editor)
+                HelixReadAction.runWriteIntent {
+                    HelixMacroManager.playMacro(selected, count = 1, editor = editor)
+                }
             }
         }
 
         val openEditMacros = {
             popup.cancel()
-            HelixActionDelegate.executeAction("EditMacros", editor)
+            HelixReadAction.runWriteIntent {
+                HelixActionDelegate.executeAction("EditMacros", editor)
+            }
             Unit
         }
 

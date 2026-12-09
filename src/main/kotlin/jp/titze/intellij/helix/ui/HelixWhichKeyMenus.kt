@@ -15,6 +15,8 @@ import jp.titze.intellij.helix.keymap.HelixKeymapNode
 import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterItem
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixBufferPickerMode
+import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -33,54 +35,71 @@ data class WhichKeyItem(
 
 object HelixWhichKeyMenus {
 
-    val spaceItems = listOf(
-        WhichKeyItem("b", "Buffer / Tab picker", "buffer_picker", "RecentFiles"),
-        WhichKeyItem("B", "Recent locations picker", "recent_locations", "RecentLocations"),
-        WhichKeyItem("f", "File picker", "file_picker", "GotoFile"),
-        WhichKeyItem("F", "Current dir file picker", "file_picker_in_current_directory"),
-        WhichKeyItem("e", "File explorer", "file_explorer", "ActivateProjectToolWindow"),
-        WhichKeyItem(
-            "E",
-            "Buffer directory explorer",
-            "file_explorer_buffer",
-            "SelectInProjectView",
-        ),
-        WhichKeyItem(".", "Buffer directory explorer", "buffer_dir_picker", "SelectInProjectView"),
-        WhichKeyItem("g", "Changed file picker", "changed_file_picker", "ActivateVersionControlToolWindow"),
-        WhichKeyItem("/", "Global search", "global_search", "FindInPath"),
-        WhichKeyItem("s", "Symbol picker", "symbol_picker", "FileStructurePopup"),
-        WhichKeyItem("S", "Workspace symbol picker", "workspace_symbol_picker", "GotoSymbol"),
-        WhichKeyItem("d", "Diagnostics picker", "diagnostics_picker", "ShowErrorDescription"),
-        WhichKeyItem("D", "Workspace diagnostics", "workspace_diagnostics", "ActivateProblemsViewToolWindow"),
-        WhichKeyItem("j", "Jumplist picker", "jumplist_picker"),
-        WhichKeyItem("a", "Code action", "code_action", "ShowIntentionActions"),
-        WhichKeyItem("r", "Rename symbol", "rename_symbol", "RenameElement"),
-        WhichKeyItem("m", "Refactor menu", "refactor_menu", isSubmenu = true),
-        WhichKeyItem("t", "Test menu", "test_menu", isSubmenu = true),
-        WhichKeyItem("v", "VCS / Git menu", "vcs_menu", isSubmenu = true),
-        WhichKeyItem("c", "Toggle line comment", "toggle_comments", "CommentByLineComment"),
-        WhichKeyItem("C", "Toggle block comment", "toggle_block_comments", "CommentByBlockComment"),
-        WhichKeyItem("h", "Select references", "select_references", "FindUsages"),
-        WhichKeyItem("'", "Last picker", "last_picker"),
-        WhichKeyItem("w", "Window mode", "window_mode", isSubmenu = true),
-        WhichKeyItem(
-            "W",
-            "Tool window switcher",
-            "toolwindow_switcher",
-            "jp.titze.intellij.helix.toolWindowSwitcher",
-            isSubmenu = true,
-        ),
-        WhichKeyItem("y", "Yank to clipboard", "yank_to_clipboard"),
-        WhichKeyItem("Y", "Yank main selection", "yank_main_selection_to_clipboard"),
-        WhichKeyItem("p", "Paste clipboard after", "paste_clipboard_after"),
-        WhichKeyItem("P", "Paste clipboard before", "paste_clipboard_before"),
-        WhichKeyItem("R", "Replace with clipboard", "replace_clipboard"),
-        WhichKeyItem("k", "Hover / Documentation", "hover", "QuickJavaDoc"),
-        WhichKeyItem("G", "Debug (DAP) menu", "dap", isSubmenu = true),
-        WhichKeyItem("1-5", "Quick slots 1–5", "harpoon_quick_jump"),
-        WhichKeyItem("H", "Harpoon / Quick slots", "harpoon_menu", isSubmenu = true),
-        WhichKeyItem("?", "Command palette", "command_palette", "GotoAction"),
-    )
+    val spaceItems: List<WhichKeyItem>
+        get() {
+            val isHelixBufferPicker =
+                HelixSettings.instance.bufferPickerMode == HelixBufferPickerMode.HELIX_NATIVE
+            val (bDesc, bAction) = if (isHelixBufferPicker) {
+                "Buffer / Tab picker" to "jp.titze.intellij.helix.bufferPicker"
+            } else {
+                "Recent files (legacy)" to "RecentFiles"
+            }
+            val isHelixDiagnosticsPicker =
+                HelixSettings.instance.diagnosticsPickerMode == HelixDiagnosticsPickerMode.HELIX_NATIVE
+            val (dDesc, dAction) = if (isHelixDiagnosticsPicker) {
+                "Diagnostics picker" to "jp.titze.intellij.helix.diagnosticsPicker"
+            } else {
+                "Diagnostic at caret (legacy)" to "ShowErrorDescription"
+            }
+            return listOf(
+                WhichKeyItem("b", bDesc, "buffer_picker", bAction),
+                WhichKeyItem("B", "Recent locations picker", "recent_locations", "RecentLocations"),
+                WhichKeyItem("f", "File picker", "file_picker", "GotoFile"),
+                WhichKeyItem("F", "Current dir file picker", "file_picker_in_current_directory"),
+                WhichKeyItem("e", "File explorer", "file_explorer", "ActivateProjectToolWindow"),
+                WhichKeyItem(
+                    "E",
+                    "Buffer directory explorer",
+                    "file_explorer_buffer",
+                    "SelectInProjectView",
+                ),
+                WhichKeyItem(".", "Buffer directory explorer", "buffer_dir_picker", "SelectInProjectView"),
+                WhichKeyItem("g", "Changed file picker", "changed_file_picker", "ActivateVersionControlToolWindow"),
+                WhichKeyItem("/", "Global search", "global_search", "FindInPath"),
+                WhichKeyItem("s", "Symbol picker", "symbol_picker", "FileStructurePopup"),
+                WhichKeyItem("S", "Workspace symbol picker", "workspace_symbol_picker", "GotoSymbol"),
+                WhichKeyItem("d", dDesc, "diagnostics_picker", dAction),
+                WhichKeyItem("D", "Workspace diagnostics", "workspace_diagnostics", "ActivateProblemsViewToolWindow"),
+                WhichKeyItem("j", "Jumplist picker", "jumplist_picker"),
+                WhichKeyItem("a", "Code action", "code_action", "ShowIntentionActions"),
+                WhichKeyItem("r", "Rename symbol", "rename_symbol", "RenameElement"),
+                WhichKeyItem("m", "Refactor menu", "refactor_menu", isSubmenu = true),
+                WhichKeyItem("t", "Test menu", "test_menu", isSubmenu = true),
+                WhichKeyItem("v", "VCS / Git menu", "vcs_menu", isSubmenu = true),
+                WhichKeyItem("c", "Toggle line comment", "toggle_comments", "CommentByLineComment"),
+                WhichKeyItem("C", "Toggle block comment", "toggle_block_comments", "CommentByBlockComment"),
+                WhichKeyItem("h", "Select references", "select_references", "FindUsages"),
+                WhichKeyItem("'", "Last picker", "last_picker"),
+                WhichKeyItem("w", "Window mode", "window_mode", isSubmenu = true),
+                WhichKeyItem(
+                    "W",
+                    "Tool window switcher",
+                    "toolwindow_switcher",
+                    "jp.titze.intellij.helix.toolWindowSwitcher",
+                    isSubmenu = true,
+                ),
+                WhichKeyItem("y", "Yank to clipboard", "yank_to_clipboard"),
+                WhichKeyItem("Y", "Yank main selection", "yank_main_selection_to_clipboard"),
+                WhichKeyItem("p", "Paste clipboard after", "paste_clipboard_after"),
+                WhichKeyItem("P", "Paste clipboard before", "paste_clipboard_before"),
+                WhichKeyItem("R", "Replace with clipboard", "replace_clipboard"),
+                WhichKeyItem("k", "Hover / Documentation", "hover", "QuickJavaDoc"),
+                WhichKeyItem("G", "Debug (DAP) menu", "dap", isSubmenu = true),
+                WhichKeyItem("1-5", "Quick slots 1–5", "harpoon_quick_jump"),
+                WhichKeyItem("H", "Harpoon / Quick slots", "harpoon_menu", isSubmenu = true),
+                WhichKeyItem("?", "Command palette", "command_palette", "GotoAction"),
+            )
+        }
 
     val gotoItems: List<WhichKeyItem>
         get() {

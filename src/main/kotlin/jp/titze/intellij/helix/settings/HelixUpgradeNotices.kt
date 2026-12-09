@@ -38,10 +38,13 @@ object HelixUpgradeNotices {
 
     const val NOTIFICATION_GROUP_ID = "Helix Keymap"
     private const val ESCAPE_NOTICE_TARGET_VERSION = "0.11.0"
-    private const val MACRO_NOTICE_TARGET_VERSION = "0.12.0"
+    private const val HELIX_NATIVE_012_VERSION = "0.12.0"
     private val ESC_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("esc") }
     private val UPPER_Q_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("Q") }
     private val LOWER_Q_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("q") }
+    private val SPACE_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("space") }
+    private val LOWER_B_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("b") }
+    private val LOWER_D_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("d") }
 
     internal var notificationDisplayer: ((Project, HelixUpgradeNotice) -> Boolean)? = null
 
@@ -56,11 +59,19 @@ object HelixUpgradeNotices {
         ),
         HelixUpgradeNotice(
             id = "macro-recording-helix-native-0.12.0",
-            showIfLowerThan = MACRO_NOTICE_TARGET_VERSION,
+            showIfLowerThan = HELIX_NATIVE_012_VERSION,
             title = { HelixBundle.message("notification.upgrade.macroRecording.title") },
             content = { HelixBundle.message("notification.upgrade.macroRecording.content") },
             shouldShow = ::shouldShowMacroRecordingNotice,
             createActions = ::createMacroRecordingActions,
+        ),
+        HelixUpgradeNotice(
+            id = "pickers-helix-native-0.12.0",
+            showIfLowerThan = HELIX_NATIVE_012_VERSION,
+            title = { HelixBundle.message("notification.upgrade.pickers012.title") },
+            content = { HelixBundle.message("notification.upgrade.pickers012.content") },
+            shouldShow = ::shouldShowPickersNotice,
+            createActions = ::createPickersActions,
         ),
     )
 
@@ -81,6 +92,21 @@ object HelixUpgradeNotices {
         val usesReplay = replayLeaf is HelixKeymapResult.Leaf && replayLeaf.command == "replay_macro"
         return usesRecord && usesReplay
     }
+
+    private fun isBufferPickerEligible(project: Project): Boolean {
+        if (HelixSettings.instance.bufferPickerMode != HelixBufferPickerMode.HELIX_NATIVE) return false
+        val leaf = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(SPACE_STROKE, LOWER_B_STROKE), project)
+        return leaf is HelixKeymapResult.Leaf && leaf.command == "buffer_picker"
+    }
+
+    private fun isDiagnosticsPickerEligible(project: Project): Boolean {
+        if (HelixSettings.instance.diagnosticsPickerMode != HelixDiagnosticsPickerMode.HELIX_NATIVE) return false
+        val leaf = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(SPACE_STROKE, LOWER_D_STROKE), project)
+        return leaf is HelixKeymapResult.Leaf && leaf.command == "diagnostics_picker"
+    }
+
+    private fun shouldShowPickersNotice(project: Project): Boolean =
+        isBufferPickerEligible(project) || isDiagnosticsPickerEligible(project)
 
     private fun createEscapeModeActions(project: Project, notification: Notification): List<AnAction> = listOf(
         NotificationAction.createSimpleExpiring(
@@ -113,6 +139,29 @@ object HelixUpgradeNotices {
         },
         createOpenBehaviorSettingsAction(
             HelixBundle.message("notification.upgrade.macroRecording.action.settings"),
+            project,
+            notification,
+        ),
+    )
+
+    private fun createPickersActions(project: Project, notification: Notification): List<AnAction> = listOf(
+        NotificationAction.createSimpleExpiring(
+            HelixBundle.message("notification.upgrade.pickers012.action.ide"),
+        ) {
+            if (isBufferPickerEligible(project)) {
+                HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.IDE_RECENT_FILES
+            }
+            if (isDiagnosticsPickerEligible(project)) {
+                HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+            }
+            notification.expire()
+            if (!project.isDisposed) {
+                WindowManager.getInstance().getStatusBar(project)?.info =
+                    HelixBundle.message("notification.upgrade.pickers012.switched")
+            }
+        },
+        createOpenBehaviorSettingsAction(
+            HelixBundle.message("notification.upgrade.pickers012.action.settings"),
             project,
             notification,
         ),
@@ -175,7 +224,11 @@ object HelixUpgradeNotices {
 
     private fun displayBalloon(project: Project, notice: HelixUpgradeNotice) {
         val group = NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP_ID) ?: return
-        val notification = group.createNotification(notice.title(), notice.content(), NotificationType.INFORMATION)
+        val notification = group.createNotification(
+            notice.title(),
+            notice.content(),
+            NotificationType.INFORMATION,
+        )
         notice.createActions(project, notification).forEach { action ->
             notification.addAction(action)
         }

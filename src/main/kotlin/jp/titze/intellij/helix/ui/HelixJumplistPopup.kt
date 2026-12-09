@@ -8,16 +8,14 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.jumplist.HelixJumpEntry
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
@@ -33,7 +31,7 @@ import javax.swing.BoxLayout
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListCellRenderer
-import javax.swing.ListSelectionModel
+import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
@@ -57,6 +55,9 @@ data class JumpListItem(val originalIndex: Int, val entry: HelixJumpEntry, val i
 
 object HelixJumplistPopup {
 
+    private const val POPUP_WIDTH = 560
+    private const val VISIBLE_ROWS = 10
+
     private val CARD_BG get() = HelixTheme.CARD_BG
     private val CARD_BORDER get() = HelixTheme.CARD_BORDER
     private val TITLE_COLOR get() = HelixTheme.TITLE_COLOR
@@ -74,9 +75,15 @@ object HelixJumplistPopup {
     private val HOVER_BG get() = HelixTheme.HOVER_BG
     private val INPUT_BG get() = HelixTheme.INPUT_BG
 
-    private class RoundedCardPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+    private class RoundedCardPanel(layout: java.awt.LayoutManager, private val targetWidth: Int = POPUP_WIDTH) :
+        JPanel(layout) {
         init {
             isOpaque = false
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val d = super.getPreferredSize()
+            return Dimension(JBUI.scale(targetWidth), d.height)
         }
 
         override fun paintComponent(g: Graphics) {
@@ -198,13 +205,8 @@ object HelixJumplistPopup {
 
         val listModel = CollectionListModel(items)
 
-        val list = JBList(listModel)
-        list.selectionMode = ListSelectionModel.SINGLE_SELECTION
+        val list = HelixPopupList(listModel)
         list.selectedIndex = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
-        list.isOpaque = false
-        list.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        HelixListUI.install(list)
-        list.prototypeCellValue = items.firstOrNull()
 
         list.cellRenderer = object : ListCellRenderer<JumpListItem> {
             private val cellPanel = object : JPanel(BorderLayout(JBUI.scale(10), 0)) {
@@ -212,7 +214,7 @@ object HelixJumplistPopup {
 
                 init {
                     isOpaque = false
-                    border = JBUI.Borders.empty(4, 8)
+                    border = JBUI.Borders.empty(4, 8, 4, 14)
                 }
 
                 override fun paintComponent(g: Graphics) {
@@ -240,6 +242,8 @@ object HelixJumplistPopup {
             private val snippetLabel = JBLabel().apply {
                 font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11.5f))
                 foreground = ITEM_SNIPPET_COLOR
+                horizontalAlignment = SwingConstants.RIGHT
+                minimumSize = Dimension(0, 0)
             }
 
             init {
@@ -247,12 +251,13 @@ object HelixJumplistPopup {
                 val westDetails = JPanel().apply {
                     layout = BoxLayout(this, BoxLayout.X_AXIS)
                     isOpaque = false
+                    minimumSize = Dimension(0, 0)
                     add(fileLabel)
                     add(Box.createHorizontalStrut(JBUI.scale(6)))
                     add(pathLabel)
                 }
                 textPanel.add(westDetails, BorderLayout.WEST)
-                textPanel.add(snippetLabel, BorderLayout.EAST)
+                textPanel.add(snippetLabel, BorderLayout.CENTER)
                 cellPanel.add(textPanel, BorderLayout.CENTER)
             }
 
@@ -276,19 +281,26 @@ object HelixJumplistPopup {
                     } else {
                         value.entry.previewText
                     }
+                    cellPanel.toolTipText = "${value.entry.virtualFile.path}:${value.entry.line}"
+                } else {
+                    badge.update("  1:1", false)
+                    fileLabel.text = " "
+                    pathLabel.text = ""
+                    snippetLabel.text = " "
+                    cellPanel.toolTipText = null
                 }
                 return cellPanel
             }
         }
 
-        val scrollPane = JBScrollPane(list).apply {
-            border = JBUI.Borders.empty(4, 6)
-            horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-        }
-        HelixScrollBarUI.apply(scrollPane, list)
+        val rowHeight = HelixListUI.configureFixedRowSizing(list, VISIBLE_ROWS)
+        val scrollPane = HelixListUI.createSizedScrollPane(
+            list = list,
+            viewportWidth = JBUI.scale(POPUP_WIDTH - 28),
+            visibleRows = VISIBLE_ROWS,
+            rowHeight = rowHeight,
+        )
         mainPanel.add(scrollPane, BorderLayout.CENTER)
-
-        mainPanel.preferredSize = Dimension(JBUI.scale(560), JBUI.scale(380))
 
         val popup = JBPopupFactory.getInstance()
             .createComponentPopupBuilder(mainPanel, textField)
@@ -323,7 +335,9 @@ object HelixJumplistPopup {
             val selected = list.selectedValue
             popup.cancel()
             if (selected != null) {
-                jumpService.jumpTo(selected.originalIndex)
+                HelixReadAction.runWriteIntent {
+                    jumpService.jumpTo(selected.originalIndex)
+                }
             }
         }
 

@@ -8,9 +8,14 @@ import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.harpoon.HelixHarpoonService
+import jp.titze.intellij.helix.settings.HelixBufferPickerMode
+import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
+import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher
+import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
+import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 
@@ -38,10 +43,7 @@ internal object HelixSpaceKeymap {
                 true
             }
 
-            'b' -> {
-                HelixKeyHandler.recordJump(editor)
-                HelixActionDelegate.executeAction("RecentFiles", editor)
-            }
+            'b' -> openBufferPicker(editor)
 
             'B' -> {
                 HelixKeyHandler.recordJump(editor)
@@ -68,7 +70,7 @@ internal object HelixSpaceKeymap {
                 HelixActionDelegate.executeAction("GotoSymbol", editor)
             }
 
-            'd' -> HelixActionDelegate.executeAction("ShowErrorDescription", editor)
+            'd' -> openDiagnosticsPicker(editor)
 
             'D' -> HelixActionDelegate.executeAction("ActivateProblemsViewToolWindow", editor)
 
@@ -198,4 +200,22 @@ internal object HelixSpaceKeymap {
 
         else -> false
     }
+
+    private fun openBufferPicker(editor: Editor): Boolean {
+        HelixKeyHandler.recordJump(editor)
+        return if (HelixSettings.instance.bufferPickerMode == HelixBufferPickerMode.HELIX_NATIVE) {
+            HelixBufferPickerPopup.show(editor)
+            true
+        } else {
+            HelixActionDelegate.executeAction("RecentFiles", editor)
+        }
+    }
+
+    private fun openDiagnosticsPicker(editor: Editor): Boolean =
+        if (HelixSettings.instance.diagnosticsPickerMode == HelixDiagnosticsPickerMode.HELIX_NATIVE) {
+            HelixDiagnosticsPickerPopup.show(editor)
+            true
+        } else {
+            HelixActionDelegate.executeAction("ShowErrorDescription", editor)
+        }
 }

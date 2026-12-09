@@ -16,6 +16,7 @@ import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretUtils
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixRegexActions
 import jp.titze.intellij.helix.action.HelixRegexPreviewKind
 import jp.titze.intellij.helix.action.HelixRegexPreviewResult
@@ -274,22 +275,24 @@ object HelixSelectRegexPopup {
 
         fun runPreviewUpdate() {
             if (popup.isDisposed || editor.isDisposed) return
-            val query = textField.text
-            if (query == lastQuery) return
-            lastQuery = query
-            if (query.isEmpty()) {
-                HelixRegexPreviewHighlighter.clear(editor)
-                statusLabel.text = HelixBundle.message("popup.selectRegex.hint.typePattern")
-                statusLabel.foreground = HINT_FG
-                return
+            HelixReadAction.runWriteIntent {
+                val query = textField.text
+                if (query == lastQuery) return@runWriteIntent
+                lastQuery = query
+                if (query.isEmpty()) {
+                    HelixRegexPreviewHighlighter.clear(editor)
+                    statusLabel.text = HelixBundle.message("popup.selectRegex.hint.typePattern")
+                    statusLabel.foreground = HINT_FG
+                    return@runWriteIntent
+                }
+                val result = HelixRegexActions.computeRegexPreview(editor, query, mode.toPreviewKind(), baseSnapshot)
+                if (result.isValidRegex) {
+                    HelixRegexPreviewHighlighter.update(editor, result)
+                } else {
+                    HelixRegexPreviewHighlighter.clear(editor)
+                }
+                updatePopupStatusLabel(statusLabel, mode, result)
             }
-            val result = HelixRegexActions.computeRegexPreview(editor, query, mode.toPreviewKind(), baseSnapshot)
-            if (result.isValidRegex) {
-                HelixRegexPreviewHighlighter.update(editor, result)
-            } else {
-                HelixRegexPreviewHighlighter.clear(editor)
-            }
-            updatePopupStatusLabel(statusLabel, mode, result)
         }
 
         fun schedulePreviewUpdate() {
@@ -460,11 +463,13 @@ object HelixSelectRegexPopup {
 
     private fun applyCommittedPattern(editor: Editor, mode: Mode, pattern: String) {
         if (pattern.isEmpty() || editor.isDisposed) return
-        when (mode) {
-            Mode.SPLIT -> HelixActions.splitSelection(editor, pattern)
-            Mode.SELECT -> HelixActions.selectRegex(editor, pattern)
-            Mode.KEEP -> HelixActions.filterSelections(editor, pattern, keepMatching = true)
-            Mode.REMOVE -> HelixActions.filterSelections(editor, pattern, keepMatching = false)
+        HelixReadAction.runWriteIntent {
+            when (mode) {
+                Mode.SPLIT -> HelixActions.splitSelection(editor, pattern)
+                Mode.SELECT -> HelixActions.selectRegex(editor, pattern)
+                Mode.KEEP -> HelixActions.filterSelections(editor, pattern, keepMatching = true)
+                Mode.REMOVE -> HelixActions.filterSelections(editor, pattern, keepMatching = false)
+            }
         }
     }
 

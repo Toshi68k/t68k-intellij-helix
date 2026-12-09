@@ -16,6 +16,8 @@ import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.motion.HelixViewMotions
+import jp.titze.intellij.helix.settings.HelixBufferPickerMode
+import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -23,6 +25,8 @@ import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.toolwindow.FocusDirection
 import jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher
 import jp.titze.intellij.helix.toolwindow.HelixWindowFocusNavigator
+import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
+import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
@@ -571,10 +575,15 @@ object HelixCommandRegistry {
             HelixDirectoryFilePickerPopup.show(ed)
             true
         }
-        register("buffer_picker", "Buffer / Tab picker", "RecentFiles") { ed, _ ->
+        register("buffer_picker", "Buffer / Tab picker", "jp.titze.intellij.helix.bufferPicker") { ed, _ ->
             HelixSpaceKeymap.lastPickerChar = 'b'
             HelixKeyHandler.recordJump(ed)
-            HelixActionDelegate.executeAction("RecentFiles", ed)
+            if (HelixSettings.instance.bufferPickerMode == HelixBufferPickerMode.HELIX_NATIVE) {
+                HelixBufferPickerPopup.show(ed)
+                true
+            } else {
+                HelixActionDelegate.executeAction("RecentFiles", ed)
+            }
         }
         register("global_search", "Global search", "FindInPath") { ed, _ ->
             HelixSpaceKeymap.lastPickerChar = '/'
@@ -608,9 +617,23 @@ object HelixCommandRegistry {
             HelixKeyHandler.recordJump(ed)
             HelixActionDelegate.executeAction("GotoSymbol", ed)
         }
-        register("diagnostics_picker", "Diagnostics picker", "ShowErrorDescription") { ed, _ ->
+        register("diagnostics_picker", "Diagnostics picker", "jp.titze.intellij.helix.diagnosticsPicker") { ed, _ ->
             HelixSpaceKeymap.lastPickerChar = 'd'
-            HelixActionDelegate.executeAction("ShowErrorDescription", ed)
+            if (HelixSettings.instance.diagnosticsPickerMode == HelixDiagnosticsPickerMode.HELIX_NATIVE) {
+                HelixDiagnosticsPickerPopup.show(ed)
+                true
+            } else {
+                HelixActionDelegate.executeAction("ShowErrorDescription", ed)
+            }
+        }
+        register(
+            "file_diagnostics",
+            "File diagnostics picker",
+            "jp.titze.intellij.helix.diagnosticsPicker",
+        ) { ed, _ ->
+            HelixSpaceKeymap.lastPickerChar = 'd'
+            HelixDiagnosticsPickerPopup.show(ed)
+            true
         }
         register("workspace_diagnostics", "Workspace diagnostics", "ActivateProblemsViewToolWindow") { ed, _ ->
             HelixSpaceKeymap.lastPickerChar = 'D'
