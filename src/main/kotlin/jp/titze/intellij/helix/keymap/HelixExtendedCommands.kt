@@ -19,8 +19,8 @@ import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.motion.HelixViewMotions
 import jp.titze.intellij.helix.motion.JumpTargetKind
 import jp.titze.intellij.helix.state.HelixStateManager
-import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
 
 internal object HelixExtendedCommands {
 
@@ -487,7 +487,16 @@ internal object HelixExtendedCommands {
             "Insert register content",
             requiresWritable = true,
         ) { ed, _ ->
-            HelixRegistersPopup.show(ed)
+            HelixStateManager.getOrCreate(ed).setPendingSequence("C-r")
+            HelixWhichKeyPopup.show(ed, "C-r")
+            true
+        }
+        HelixCommandRegistry.register(
+            "commit_undo_checkpoint",
+            "Commit undo checkpoint",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.commitUndoCheckpoint(ed)
             true
         }
         HelixCommandRegistry.register(

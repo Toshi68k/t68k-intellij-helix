@@ -527,6 +527,61 @@ class HelixSettingsTest : BasePlatformTestCase() {
         HelixShortcutPolicy.owner(ctrlC, HelixKeyContext.INSERT, overrides) shouldBe HelixKeyOwner.HELIX
     }
 
+    fun testShortcutPolicyCtrlKeyPrecedenceWithCustomBindings() {
+        myFixture.configureByText("test.txt", "alpha\nbeta")
+        val editor = myFixture.editor
+        val state = jp.titze.intellij.helix.state.HelixStateManager.getOrCreate(editor)
+        val dispatcher = jp.titze.intellij.helix.editor.HelixEventDispatcher()
+        val settings = HelixSettings.instance
+
+        HelixShortcutPolicy.macOverride = false
+        try {
+            HelixKeymapManager.bind(HelixMode.NORMAL, "C-j", "move_line_down")
+            HelixKeymapManager.bind(HelixMode.INSERT, "C-j", "insert_newline")
+
+            fun dispatchCtrl(keyCode: Int, keyChar: Char): Boolean = dispatcher.dispatch(
+                java.awt.event.KeyEvent(
+                    editor.contentComponent,
+                    java.awt.event.KeyEvent.KEY_PRESSED,
+                    System.currentTimeMillis(),
+                    java.awt.event.InputEvent.CTRL_DOWN_MASK,
+                    keyCode,
+                    keyChar,
+                ),
+            )
+
+            // Custom C-j in Normal mode works even on Windows/Linux
+            state.setMode(HelixMode.NORMAL)
+            dispatchCtrl(java.awt.event.KeyEvent.VK_J, 'j').shouldBeTrue()
+            editor.caretModel.logicalPosition.line shouldBe 1
+
+            // Explicit IDE override in Ctrl Keys wins over Helix binding
+            settings.ctrlKeyOverrides = mapOf("NORMAL:C" to "IDE")
+            dispatchCtrl(java.awt.event.KeyEvent.VK_C, 'c').shouldBeFalse()
+
+            // Insert mode: default C-s/C-a yield to IDE on Windows/Linux, custom C-j runs in Helix
+            state.setMode(HelixMode.INSERT)
+            dispatchCtrl(java.awt.event.KeyEvent.VK_S, 's').shouldBeFalse()
+            dispatchCtrl(java.awt.event.KeyEvent.VK_A, 'a').shouldBeFalse()
+
+            val executedActions = mutableListOf<String>()
+            jp.titze.intellij.helix.action.HelixActionDelegate.actionExecutor = { id, _ ->
+                executedActions.add(id)
+                true
+            }
+            try {
+                dispatchCtrl(java.awt.event.KeyEvent.VK_J, 'j').shouldBeTrue()
+                executedActions shouldBe listOf("EditorEnter")
+            } finally {
+                jp.titze.intellij.helix.action.HelixActionDelegate.actionExecutor = null
+            }
+        } finally {
+            HelixShortcutPolicy.macOverride = null
+            settings.ctrlKeyOverrides = emptyMap()
+            HelixKeymapManager.resetToDefaults()
+        }
+    }
+
     fun testShortcutPolicyNormalization() {
         HelixShortcutPolicy.macOverride = false
         try {

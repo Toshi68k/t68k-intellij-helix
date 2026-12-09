@@ -120,13 +120,17 @@ data class HelixKeyStroke(
             val keyCode = e.keyCode
             val rawChar = e.keyChar
 
-            val keyChar = if (rawChar != KeyEvent.CHAR_UNDEFINED) {
-                normalizeKeyChar(rawChar, isCtrl, keyCode)
-            } else if (keyCode in KeyEvent.VK_A..KeyEvent.VK_Z) {
-                val base = (keyCode - KeyEvent.VK_A + 'a'.code).toChar()
-                if (isShift) base.uppercaseChar() else base
-            } else {
-                null
+            val keyChar = when {
+                rawChar != KeyEvent.CHAR_UNDEFINED ->
+                    normalizeKeyChar(rawChar, isCtrl, keyCode)
+                        ?: fallbackKeyCharFromCode(keyCode, isShift)
+
+                keyCode in KeyEvent.VK_A..KeyEvent.VK_Z -> {
+                    val base = (keyCode - KeyEvent.VK_A + 'a'.code).toChar()
+                    if (isShift) base.uppercaseChar() else base
+                }
+
+                else -> fallbackKeyCharFromCode(keyCode, isShift)
             }
 
             return HelixKeyStroke(
@@ -231,6 +235,27 @@ data class HelixKeyStroke(
                 return null
             }
             return rawChar
+        }
+
+        private fun fallbackKeyCharFromCode(keyCode: Int, isShift: Boolean): Char? {
+            if (isShift) return null
+            if (keyCode in KeyEvent.VK_0..KeyEvent.VK_9) {
+                return ('0'.code + (keyCode - KeyEvent.VK_0)).toChar()
+            }
+            return when (keyCode) {
+                KeyEvent.VK_SLASH -> '/'
+                KeyEvent.VK_MINUS -> '-'
+                KeyEvent.VK_EQUALS -> '='
+                KeyEvent.VK_OPEN_BRACKET -> '['
+                KeyEvent.VK_CLOSE_BRACKET -> ']'
+                KeyEvent.VK_BACK_SLASH -> '\\'
+                KeyEvent.VK_SEMICOLON -> ';'
+                KeyEvent.VK_COMMA -> ','
+                KeyEvent.VK_PERIOD -> '.'
+                KeyEvent.VK_QUOTE -> '\''
+                KeyEvent.VK_BACK_QUOTE -> '`'
+                else -> null
+            }
         }
 
         private fun parseKeyComponent(

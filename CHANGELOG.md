@@ -23,6 +23,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Delimiter Cycling (`mq` / `mb`, `:cycle-quotes` / `:cycle-brackets`)**:
   - Added `mq` (`:cycle-quotes` / `:toggle-quotes`) to rotate the innermost enclosing quotes around each caret (`'` &rarr; `"` &rarr; `` ` ``) and `mb` (`:cycle-brackets` / `:toggle-brackets`) to rotate the innermost enclosing brackets (`()` &rarr; `[]` &rarr; `{}`) in a single undoable edit—supporting numeric `[count]` prefixes, multi-caret edits with mixed delimiters, and full selection preservation.
 
+### Fixed
+
+- **Custom `Ctrl` (`C-*`) Keybindings & Multi-Stroke `Ctrl` Chords**:
+  - Fixed custom `Ctrl` bindings in `intellij.toml` / `config.toml` (global and project-local `.helix/intellij.toml`) and **Settings → Tools → Helix Keymap → Keybindings** being ignored at runtime—now executing previously unbound combinations (such as `C-j`, `C-k`, `C-/`, and `C-S-*`), multi-stroke `Ctrl` chords (`C-j d`, `C-j C-k`, `space C-s`), `"no_op"` unbindings, and overrides of built-in `Ctrl` shortcuts across Normal, Select, and Insert modes.
+  - Preserved Windows/Linux default IDE ownership for uncustomized Insert-mode shortcuts (`Ctrl+S`, `Ctrl+A`, `Ctrl+C`, etc.) and honored explicit **IDE** overrides in **Settings → Tools → Helix Keymap → Ctrl Key Handling**, while allowing explicit user `C-*` bindings to override built-in Helix defaults.
+  - Made `commit_undo_checkpoint` directly bindable and aligned default Keymap Browser entries (`C-c` / `C-i` in Normal/Select and `C-s` / `C-a` / `C-e` in Insert) with their runtime behavior.
+
 ## [0.11.0] - 2026-12-03
 
 ### Added
