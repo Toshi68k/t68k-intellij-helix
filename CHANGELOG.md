@@ -44,6 +44,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Fixed custom `Ctrl` bindings in `intellij.toml` / `config.toml` (global and project-local `.helix/intellij.toml`) and **Settings → Tools → Helix Keymap → Keybindings** being ignored at runtime—now executing previously unbound combinations (such as `C-j`, `C-k`, `C-/`, and `C-S-*`), multi-stroke `Ctrl` chords (`C-j d`, `C-j C-k`, `space C-s`), `"no_op"` unbindings, and overrides of built-in `Ctrl` shortcuts across Normal, Select, and Insert modes.
   - Preserved Windows/Linux default IDE ownership for uncustomized Insert-mode shortcuts (`Ctrl+S`, `Ctrl+A`, `Ctrl+C`, etc.) and honored explicit **IDE** overrides in **Settings → Tools → Helix Keymap → Ctrl Key Handling**, while allowing explicit user `C-*` bindings to override built-in Helix defaults.
   - Made `commit_undo_checkpoint` directly bindable and aligned default Keymap Browser entries (`C-c` / `C-i` in Normal/Select and `C-s` / `C-a` / `C-e` in Insert) with their runtime behavior.
+- **Line Selection (`x`) After Partial Selections**:
+  - Fixed pressing `x` after a partial selection (such as `w`, `b`, `e`, or Select-mode motions) immediately extending onto the following line or keeping a mid-line start offset—the first `x` now snaps the current selection to full line bounds (including the trailing newline), and subsequent `x` presses extend downward to the next line.
 
 ## [0.11.0] - 2026-12-03
 

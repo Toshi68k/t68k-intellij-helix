@@ -275,6 +275,116 @@ class HelixMotionsTest : BasePlatformTestCase() {
         caret.offset shouldBe doc.getLineEndOffset(1)
     }
 
+    fun testLineSelectionAfterPartialWordSelection() {
+        myFixture.configureByText("test.txt", "first line\nsecond line\nthird line\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        // 'w' selects "first "; first 'x' selects current line, second 'x' extends to next line
+        HelixKeyHandler.handleKey('w', editor)
+        caret.selectedText shouldBe "first "
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\n"
+        caret.offset shouldBe doc.getLineEndOffset(0)
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+
+        // Mid-line 'w' selects "line"; first 'x' snaps start to column 0 of current line
+        caret.removeSelection()
+        caret.moveToOffset(6)
+        HelixKeyHandler.handleKey('w', editor)
+        caret.selectedText shouldBe "line"
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\n"
+        caret.selectionStart shouldBe 0
+        caret.offset shouldBe doc.getLineEndOffset(0)
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+    }
+
+    fun testLineSelectionCountAfterPartialSelection() {
+        myFixture.configureByText("test.txt", "first line\nsecond line\nthird line\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('w', editor)
+        caret.selectedText shouldBe "first "
+
+        // 2x after partial selection covers current line + 1 additional line (2 lines total)
+        HelixKeyHandler.handleKey('2', editor)
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+    }
+
+    fun testLineSelectionAfterPartialMultiLineAndBackwardSelection() {
+        myFixture.configureByText("test.txt", "first line\nsecond line\nthird line\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+
+        // Partial multi-line selection via Select mode 'v' + 'j'
+        caret.moveToOffset(2)
+        HelixKeyHandler.handleKey('v', editor)
+        HelixKeyHandler.handleKey('j', editor)
+        caret.selectedText shouldBe "rst line\nsec"
+
+        // First 'x' snaps to full bounds of lines 0..1 without advancing to line 2
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\nthird line\n"
+        caret.offset shouldBe doc.getLineEndOffset(2)
+
+        // Backward selection via 'b'
+        HelixActions.enterNormalMode(editor)
+        caret.removeSelection()
+        caret.moveToOffset(8) // inside "line"
+        HelixKeyHandler.handleKey('b', editor)
+        (caret.offset < caret.leadSelectionOffset).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\n"
+        caret.offset shouldBe doc.getLineEndOffset(0)
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+    }
+
+    fun testLineSelectionAfterShrunkLineWithoutNewline() {
+        myFixture.configureByText("test.txt", "first line\nsecond line\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('x', editor)
+        HelixMotions.shrinkToLineBounds(editor)
+        caret.selectedText shouldBe "first line"
+
+        // First 'x' re-includes the trailing newline; second 'x' extends to the next line
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\n"
+        caret.offset shouldBe doc.getLineEndOffset(0)
+
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineEndOffset(1)
+    }
+
     fun testLineSelectionOnLastLineWithoutTrailingNewline() {
         myFixture.configureByText("test.txt", "first\nsecond")
         val editor = myFixture.editor
