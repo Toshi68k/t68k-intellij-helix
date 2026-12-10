@@ -5,19 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
 ### Added
 
 - **Dedicated Helix Buffer Picker (`Space+b` / `:b`)**:
-  - Replaced the direct `RecentFiles` delegation on `Space+b` / `:b` (`:buffer`) with a Helix-themed floating buffer picker that prioritizes open split buffers ahead of closed recent files, marks active, modified (`[+]`), and multi-split (`split N`) status badges, supports live filtering and <kbd>Enter</kbd> / double-click switching, and lets you press <kbd>Ctrl+d</kbd> to close open buffers without leaving the picker.
-  - Added **Buffer Picker (`Space+b` / `:b`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus a one-time upgrade prompt, `:toggle-buffer-picker`, `:set buffer-picker ide|helix`) so users who prefer IntelliJ's legacy `RecentFiles` popup can switch back anytime.
+  - Replaced the default Recent Files popup on `Space+b` / `:b` (`:buffer`) with a Helix-themed floating buffer picker that prioritizes open split buffers ahead of closed recent files, marks active, modified (`[+]`), and multi-split (`split N`) status badges, supports live filtering and <kbd>Enter</kbd> / double-click switching, and lets you press <kbd>Ctrl+d</kbd> to close open buffers without leaving the picker.
+  - Added **Buffer Picker (`Space+b` / `:b`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus a one-time upgrade prompt, `:toggle-buffer-picker`, `:set buffer-picker ide|helix`) so users who prefer IntelliJ's legacy Recent Files popup can switch back anytime.
 - **Dedicated File Diagnostics Picker (`Space+d` / `:diagnostics`)**:
-  - Replaced the caret-only `ShowErrorDescription` delegation on `Space+d` with a Helix-themed floating file diagnostics picker (`Space+d` and `:diagnostics` / `:diag`) listing every error, warning, weak warning, and info item in the active buffer sorted by severity and position—complete with severity icons, `line:col` badges, trimmed code line previews, live filtering, and <kbd>Enter</kbd> jump (`Space+D` remains Workspace Diagnostics in the Problems tool window).
+  - Replaced the caret-only error tooltip on `Space+d` with a Helix-themed floating file diagnostics picker (`Space+d` and `:diagnostics` / `:diag`) listing every error, warning, weak warning, and info item in the active buffer sorted by severity and position—complete with severity icons, `line:col` badges, trimmed code line previews, live filtering, and <kbd>Enter</kbd> jump (`Space+D` remains Workspace Diagnostics in the Problems tool window).
   - Added **Diagnostics Picker (`Space+d`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus the one-time Pickers upgrade prompt, `:toggle-diagnostics-picker`, `:set diagnostics-picker ide|helix`) so users can switch `Space+d` back to IntelliJ's caret diagnostic tooltip anytime.
 - **Native Register-Scoped Keystroke Macro Recording (`Q` / `q` / `@` Register)**:
   - Pressing `Q` now records modal Helix keystrokes and Insert-mode typed text directly into the `@` default macro register (or `"a`–`"z` with `"<reg>Q`, and `"A`–`"Z` to append), displaying a live `[REC @: ...]` / `[REC @a: ...]` keystroke preview in the status bar widget and persisting canonical `@...` strings that can be inspected or pasted via `"`, `:reg`, `"@p`, and `Ctrl+r @`.
-  - Pressing `q` (or `"<reg>q` and `[count]q`) replays the Helix macro stored in the target register deterministically—including full Insert-mode typing, `<esc>`, `<ret>`, `<tab>`, `<backspace>`, `<C-r><reg>`, and `Alt`/`Ctrl` chords—and falls back to IntelliJ's `PlaybackLastMacro` when that register holds no Helix macro.
-  - Updated `:macros` to list both recorded Helix register macros (`@`, `@a`–`@z`) and saved IDE `ActionMacro`s, with a one-click **Copy as TOML `@macro`** button (`Alt+C` / `Ctrl+Shift+C`) to export any macro as an `intellij.toml` binding snippet.
-  - Added **Macro Recording (`Q` / `q`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus a one-time upgrade prompt) so users who prefer IntelliJ's legacy `ActionMacro` recorder can switch `Q` / `q` back anytime.
+  - Pressing `q` (or `"<reg>q` and `[count]q`) replays the Helix macro stored in the target register deterministically—including full Insert-mode typing, `<esc>`, `<ret>`, `<tab>`, `<backspace>`, `<C-r><reg>`, and `Alt`/`Ctrl` chords—and falls back to IntelliJ's last IDE macro playback when that register holds no Helix macro.
+  - Updated `:macros` to list both recorded Helix register macros (`@`, `@a`–`@z`) and saved IDE macros, with a one-click **Copy as TOML `@macro`** button (`Alt+C` / `Ctrl+Shift+C`) to export any macro as an `intellij.toml` binding snippet.
+  - Added **Macro Recording (`Q` / `q`)** under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus a one-time upgrade prompt) so users who prefer IntelliJ's legacy IDE macro recorder can switch `Q` / `q` back anytime.
 - **Live Match Preview for Regex Selection & Filtering (`s`, `S`, `Alt+k`, `Alt+K`)**:
   - Displays non-destructive live editor highlights as you type in both the inline bottom prompt bar (`Stock Helix`) and floating regex popup (`Popup Dialog`), leaving your original selections intact until you press <kbd>Enter</kbd> and clearing all highlights immediately on commit, cancel, or empty/invalid input (capped at `1000` matches).
   - **`s` (`select_regex`)**: Frames every matching span inside your current selections in emerald green before creating carets.
@@ -730,7 +732,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Incompatible with IdeaVim; both plugins replace the editor's typed-key handler.
 
-[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.9.1...v0.10.0
