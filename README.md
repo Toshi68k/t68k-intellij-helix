@@ -1118,6 +1118,8 @@ cursorline = true                    # Highlight current caret row
 color-modes = true                   # Color-code status bar pill by mode
 cursor-tint = true                   # Tint cursor color to mode color
 rulers = [80, 120]                   # Column guides (soft margins)
+insert-final-newline = true          # Ensure non-empty files end with \n on save
+trim-trailing-whitespace = true      # Strip trailing spaces/tabs on save
 bufferline = "multiple"              # "never", "always", "multiple"
 jump-label-alphabet = "jfkdlsaurieowpqnvmcxz"
 
@@ -1142,25 +1144,27 @@ render = true
 
 ##### Supported Options Mapping
 
-| Helix `[editor]` key   | Target in IntelliJ / plugin           | Description                                                                                              |
-|------------------------|---------------------------------------|----------------------------------------------------------------------------------------------------------|
-| `line-number`          | `HelixLineNumberMode`                 | Gutter numbering: `"absolute"`, `"relative"` (hybrid), `"hybrid"`, `"pure-relative"`, `"smart"`, `"off"` |
-| `escape-mode`          | `HelixEscapeMode`                     | Escape behavior in Normal mode: `"helix"` (default), `"progressive"`, `"collapse-and-keep-primary"`      |
-| `scrolloff`            | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
-| `cursorline`           | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
-| `rulers`               | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
-| `color-modes`          | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |
-| `cursor-tint`          | Dynamic caret color                   | Editor caret color matches current mode                                                                  |
-| `cursor-shape.normal`  | `CaretVisualAttributes.Shape`         | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`)                                       |
-| `cursor-shape.insert`  | `CaretVisualAttributes.Shape`         | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`)                                       |
-| `cursor-shape.select`  | `CaretVisualAttributes.Shape`         | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`)                                       |
-| `search.smart-case`    | `HelixSearchManager`                  | Case-insensitive unless query contains uppercase characters                                              |
-| `search.wrap-around`   | `HelixSearchManager`                  | Wrap around buffer boundaries during search                                                              |
-| `soft-wrap.enable`     | `EditorSettings.isUseSoftWraps`       | Enable soft wrapping                                                                                     |
-| `whitespace.render`    | `EditorSettings.isWhitespacesShown`   | Render whitespace characters (`"all"`, `"none"`)                                                         |
-| `indent-guides.render` | `EditorSettings.isIndentGuidesShown`  | Show indentation guide lines                                                                             |
-| `jump-label-alphabet`  | `HelixJumpToWord`                     | Custom character sequence for `gw` word jump badges                                                      |
-| `bufferline`           | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"`)                                                 |
+| Helix `[editor]` key       | Target in IntelliJ / plugin           | Description                                                                                              |
+|----------------------------|---------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `line-number`              | `HelixLineNumberMode`                 | Gutter numbering: `"absolute"`, `"relative"` (hybrid), `"hybrid"`, `"pure-relative"`, `"smart"`, `"off"` |
+| `escape-mode`              | `HelixEscapeMode`                     | Escape behavior in Normal mode: `"helix"` (default), `"progressive"`, `"collapse-and-keep-primary"`      |
+| `scrolloff`                | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
+| `cursorline`               | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
+| `rulers`                   | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
+| `insert-final-newline`     | Save hook (`HelixSaveListener`)       | Ensure non-empty saved files end with a trailing newline without changing IDE settings                   |
+| `trim-trailing-whitespace` | Save hook (`HelixSaveListener`)       | Strip trailing spaces and tabs from every line on save without changing IDE settings                     |
+| `color-modes`              | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |
+| `cursor-tint`              | Dynamic caret color                   | Editor caret color matches current mode                                                                  |
+| `cursor-shape.normal`      | `CaretVisualAttributes.Shape`         | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `cursor-shape.insert`      | `CaretVisualAttributes.Shape`         | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `cursor-shape.select`      | `CaretVisualAttributes.Shape`         | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `search.smart-case`        | `HelixSearchManager`                  | Case-insensitive unless query contains uppercase characters                                              |
+| `search.wrap-around`       | `HelixSearchManager`                  | Wrap around buffer boundaries during search                                                              |
+| `soft-wrap.enable`         | `EditorSettings.isUseSoftWraps`       | Enable soft wrapping                                                                                     |
+| `whitespace.render`        | `EditorSettings.isWhitespacesShown`   | Render whitespace characters (`"all"`, `"none"`)                                                         |
+| `indent-guides.render`     | `EditorSettings.isIndentGuidesShown`  | Show indentation guide lines                                                                             |
+| `jump-label-alphabet`      | `HelixJumpToWord`                     | Custom character sequence for `gw` word jump badges                                                      |
+| `bufferline`               | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"`)                                                 |
 
 ##### Non-Destructive Precedence Hierarchy
 

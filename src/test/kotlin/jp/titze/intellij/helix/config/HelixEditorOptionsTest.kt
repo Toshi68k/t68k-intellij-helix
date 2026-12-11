@@ -492,4 +492,78 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
             HelixEffectiveSettings.clearAllOverrides()
         }
     }
+
+    fun testSaveHooksOptionParsingAndPrecedence() {
+        val toml = """
+            [editor]
+            insert-final-newline = true
+            trim-trailing-whitespace = true
+        """.trimIndent()
+        val parsed = HelixTomlParser.parse(toml)
+        val tempFile = File.createTempFile("helix-save-opts-", ".toml")
+        try {
+            tempFile.writeText(toml)
+            val overrides = HelixEditorOptions.evaluateTomlOptions(parsed.editorOptions, tempFile)
+            overrides["insert-final-newline"]?.status shouldBe OptionStatus.APPLIED
+            overrides["insert-final-newline"]?.value shouldBe true
+            overrides["trim-trailing-whitespace"]?.status shouldBe OptionStatus.APPLIED
+            overrides["trim-trailing-whitespace"]?.value shouldBe true
+
+            val invalidToml = """
+                [editor]
+                insert-final-newline = "maybe"
+                trim-trailing-whitespace = "sometimes"
+            """.trimIndent()
+            val invalidParsed = HelixTomlParser.parse(invalidToml)
+            val invalidOverrides = HelixEditorOptions.evaluateTomlOptions(invalidParsed.editorOptions, tempFile)
+            invalidOverrides["insert-final-newline"]?.status shouldBe OptionStatus.INVALID
+            invalidOverrides["trim-trailing-whitespace"]?.status shouldBe OptionStatus.INVALID
+
+            HelixEffectiveSettings.applyTomlOverrides(overrides)
+            HelixEffectiveSettings.getEffectiveInsertFinalNewline(project) shouldBe true
+            HelixEffectiveSettings.getEffectiveTrimTrailingWhitespace(project) shouldBe true
+
+            HelixEditorOptions.setOption("insert-final-newline", "false").shouldBeTrue()
+            HelixEffectiveSettings.getEffectiveInsertFinalNewline(project) shouldBe false
+
+            HelixEffectiveSettings.clearSessionOverride("insert-final-newline")
+            HelixEffectiveSettings.getEffectiveInsertFinalNewline(project) shouldBe true
+        } finally {
+            tempFile.delete()
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
+
+    fun testInsertFinalNewlineAndTrimTrailingWhitespaceOnSave() {
+        val psiFile = myFixture.configureByText("save_hooks.txt", "line one   \nline two\t  ")
+        val doc = myFixture.getDocument(psiFile)
+        val docManager = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+
+        // Unset -> save does not alter whitespace or final newline
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            doc.setText("line one   \nline two\t  ")
+        }
+        docManager.saveDocument(doc)
+        doc.text shouldBe "line one   \nline two\t  "
+
+        // Enable both via :set-option -> save strips trailing whitespace and appends final newline
+        HelixEditorOptions.setOption("trim-trailing-whitespace", "true").shouldBeTrue()
+        HelixEditorOptions.setOption("insert-final-newline", "true").shouldBeTrue()
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            doc.setText("alpha   \nbeta\t  \ngamma  ")
+        }
+        docManager.saveDocument(doc)
+        doc.text shouldBe "alpha\nbeta\ngamma\n"
+
+        // Existing final newline is not duplicated
+        docManager.saveDocument(doc)
+        doc.text shouldBe "alpha\nbeta\ngamma\n"
+
+        // Empty file stays empty
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            doc.setText("")
+        }
+        docManager.saveDocument(doc)
+        doc.text shouldBe ""
+    }
 }
