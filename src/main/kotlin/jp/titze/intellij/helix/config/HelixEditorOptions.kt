@@ -64,7 +64,6 @@ object HelixEditorOptions {
         "text-width",
         "workspace-lsp-roots",
         "default-line-ending",
-        "insert-final-newline",
         "rainbow-brackets",
     )
 
@@ -94,6 +93,8 @@ object HelixEditorOptions {
         register(StickyContextOptionDef)
         register(BreadcrumbsOptionDef)
         register(EscapeModeOptionDef)
+        register(InsertFinalNewlineOptionDef)
+        register(TrimTrailingWhitespaceOptionDef)
     }
 
     private fun register(def: EditorOptionDef<*>) {
@@ -658,5 +659,29 @@ object HelixEditorOptions {
         }
 
         override fun apply(value: HelixEscapeMode, editor: Editor?): Boolean = true
+    }
+
+    object InsertFinalNewlineOptionDef : EditorOptionDef<Boolean> {
+        override val key: String = "insert-final-newline"
+        override val aliases: List<String> = listOf("insert_final_newline")
+
+        override fun parse(raw: Any?): Boolean? = parseBoolean(raw)
+
+        override fun validate(raw: Any?): String? =
+            if (parse(raw) != null) null else "Invalid boolean for insert-final-newline '$raw'"
+
+        override fun apply(value: Boolean, editor: Editor?): Boolean = true
+    }
+
+    object TrimTrailingWhitespaceOptionDef : EditorOptionDef<Boolean> {
+        override val key: String = "trim-trailing-whitespace"
+        override val aliases: List<String> = listOf("trim_trailing_whitespace")
+
+        override fun parse(raw: Any?): Boolean? = parseBoolean(raw)
+
+        override fun validate(raw: Any?): String? =
+            if (parse(raw) != null) null else "Invalid boolean for trim-trailing-whitespace '$raw'"
+
+        override fun apply(value: Boolean, editor: Editor?): Boolean = true
     }
 }

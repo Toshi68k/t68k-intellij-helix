@@ -149,6 +149,8 @@
     <applicationListeners>
         <listener class="jp.titze.intellij.helix.config.HelixConfigWatcher"
                   topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+        <listener class="jp.titze.intellij.helix.editor.HelixSaveListener"
+                  topic="com.intellij.openapi.fileEditor.FileDocumentManagerListener"/>
     </applicationListeners>
 
     <projectListeners>

@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `:mv <newNameOrPath>` (and `:mv!`) renames or moves the current file—using IDE refactoring rename/move for project files so imports and references stay up to date.
   - `:rm [path]` (and `:rm!`) deletes the active file or target path with confirmation / IDE Safe Delete (`:rm!` deletes without prompting).
   - `:mkdir <dir>` creates directories (including parents) relative to your `:cd` working directory.
+- **Expanded `[editor]` Options & Non-Destructive Save Hooks**:
+  - Added `insert-final-newline` and `trim-trailing-whitespace` in `[editor]` (and `:set-option`) to strip trailing whitespace and ensure non-empty files end with a newline on save per project without altering global IDE settings.
 
 ## [0.12.0] - 2026-12-11
 

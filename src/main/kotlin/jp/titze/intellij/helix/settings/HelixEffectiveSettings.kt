@@ -162,6 +162,8 @@ object HelixEffectiveSettings {
             "whitespace.render" -> getEffectiveWhitespaceRender(project)
             "indent-guides.render" -> getEffectiveIndentGuides(project)
             "escape-mode" -> getEffectiveEscapeMode(project)
+            "insert-final-newline" -> getEffectiveInsertFinalNewline(project)
+            "trim-trailing-whitespace" -> getEffectiveTrimTrailingWhitespace(project)
             else -> null
         }
     }
@@ -263,6 +265,18 @@ object HelixEffectiveSettings {
         sessionOverrides["escape-mode"]?.let { if (it is HelixEscapeMode) return it }
         getOverride("escape-mode", project)?.value?.let { if (it is HelixEscapeMode) return it }
         return HelixSettings.instance.escapeMode
+    }
+
+    fun getEffectiveInsertFinalNewline(project: Project? = null): Boolean? {
+        sessionOverrides["insert-final-newline"]?.let { if (it is Boolean) return it }
+        getOverride("insert-final-newline", project)?.value?.let { if (it is Boolean) return it }
+        return null
+    }
+
+    fun getEffectiveTrimTrailingWhitespace(project: Project? = null): Boolean? {
+        sessionOverrides["trim-trailing-whitespace"]?.let { if (it is Boolean) return it }
+        getOverride("trim-trailing-whitespace", project)?.value?.let { if (it is Boolean) return it }
+        return null
     }
 
     // Properties for global/default queries
