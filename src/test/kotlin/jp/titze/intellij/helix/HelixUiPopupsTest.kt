@@ -3905,6 +3905,88 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         macroList.scrollableTracksViewportWidth.shouldBeTrue()
     }
 
+    fun testFileOperationsCommands() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("helix-file-ops-test").toFile()
+        try {
+            val fileA = myFixture.addFileToProject("dirA/Alpha.txt", "alpha content")
+            val fileB = myFixture.addFileToProject("dirB/Ref.txt", "ref")
+            fileB.shouldNotBeNull()
+            myFixture.openFileInEditor(fileA.virtualFile)
+            val editor = myFixture.editor
+
+            // 1. :mkdir creates nested directories relative to :cd working directory
+            jp.titze.intellij.helix.command.HelixDirectoryManager.changeDirectory(tempRoot.absolutePath, editor)
+            HelixCommands.execute("mkdir sub/nested", editor)
+            val nestedDir = java.io.File(tempRoot, "sub/nested")
+            nestedDir.exists().shouldBeTrue()
+            nestedDir.isDirectory.shouldBeTrue()
+
+            // 2. :w <path> writes buffer content to a new file and handles overwrite confirmation
+            HelixCommands.execute("w sub/nested/saved.txt", editor)
+            val savedIo = java.io.File(nestedDir, "saved.txt")
+            savedIo.exists().shouldBeTrue()
+            savedIo.readText() shouldBe "alpha content"
+
+            // Overwrite declined cancels write; :w! forces overwrite
+            val currentDoc = myFixture.getDocument(fileA)
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                currentDoc.setText("updated alpha")
+            }
+            myFixture.openFileInEditor(fileA.virtualFile)
+            jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = { _, _, _ -> false }
+            try {
+                HelixCommands.execute("w sub/nested/saved.txt", myFixture.editor)
+                savedIo.readText() shouldBe "alpha content"
+
+                HelixCommands.execute("w! sub/nested/saved.txt", myFixture.editor)
+                savedIo.readText() shouldBe "updated alpha"
+            } finally {
+                jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = null
+            }
+
+            // 3. :mv renames in same directory (PSI rename) and moves to another project directory
+            myFixture.openFileInEditor(fileA.virtualFile)
+            HelixCommands.execute("mv Beta.txt", myFixture.editor)
+            myFixture.findFileInTempDir("dirA/Alpha.txt").shouldBeNull()
+            val renamedVFile = myFixture.findFileInTempDir("dirA/Beta.txt")
+            renamedVFile.shouldNotBeNull()
+
+            // Switch CWD to project base so relative project paths resolve cleanly for cross-dir :mv
+            val projectBase = project.basePath ?: error("Project basePath missing")
+            jp.titze.intellij.helix.command.HelixDirectoryManager.changeDirectory(projectBase, myFixture.editor)
+            myFixture.openFileInEditor(renamedVFile)
+            HelixCommands.execute("mv dirB/Gamma.txt", myFixture.editor)
+            myFixture.findFileInTempDir("dirA/Beta.txt").shouldBeNull()
+            val movedVFile = myFixture.findFileInTempDir("dirB/Gamma.txt")
+            movedVFile.shouldNotBeNull()
+
+            // 4. :rm respects confirmation and :rm! deletes without confirmation
+            myFixture.openFileInEditor(movedVFile)
+            jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = { _, _, _ -> false }
+            try {
+                HelixCommands.execute("rm", myFixture.editor)
+                myFixture.findFileInTempDir("dirB/Gamma.txt").shouldNotBeNull()
+            } finally {
+                jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = null
+            }
+
+            HelixCommands.execute("rm!", myFixture.editor)
+            myFixture.findFileInTempDir("dirB/Gamma.txt").shouldBeNull()
+
+            // :rm with explicit path in tempRoot (external VFS fallback)
+            jp.titze.intellij.helix.command.HelixDirectoryManager.changeDirectory(
+                tempRoot.absolutePath,
+                myFixture.editor,
+            )
+            HelixCommands.execute("rm! sub/nested/saved.txt", myFixture.editor)
+            savedIo.exists().shouldBeFalse()
+        } finally {
+            jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = null
+            jp.titze.intellij.helix.command.HelixDirectoryManager.reset()
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private fun layoutRecursively(container: java.awt.Container) {
         container.doLayout()
         for (child in container.components) {
