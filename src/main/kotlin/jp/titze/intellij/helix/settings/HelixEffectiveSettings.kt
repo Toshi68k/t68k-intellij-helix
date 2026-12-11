@@ -110,6 +110,7 @@ object HelixEffectiveSettings {
         clearSessionOverrides()
         clearTomlOverrides()
         clearAllProjectOverrides()
+        HelixEditorOptions.BufferlineOptionDef.syncForProject(null)
     }
 
     fun isOverridden(key: String, project: Project? = null): Boolean = getOverride(key, project) != null
@@ -164,6 +165,9 @@ object HelixEffectiveSettings {
             "escape-mode" -> getEffectiveEscapeMode(project)
             "insert-final-newline" -> getEffectiveInsertFinalNewline(project)
             "trim-trailing-whitespace" -> getEffectiveTrimTrailingWhitespace(project)
+            "text-width" -> getEffectiveTextWidth(project)
+            "cursorcolumn" -> getEffectiveCursorcolumn(project)
+            "bufferline" -> getEffectiveBufferline(project)
             else -> null
         }
     }
@@ -279,6 +283,24 @@ object HelixEffectiveSettings {
         return null
     }
 
+    fun getEffectiveTextWidth(project: Project? = null): Int? {
+        sessionOverrides["text-width"]?.let { if (it is Int) return it }
+        getOverride("text-width", project)?.value?.let { if (it is Int) return it }
+        return null
+    }
+
+    fun getEffectiveCursorcolumn(project: Project? = null): Boolean? {
+        sessionOverrides["cursorcolumn"]?.let { if (it is Boolean) return it }
+        getOverride("cursorcolumn", project)?.value?.let { if (it is Boolean) return it }
+        return null
+    }
+
+    fun getEffectiveBufferline(project: Project? = null): String? {
+        sessionOverrides["bufferline"]?.let { if (it is String) return it }
+        getOverride("bufferline", project)?.value?.let { if (it is String) return it }
+        return null
+    }
+
     // Properties for global/default queries
 
     val lineNumberMode: HelixLineNumberMode get() = getEffectiveLineNumberMode(null)
@@ -293,6 +315,10 @@ object HelixEffectiveSettings {
     val scrolloff: Int? get() = getEffectiveScrolloff(null)
     val escapeMode: HelixEscapeMode get() = getEffectiveEscapeMode(null)
 
+    fun applyBufferline(project: Project? = null) {
+        HelixEditorOptions.BufferlineOptionDef.syncForProject(project)
+    }
+
     fun applyAllToEditor(editor: Editor) {
         if (editor.isDisposed) return
         val project = editor.project
@@ -302,9 +328,12 @@ object HelixEffectiveSettings {
         if (activeRulers.isNotEmpty()) {
             editor.settings.setSoftMargins(activeRulers)
         }
+        getEffectiveTextWidth(project)?.let { editor.settings.setRightMargin(it) }
         getEffectiveIndentGuides(project)?.let { editor.settings.isIndentGuidesShown = it }
         getEffectiveSoftWrap(project)?.let { editor.settings.isUseSoftWraps = it }
         getEffectiveWhitespaceRender(project)?.let { editor.settings.isWhitespacesShown = it }
+        jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(editor)
+        applyBufferline(project)
         val state = HelixStateManager.get(editor)
         if (state != null) {
             HelixStateManager.updateCursor(editor, state.mode)
@@ -313,6 +342,7 @@ object HelixEffectiveSettings {
 
     fun applyAllToProjectEditors(project: Project) {
         if (project.isDisposed) return
+        applyBufferline(project)
         EditorFactory.getInstance().allEditors.forEach { editor ->
             if (editor.project == project && HelixEditorEligibility.isActive(editor)) {
                 applyAllToEditor(editor)

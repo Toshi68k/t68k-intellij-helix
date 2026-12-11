@@ -2025,4 +2025,62 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         primaryAfterUuid.leadSelectionOffset shouldBe 32
         primaryAfterUuid.leadSelectionPosition shouldBe editor.offsetToVisualPosition(32)
     }
+
+    fun testReflowWithTextWidthAndPrefixPreservation() {
+        myFixture.configureByText(
+            "reflow.txt",
+            "alpha beta gamma delta epsilon zeta\n\n// comment one two three four five six",
+        )
+        val editor = myFixture.editor
+
+        // 1. Without text-width configured, :reflow delegates to FillParagraph
+        val delegated = mutableListOf<String>()
+        jp.titze.intellij.helix.action.HelixActionDelegate.actionExecutor = { id, _ ->
+            delegated.add(id)
+            true
+        }
+        try {
+            HelixCommands.execute("reflow", editor)
+            delegated shouldBe listOf("FillParagraph")
+        } finally {
+            jp.titze.intellij.helix.action.HelixActionDelegate.actionExecutor = null
+        }
+
+        // 2. With text-width = 20 configured, :reflow wraps current paragraph and preserves comment prefixes
+        jp.titze.intellij.helix.config.HelixEditorOptions.setOption("text-width", "20", editor).shouldBeTrue()
+        try {
+            editor.caretModel.primaryCaret.moveToOffset(0)
+            HelixCommands.execute("reflow", editor)
+            val lines = editor.document.text.split("\n")
+            // First paragraph wrapped to <= 20 chars
+            lines[0].length.let { it <= 20 }.shouldBeTrue()
+            lines[1].length.let { it <= 20 }.shouldBeTrue()
+            lines[0] shouldBe "alpha beta gamma"
+            lines[1] shouldBe "delta epsilon zeta"
+
+            // Comment paragraph preserves leading "// " prefix
+            val commentStart = editor.document.text.indexOf("// comment")
+            editor.caretModel.primaryCaret.moveToOffset(commentStart)
+            HelixCommands.execute("reflow", editor)
+            val updatedText = editor.document.text
+            val commentLines = updatedText.substring(updatedText.indexOf("//")).split("\n")
+            commentLines shouldBe listOf(
+                "// comment one two",
+                "// three four five",
+                "// six",
+            )
+
+            // 3. Explicit :reflow <width> overrides text-width on selected range
+            val pStart = updatedText.indexOf("//")
+            editor.caretModel.primaryCaret.setSelection(pStart, updatedText.length)
+            HelixCommands.execute("reflow 30", editor)
+            val rewrapped = editor.document.text.substring(editor.document.text.indexOf("//")).split("\n")
+            rewrapped shouldBe listOf(
+                "// comment one two three four",
+                "// five six",
+            )
+        } finally {
+            jp.titze.intellij.helix.settings.HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
 }

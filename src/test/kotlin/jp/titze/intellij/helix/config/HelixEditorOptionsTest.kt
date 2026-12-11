@@ -566,4 +566,131 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
         docManager.saveDocument(doc)
         doc.text shouldBe ""
     }
+
+    fun testTextWidthOptionAndRightMargin() {
+        myFixture.configureByText("textwidth.txt", "some sample content")
+        val editor = myFixture.editor
+
+        val toml = """
+            [editor]
+            text-width = 72
+        """.trimIndent()
+        val parsed = HelixTomlParser.parse(toml)
+        val tempFile = File.createTempFile("helix-text-width-", ".toml")
+        try {
+            tempFile.writeText(toml)
+            val overrides = HelixEditorOptions.evaluateTomlOptions(parsed.editorOptions, tempFile)
+            overrides["text-width"]?.status shouldBe OptionStatus.APPLIED
+            overrides["text-width"]?.value shouldBe 72
+
+            val invalidParsed = HelixTomlParser.parse("[editor]\ntext-width = 0")
+            val invalidOverrides = HelixEditorOptions.evaluateTomlOptions(invalidParsed.editorOptions, tempFile)
+            invalidOverrides["text-width"]?.status shouldBe OptionStatus.INVALID
+
+            HelixEffectiveSettings.applyTomlOverrides(overrides)
+            HelixEffectiveSettings.applyAllToEditor(editor)
+            editor.settings.getRightMargin(project) shouldBe 72
+
+            HelixEditorOptions.setOption("text-width", "100", editor).shouldBeTrue()
+            HelixEffectiveSettings.getEffectiveTextWidth(project) shouldBe 100
+            editor.settings.getRightMargin(project) shouldBe 100
+
+            HelixEditorOptions.setOption("text-width", "0", editor).shouldBeFalse()
+        } finally {
+            tempFile.delete()
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
+
+    fun testCursorcolumnOptionAndHighlighterLifecycle() {
+        myFixture.configureByText("cursorcolumn.txt", "0123456789\nabcdefghij")
+        val editor = myFixture.editor
+        HelixStateManager.getOrCreate(editor)
+
+        val toml = """
+            [editor]
+            cursorcolumn = true
+        """.trimIndent()
+        val tempFile = File.createTempFile("helix-cursorcolumn-", ".toml")
+        try {
+            tempFile.writeText(toml)
+            val parsed = HelixTomlParser.parse(toml)
+            val overrides = HelixEditorOptions.evaluateTomlOptions(parsed.editorOptions, tempFile)
+            overrides["cursorcolumn"]?.status shouldBe OptionStatus.APPLIED
+            overrides["cursorcolumn"]?.value shouldBe true
+
+            val invalidParsed = HelixTomlParser.parse("[editor]\ncursorcolumn = \"not-bool\"")
+            HelixEditorOptions.evaluateTomlOptions(
+                invalidParsed.editorOptions,
+                tempFile,
+            )["cursorcolumn"]?.status shouldBe
+                OptionStatus.INVALID
+
+            // Initially disabled
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+
+            // Enabling activates highlighter at current caret column
+            HelixEffectiveSettings.applyTomlOverrides(overrides)
+            HelixEffectiveSettings.applyAllToEditor(editor)
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.getActiveVisualColumn(editor) shouldBe 0
+
+            // Moving caret updates tracked column
+            editor.caretModel.primaryCaret.moveToOffset(5)
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.getActiveVisualColumn(editor) shouldBe 5
+
+            // Disabling via :set-option clears highlighter cleanly
+            HelixEditorOptions.setOption("cursorcolumn", "false", editor).shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+
+            // Re-enable then deactivate Helix clears highlighter cleanly
+            HelixEditorOptions.setOption("cursorcolumn", "true", editor).shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+            HelixEditorEligibility.deactivate(editor)
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        } finally {
+            tempFile.delete()
+            HelixEffectiveSettings.clearAllOverrides()
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.clear(editor)
+        }
+    }
+
+    fun testBufferlineModesAndMultipleTabVisibility() {
+        val ui = com.intellij.ide.ui.UISettings.getInstance()
+        val originalPlacement = ui.editorTabPlacement
+        try {
+            ui.editorTabPlacement = javax.swing.SwingConstants.TOP
+
+            val file1 = myFixture.configureByText("buf1.txt", "one")
+            val editor1 = myFixture.editor
+
+            // bufferline = "multiple" hides tabs when <= 1 tab is open
+            HelixEditorOptions.setOption("bufferline", "multiple", editor1).shouldBeTrue()
+            HelixEffectiveSettings.getEffectiveBufferline(project) shouldBe "multiple"
+            ui.editorTabPlacement shouldBe com.intellij.ide.ui.UISettings.TABS_NONE
+
+            // Opening a second tab reveals tabs again
+            val file2 = myFixture.configureByText("buf2.txt", "two")
+            HelixEffectiveSettings.applyBufferline(project)
+            ui.editorTabPlacement shouldBe javax.swing.SwingConstants.TOP
+
+            // Closing second tab hides tabs again
+            com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).closeFile(file2.virtualFile)
+            HelixEffectiveSettings.applyBufferline(project)
+            ui.editorTabPlacement shouldBe com.intellij.ide.ui.UISettings.TABS_NONE
+
+            // bufferline = "always" keeps tabs visible even with 1 tab; "never" always hides them
+            HelixEditorOptions.setOption("bufferline", "always", editor1).shouldBeTrue()
+            ui.editorTabPlacement shouldBe javax.swing.SwingConstants.TOP
+
+            HelixEditorOptions.setOption("bufferline", "never", editor1).shouldBeTrue()
+            ui.editorTabPlacement shouldBe com.intellij.ide.ui.UISettings.TABS_NONE
+
+            // Ensure file1 reference stays valid
+            file1.shouldNotBeNull()
+        } finally {
+            HelixEffectiveSettings.clearAllOverrides()
+            ui.editorTabPlacement = originalPlacement
+        }
+    }
 }
