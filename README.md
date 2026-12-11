@@ -829,7 +829,7 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:select-semantic-in-function` / `:select-semantic-in-class` &rarr; Place multi-carets on semantic references restricted to the enclosing function (`select_semantic_occurrences_in_function`) or class (`select_semantic_occurrences_in_class`)
 - `:yank-diagnostic` / `:yank-diag` &rarr; Copy error/warning under cursor to clipboard and active register
 - `:reset-diff-change` / `:diffget` / `:diffg` / `:rollback-hunk` / `:revert-hunk` &rarr; Revert VCS hunk under cursor (`Vcs.RollbackChangedLines`, `space + v r`)
-- `:reflow` / `:reflow-paragraph` &rarr; Hard-wrap selected lines or comments to editor column margin (`FillParagraph`)
+- `:reflow [width]` / `:reflow-paragraph [width]` &rarr; Hard-wrap selected lines or enclosing paragraph (preserving comment prefixes) to `text-width` or explicit `[width]`, or delegate to IDE `FillParagraph` when unset
 - `:clear-register [reg]` &rarr; Clear specific named register or all registers (`HelixRegisterManager.clear`)
 - `:copy-path` / `:copy-absolute-path` &rarr; Copy absolute file path to clipboard (`CopyAbsolutePath`)
 - `:copy-relative-path` &rarr; Copy content root relative file path to clipboard (`CopyContentRootPath`)
@@ -1118,6 +1118,7 @@ cursorline = true                    # Highlight current caret row
 color-modes = true                   # Color-code status bar pill by mode
 cursor-tint = true                   # Tint cursor color to mode color
 rulers = [80, 120]                   # Column guides (soft margins)
+text-width = 100                     # Right margin & default :reflow wrap width
 insert-final-newline = true          # Ensure non-empty files end with \n on save
 trim-trailing-whitespace = true      # Strip trailing spaces/tabs on save
 bufferline = "multiple"              # "never", "always", "multiple"
@@ -1151,6 +1152,7 @@ render = true
 | `scrolloff`                | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
 | `cursorline`               | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
 | `rulers`                   | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
+| `text-width`               | `EditorSettings.setRightMargin`       | Right margin column and target wrap width for `:reflow`                                                  |
 | `insert-final-newline`     | Save hook (`HelixSaveListener`)       | Ensure non-empty saved files end with a trailing newline without changing IDE settings                   |
 | `trim-trailing-whitespace` | Save hook (`HelixSaveListener`)       | Strip trailing spaces and tabs from every line on save without changing IDE settings                     |
 | `color-modes`              | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |

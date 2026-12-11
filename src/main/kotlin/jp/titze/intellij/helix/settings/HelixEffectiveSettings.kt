@@ -164,6 +164,7 @@ object HelixEffectiveSettings {
             "escape-mode" -> getEffectiveEscapeMode(project)
             "insert-final-newline" -> getEffectiveInsertFinalNewline(project)
             "trim-trailing-whitespace" -> getEffectiveTrimTrailingWhitespace(project)
+            "text-width" -> getEffectiveTextWidth(project)
             else -> null
         }
     }
@@ -279,6 +280,12 @@ object HelixEffectiveSettings {
         return null
     }
 
+    fun getEffectiveTextWidth(project: Project? = null): Int? {
+        sessionOverrides["text-width"]?.let { if (it is Int) return it }
+        getOverride("text-width", project)?.value?.let { if (it is Int) return it }
+        return null
+    }
+
     // Properties for global/default queries
 
     val lineNumberMode: HelixLineNumberMode get() = getEffectiveLineNumberMode(null)
@@ -302,6 +309,7 @@ object HelixEffectiveSettings {
         if (activeRulers.isNotEmpty()) {
             editor.settings.setSoftMargins(activeRulers)
         }
+        getEffectiveTextWidth(project)?.let { editor.settings.setRightMargin(it) }
         getEffectiveIndentGuides(project)?.let { editor.settings.isIndentGuidesShown = it }
         getEffectiveSoftWrap(project)?.let { editor.settings.isUseSoftWraps = it }
         getEffectiveWhitespaceRender(project)?.let { editor.settings.isWhitespacesShown = it }

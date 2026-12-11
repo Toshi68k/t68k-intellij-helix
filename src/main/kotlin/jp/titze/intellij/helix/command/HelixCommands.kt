@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixFileOperations
+import jp.titze.intellij.helix.action.HelixReflowActions
 import jp.titze.intellij.helix.action.HelixScratchpadActions
 import jp.titze.intellij.helix.action.HelixShellActions
 import jp.titze.intellij.helix.action.HelixSplitActions
@@ -287,6 +288,8 @@ object HelixCommands {
 
             "mkdir" -> HelixFileOperations.makeDirectory(editor, arg)
 
+            "reflow", "reflow-paragraph", "fill-paragraph" -> HelixReflowActions.reflow(editor, arg)
+
             else -> return false
         }
         return true
@@ -420,12 +423,6 @@ object HelixCommands {
 
             "new-buffer", "new_buffer", "scratch-buffer", "scratch_buffer" -> {
                 HelixSplitActions.openScratch(editor, "NewScratchBuffer")
-            }
-
-            "reflow", "reflow-paragraph", "fill-paragraph" -> {
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    HelixActionDelegate.executeAction("FillParagraph", editor)
-                }
             }
 
             "file-explorer-buffer", "file_explorer_buffer" -> {

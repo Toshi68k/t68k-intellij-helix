@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `:mkdir <dir>` creates directories (including parents) relative to your `:cd` working directory.
 - **Expanded `[editor]` Options & Non-Destructive Save Hooks**:
   - Added `insert-final-newline` and `trim-trailing-whitespace` in `[editor]` (and `:set-option`) to strip trailing whitespace and ensure non-empty files end with a newline on save per project without altering global IDE settings.
+  - Added `text-width` to set the editor right margin column and serve as the target wrap width for `:reflow [width]` (preserving comment prefixes and multi-paragraph boundaries, while delegating to IDE `FillParagraph` when unset).
 
 ## [0.12.0] - 2026-12-11
 

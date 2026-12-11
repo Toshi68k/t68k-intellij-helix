@@ -566,4 +566,39 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
         docManager.saveDocument(doc)
         doc.text shouldBe ""
     }
+
+    fun testTextWidthOptionAndRightMargin() {
+        myFixture.configureByText("textwidth.txt", "some sample content")
+        val editor = myFixture.editor
+
+        val toml = """
+            [editor]
+            text-width = 72
+        """.trimIndent()
+        val parsed = HelixTomlParser.parse(toml)
+        val tempFile = File.createTempFile("helix-text-width-", ".toml")
+        try {
+            tempFile.writeText(toml)
+            val overrides = HelixEditorOptions.evaluateTomlOptions(parsed.editorOptions, tempFile)
+            overrides["text-width"]?.status shouldBe OptionStatus.APPLIED
+            overrides["text-width"]?.value shouldBe 72
+
+            val invalidParsed = HelixTomlParser.parse("[editor]\ntext-width = 0")
+            val invalidOverrides = HelixEditorOptions.evaluateTomlOptions(invalidParsed.editorOptions, tempFile)
+            invalidOverrides["text-width"]?.status shouldBe OptionStatus.INVALID
+
+            HelixEffectiveSettings.applyTomlOverrides(overrides)
+            HelixEffectiveSettings.applyAllToEditor(editor)
+            editor.settings.getRightMargin(project) shouldBe 72
+
+            HelixEditorOptions.setOption("text-width", "100", editor).shouldBeTrue()
+            HelixEffectiveSettings.getEffectiveTextWidth(project) shouldBe 100
+            editor.settings.getRightMargin(project) shouldBe 100
+
+            HelixEditorOptions.setOption("text-width", "0", editor).shouldBeFalse()
+        } finally {
+            tempFile.delete()
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
 }

@@ -61,7 +61,6 @@ object HelixEditorOptions {
         "completion-trigger-len",
         "auto-info",
         "undercurl",
-        "text-width",
         "workspace-lsp-roots",
         "default-line-ending",
         "rainbow-brackets",
@@ -95,6 +94,7 @@ object HelixEditorOptions {
         register(EscapeModeOptionDef)
         register(InsertFinalNewlineOptionDef)
         register(TrimTrailingWhitespaceOptionDef)
+        register(TextWidthOptionDef)
     }
 
     private fun register(def: EditorOptionDef<*>) {
@@ -683,5 +683,29 @@ object HelixEditorOptions {
             if (parse(raw) != null) null else "Invalid boolean for trim-trailing-whitespace '$raw'"
 
         override fun apply(value: Boolean, editor: Editor?): Boolean = true
+    }
+
+    object TextWidthOptionDef : EditorOptionDef<Int> {
+        override val key: String = "text-width"
+        override val aliases: List<String> = listOf("text_width", "textwidth")
+
+        override fun parse(raw: Any?): Int? {
+            val parsed = when (raw) {
+                is Number -> raw.toInt()
+                is String -> raw.trim().toIntOrNull()
+                else -> null
+            }
+            return if (parsed != null && parsed >= 1) parsed else null
+        }
+
+        override fun validate(raw: Any?): String? =
+            if (parse(raw) != null) null else "Invalid text-width integer '$raw' (expected >= 1)"
+
+        override fun apply(value: Int, editor: Editor?): Boolean {
+            forEachTargetEditor(editor) { ed ->
+                ed.settings.setRightMargin(value)
+            }
+            return true
+        }
     }
 }

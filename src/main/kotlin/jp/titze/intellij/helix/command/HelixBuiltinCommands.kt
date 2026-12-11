@@ -5,6 +5,7 @@ package jp.titze.intellij.helix.command
 
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixReflowActions
 import jp.titze.intellij.helix.action.HelixSplitActions
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixConfigWatcher
@@ -533,11 +534,9 @@ internal object HelixBuiltinCommands {
         HelixCommandItem(
             "reflow",
             listOf("reflow-paragraph", "fill-paragraph"),
-            "Hard-wrap selected lines or comments to editor column margin (FillParagraph)",
+            "Hard-wrap selected lines or paragraph to text-width / [width] (or FillParagraph)",
         ) { editor ->
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                HelixActionDelegate.executeAction("FillParagraph", editor)
-            }
+            HelixReflowActions.reflow(editor)
         },
         HelixCommandItem(
             "clear-register",
