@@ -4,8 +4,12 @@
 package jp.titze.intellij.helix.config
 
 import com.intellij.ide.ui.UISettings
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.settings.HelixCursorShape
@@ -50,7 +54,6 @@ object HelixEditorOptions {
         "middle-click-paste",
         "scroll-lines",
         "shell",
-        "cursorcolumn",
         "gutters",
         "auto-completion",
         "auto-format",
@@ -95,6 +98,7 @@ object HelixEditorOptions {
         register(InsertFinalNewlineOptionDef)
         register(TrimTrailingWhitespaceOptionDef)
         register(TextWidthOptionDef)
+        register(CursorcolumnOptionDef)
     }
 
     private fun register(def: EditorOptionDef<*>) {
@@ -108,8 +112,6 @@ object HelixEditorOptions {
     fun normalizeKey(key: String): String = key.trim().lowercase().replace('_', '-')
 
     fun findDefinition(key: String): EditorOptionDef<*>? = keyToOptionMap[normalizeKey(key)]
-
-    fun isKnownKey(key: String): Boolean = findDefinition(key) != null
 
     fun isNotApplicable(key: String): Boolean {
         val norm = normalizeKey(key)
@@ -561,6 +563,9 @@ object HelixEditorOptions {
         override val key: String = "bufferline"
         override val aliases: List<String> = emptyList()
 
+        @Volatile
+        private var savedOriginalPlacement: Int? = null
+
         override fun parse(raw: Any?): String? = when (raw) {
             is String -> when (raw.trim().lowercase()) {
                 "never" -> "never"
@@ -572,21 +577,60 @@ object HelixEditorOptions {
             else -> null
         }
 
-        override fun validate(raw: Any?): String? = if (parse(
-                raw,
-            ) != null
-        ) {
+        override fun validate(raw: Any?): String? = if (parse(raw) != null) {
             null
         } else {
             "Invalid bufferline mode '$raw' (expected 'never', 'always', or 'multiple')"
         }
 
         override fun apply(value: String, editor: Editor?): Boolean {
-            val placement = if (value == "never") UISettings.TABS_NONE else SwingConstants.TOP
-            val ui = UISettings.getInstance()
-            ui.editorTabPlacement = placement
-            ui.fireUISettingsChanged()
+            applyMode(value, editor?.project)
             return true
+        }
+
+        fun syncForProject(project: Project?) {
+            if (ApplicationManager.getApplication() == null) return
+            val effective = HelixEffectiveSettings.getEffectiveBufferline(project)
+            if (effective == null) {
+                val original = savedOriginalPlacement ?: return
+                savedOriginalPlacement = null
+                setTabPlacementIfChanged(UISettings.getInstance(), original)
+                return
+            }
+            applyMode(effective, project)
+        }
+
+        private fun applyMode(mode: String, project: Project?) {
+            if (ApplicationManager.getApplication() == null) return
+            val ui = UISettings.getInstance()
+            if (savedOriginalPlacement == null) {
+                savedOriginalPlacement = ui.editorTabPlacement
+            }
+            val preferredVisible = if (ui.editorTabPlacement != UISettings.TABS_NONE) {
+                ui.editorTabPlacement
+            } else {
+                savedOriginalPlacement?.takeIf { it != UISettings.TABS_NONE } ?: SwingConstants.TOP
+            }
+            val targetPlacement = when (mode) {
+                "never" -> UISettings.TABS_NONE
+                "multiple" -> if (countOpenTabs(project) <= 1) UISettings.TABS_NONE else preferredVisible
+                else -> preferredVisible
+            }
+            setTabPlacementIfChanged(ui, targetPlacement)
+        }
+
+        private fun countOpenTabs(project: Project?): Int {
+            val targetProject = project?.takeIf { !it.isDisposed }
+                ?: ProjectManager.getInstance().openProjects.firstOrNull { !it.isDisposed }
+                ?: return 0
+            return FileEditorManager.getInstance(targetProject).openFiles.size
+        }
+
+        private fun setTabPlacementIfChanged(ui: UISettings, targetPlacement: Int) {
+            if (ui.editorTabPlacement != targetPlacement) {
+                ui.editorTabPlacement = targetPlacement
+                ui.fireUISettingsChanged()
+            }
         }
     }
 
@@ -704,6 +748,23 @@ object HelixEditorOptions {
         override fun apply(value: Int, editor: Editor?): Boolean {
             forEachTargetEditor(editor) { ed ->
                 ed.settings.setRightMargin(value)
+            }
+            return true
+        }
+    }
+
+    object CursorcolumnOptionDef : EditorOptionDef<Boolean> {
+        override val key: String = "cursorcolumn"
+        override val aliases: List<String> = listOf("cursor-column", "cursor_column")
+
+        override fun parse(raw: Any?): Boolean? = parseBoolean(raw)
+
+        override fun validate(raw: Any?): String? =
+            if (parse(raw) != null) null else "Invalid boolean for cursorcolumn '$raw'"
+
+        override fun apply(value: Boolean, editor: Editor?): Boolean {
+            forEachTargetEditor(editor) { ed ->
+                jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(ed)
             }
             return true
         }

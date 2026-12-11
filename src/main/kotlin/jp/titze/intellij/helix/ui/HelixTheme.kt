@@ -296,4 +296,7 @@ object HelixTheme {
 
     val REGEX_PREVIEW_REMOVE_BG = color(Color(0xEF, 0x44, 0x44, 0x2A), Color(0xF8, 0x71, 0x71, 0x30))
     val REGEX_PREVIEW_REMOVE_FG = color(Color(0x99, 0x1B, 0x1B, 0xC0), Color(0x9C, 0xA3, 0xAF, 0xC0))
+
+    // Cursor Column Highlight Fallback ([editor].cursorcolumn = true)
+    val CURSOR_COLUMN_FALLBACK = color(Color(128, 128, 140, 28), Color(180, 190, 220, 24))
 }

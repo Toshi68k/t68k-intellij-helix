@@ -1115,13 +1115,14 @@ line-number = "relative"             # "absolute", "relative", "hybrid", "pure-r
 escape-mode = "helix"                # "helix", "progressive", "collapse-and-keep-primary"
 scrolloff = 8                        # Vertical scroll offset lines
 cursorline = true                    # Highlight current caret row
+cursorcolumn = false                 # Highlight current caret column
 color-modes = true                   # Color-code status bar pill by mode
 cursor-tint = true                   # Tint cursor color to mode color
 rulers = [80, 120]                   # Column guides (soft margins)
 text-width = 100                     # Right margin & default :reflow wrap width
 insert-final-newline = true          # Ensure non-empty files end with \n on save
 trim-trailing-whitespace = true      # Strip trailing spaces/tabs on save
-bufferline = "multiple"              # "never", "always", "multiple"
+bufferline = "multiple"              # "never", "always", "multiple" (auto-hide when <= 1 tab)
 jump-label-alphabet = "jfkdlsaurieowpqnvmcxz"
 
 [editor.cursor-shape]
@@ -1151,6 +1152,7 @@ render = true
 | `escape-mode`              | `HelixEscapeMode`                     | Escape behavior in Normal mode: `"helix"` (default), `"progressive"`, `"collapse-and-keep-primary"`      |
 | `scrolloff`                | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
 | `cursorline`               | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
+| `cursorcolumn`             | `HelixCursorColumnHighlighter`        | Highlight current caret column vertically                                                                |
 | `rulers`                   | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
 | `text-width`               | `EditorSettings.setRightMargin`       | Right margin column and target wrap width for `:reflow`                                                  |
 | `insert-final-newline`     | Save hook (`HelixSaveListener`)       | Ensure non-empty saved files end with a trailing newline without changing IDE settings                   |
@@ -1166,7 +1168,7 @@ render = true
 | `whitespace.render`        | `EditorSettings.isWhitespacesShown`   | Render whitespace characters (`"all"`, `"none"`)                                                         |
 | `indent-guides.render`     | `EditorSettings.isIndentGuidesShown`  | Show indentation guide lines                                                                             |
 | `jump-label-alphabet`      | `HelixJumpToWord`                     | Custom character sequence for `gw` word jump badges                                                      |
-| `bufferline`               | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"`)                                                 |
+| `bufferline`               | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"` to hide tabs when `<= 1` tab is open)            |
 
 ##### Non-Destructive Precedence Hierarchy
 

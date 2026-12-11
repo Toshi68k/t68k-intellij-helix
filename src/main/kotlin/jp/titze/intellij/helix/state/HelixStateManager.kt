@@ -79,6 +79,7 @@ object HelixStateManager {
 
             override fun caretPositionChanged(event: CaretEvent) {
                 refreshPrimaryHighlightIfNeeded(hostEditor)
+                refreshCursorColumnIfNeeded(hostEditor)
             }
         }
         val selectionListener = object : SelectionListener {
@@ -103,6 +104,15 @@ object HelixStateManager {
             HelixPrimarySelectionHighlighter.hasActiveHighlight(hostEditor)
         ) {
             HelixPrimarySelectionHighlighter.update(hostEditor, s.mode)
+        }
+    }
+
+    private fun refreshCursorColumnIfNeeded(hostEditor: Editor) {
+        if (hostEditor.isDisposed) return
+        if (HelixEffectiveSettings.getEffectiveCursorcolumn(hostEditor.project) == true ||
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(hostEditor)
+        ) {
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(hostEditor)
         }
     }
 
@@ -153,6 +163,7 @@ object HelixStateManager {
         applyCaretVisualAttributes(hostEditor, tintColor, visualShape, thickness)
         updateCursorColor(hostEditor, mode)
         HelixPrimarySelectionHighlighter.update(hostEditor, mode)
+        jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(hostEditor)
         HelixLineNumberManager.applyLineNumbers(hostEditor, mode)
         if (!hostEditor.isDisposed) {
             hostEditor.contentComponent.repaint()
