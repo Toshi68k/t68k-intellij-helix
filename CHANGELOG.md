@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Command-Line File Operations (`:w <path>`, `:mv`, `:rm`, `:mkdir`)**:
+  - `:w <path>` (and `:w!`) saves the current buffer to a target path, creating missing parent directories and prompting before overwriting unless `:w!` is used (`:w` without arguments continues saving all open files).
+  - `:mv <newNameOrPath>` (and `:mv!`) renames or moves the current file—using IDE refactoring rename/move for project files so imports and references stay up to date.
+  - `:rm [path]` (and `:rm!`) deletes the active file or target path with confirmation / IDE Safe Delete (`:rm!` deletes without prompting).
+  - `:mkdir <dir>` creates directories (including parents) relative to your `:cd` working directory.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added

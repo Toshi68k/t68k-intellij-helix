@@ -8,6 +8,7 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixFileOperations
 import jp.titze.intellij.helix.action.HelixScratchpadActions
 import jp.titze.intellij.helix.action.HelixShellActions
 import jp.titze.intellij.helix.action.HelixSplitActions
@@ -259,6 +260,32 @@ object HelixCommands {
             "semantic-occurrences",
             "semantic_occurrences",
             -> HelixActions.selectSemanticOccurrences(editor, arg)
+
+            "w", "write" -> {
+                if (arg.isEmpty()) {
+                    HelixActionDelegate.executeAction("SaveAll", editor)
+                } else {
+                    HelixFileOperations.writeToPath(editor, arg, force = false)
+                }
+            }
+
+            "w!", "write!" -> {
+                if (arg.isEmpty()) {
+                    HelixActionDelegate.executeAction("SaveAll", editor)
+                } else {
+                    HelixFileOperations.writeToPath(editor, arg, force = true)
+                }
+            }
+
+            "mv" -> HelixFileOperations.moveOrRename(editor, arg, force = false)
+
+            "mv!" -> HelixFileOperations.moveOrRename(editor, arg, force = true)
+
+            "rm" -> HelixFileOperations.removeFile(editor, arg, force = false)
+
+            "rm!" -> HelixFileOperations.removeFile(editor, arg, force = true)
+
+            "mkdir" -> HelixFileOperations.makeDirectory(editor, arg)
 
             else -> return false
         }

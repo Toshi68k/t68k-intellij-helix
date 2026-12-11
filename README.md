@@ -699,7 +699,10 @@ Press `:` in Normal mode to open the interactive **Helix Command Picker**, style
 live fuzzy suggestions, and keyboard navigation (<kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Tab</kbd> to complete a command and enter
 its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 
-- `:w` / `:write` &rarr; Save all files (`SaveAll`)
+- `:w [path]` / `:write [path]` / `:w!` &rarr; Save all files (`SaveAll`), or write the active buffer to `<path>` (creating parent directories, prompting before overwrite unless `:w!`)
+- `:mv <newNameOrPath>` / `:mv!` &rarr; Rename or move the current file (refactoring project references where applicable; `:mv!` overwrites existing target)
+- `:rm [path]` / `:rm!` &rarr; Delete the active buffer's file or `<path>` using IDE Safe Delete / confirmation (`:rm!` skips prompt)
+- `:mkdir <dir>` &rarr; Create a directory (and any missing parents) relative to `:cd` working directory
 - `:update` / `:u` &rarr; Save all modified files (`SaveAll`)
 - `:q` / `:quit` &rarr; Close active tab (`CloseContent`)
 - `:wq` / `:x` / `:exit` / `:xit` &rarr; Save all and close active tab

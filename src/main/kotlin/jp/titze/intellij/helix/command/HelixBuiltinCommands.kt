@@ -69,7 +69,7 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher.startFromEditor(editor)
         },
-        HelixCommandItem("write", listOf("w"), "Save all modified files") { editor ->
+        HelixCommandItem("write", listOf("w"), "Save all modified files (or :w <path> to save as)") { editor ->
             HelixActionDelegate.executeAction("SaveAll", editor)
         },
         HelixCommandItem("quit", listOf("q"), "Close active editor tab") { editor ->
@@ -639,6 +639,15 @@ internal object HelixBuiltinCommands {
         },
         HelixCommandItem("cd", emptyList(), "Change working directory") { editor ->
             HelixDirectoryManager.changeDirectory("", editor)
+        },
+        HelixCommandItem("mv", emptyList(), "Move or rename current file (:mv <newNameOrPath>)") { editor ->
+            jp.titze.intellij.helix.action.HelixFileOperations.moveOrRename(editor, "")
+        },
+        HelixCommandItem("rm", emptyList(), "Delete current file or path (:rm [path])") { editor ->
+            jp.titze.intellij.helix.action.HelixFileOperations.removeFile(editor)
+        },
+        HelixCommandItem("mkdir", emptyList(), "Create directory (:mkdir <dir>)") { editor ->
+            jp.titze.intellij.helix.action.HelixFileOperations.makeDirectory(editor, "")
         },
         HelixCommandItem(
             "goto-line-start",
