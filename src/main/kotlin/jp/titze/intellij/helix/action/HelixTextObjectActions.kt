@@ -10,6 +10,7 @@ import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
+import jp.titze.intellij.helix.motion.HelixMotionUtils
 
 object HelixTextObjectActions {
 
@@ -41,12 +42,27 @@ object HelixTextObjectActions {
                 val (start, end) = range
                 val clampedStart = start.coerceIn(0, textLength)
                 val clampedEnd = end.coerceIn(clampedStart, textLength)
-                caret.setSelection(clampedStart, clampedEnd)
-                caret.moveToOffset(clampedEnd)
+                if (isSingleWhitespaceWordObject(document, objectChar, clampedStart, clampedEnd)) {
+                    HelixMotionUtils.setInclusiveSelection(caret, clampedStart, clampedStart)
+                } else {
+                    caret.setSelection(clampedStart, clampedEnd)
+                    caret.moveToOffset(clampedEnd)
+                }
                 anySelected = true
             }
         }
         return anySelected
+    }
+
+    private fun isSingleWhitespaceWordObject(
+        document: Document,
+        objectChar: Char,
+        clampedStart: Int,
+        clampedEnd: Int,
+    ): Boolean {
+        if (objectChar != 'w' && objectChar != 'W') return false
+        if (clampedEnd != clampedStart + 1) return false
+        return clampedStart < document.textLength && document.charsSequence[clampedStart].isWhitespace()
     }
 
     fun findTextObjectRange(editor: Editor, caret: Caret, inside: Boolean, objectChar: Char): Pair<Int, Int>? {
@@ -99,6 +115,9 @@ object HelixTextObjectActions {
         }
 
         val targetKind = getCharKind(text[offset])
+        if (targetKind == CharKind.WHITESPACE) {
+            return Pair(offset, (offset + 1).coerceAtMost(lineEnd))
+        }
 
         // Find token start
         var start = offset
@@ -113,20 +132,6 @@ object HelixTextObjectActions {
         }
 
         if (inside) {
-            return Pair(start, end)
-        }
-
-        // maw: include whitespace around the word
-        if (targetKind == CharKind.WHITESPACE) {
-            // Already whitespace, extend to include adjacent word if any
-            var trailing = end
-            if (trailing < lineEnd) {
-                val nextKind = getCharKind(text[trailing])
-                while (trailing < lineEnd && getCharKind(text[trailing]) == nextKind) {
-                    trailing++
-                }
-                return Pair(start, trailing)
-            }
             return Pair(start, end)
         }
 
@@ -171,23 +176,22 @@ object HelixTextObjectActions {
         }
 
         val isWhitespace = text[offset].isWhitespace()
+        if (isWhitespace) {
+            return Pair(offset, (offset + 1).coerceAtMost(lineEnd))
+        }
 
         // Find token bounds
         var start = offset
-        while (start > lineStart && (text[start - 1].isWhitespace() == isWhitespace)) {
+        while (start > lineStart && !text[start - 1].isWhitespace()) {
             start--
         }
 
         var end = offset
-        while (end < lineEnd && (text[end].isWhitespace() == isWhitespace)) {
+        while (end < lineEnd && !text[end].isWhitespace()) {
             end++
         }
 
         if (inside) {
-            return Pair(start, end)
-        }
-
-        if (isWhitespace) {
             return Pair(start, end)
         }
 

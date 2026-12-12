@@ -419,8 +419,8 @@ and [Helix Textobjects](https://docs.helix-editor.com/textobjects.html):
 
 #### Textobjects Supported
 
-- **`w`** &rarr; Word (`miw` selects inner word; `maw` selects word + trailing or leading whitespace)
-- **`W`** &rarr; WORD (`miW` selects non-whitespace token; `maW` selects token + whitespace)
+- **`w`** &rarr; Word (`miw` selects inner word; `maw` selects word + trailing or leading whitespace; on whitespace, both select only the single whitespace character under the cursor)
+- **`W`** &rarr; WORD (`miW` selects non-whitespace token; `maW` selects token + whitespace; on whitespace, both select only the single whitespace character under the cursor)
 - **`p`** &rarr; Paragraph (`mip` selects paragraph lines; `map` includes blank lines)
 - **`i`** &rarr; Indentation block (`mii` / `mai` selects all lines indented at the same or deeper level)
 - **`e`** &rarr; Entire buffer (`mie` / `mae` selects the entire document)

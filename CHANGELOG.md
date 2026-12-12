@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Added `cursorcolumn` to render a subtle vertical highlight tracking the active caret's column.
   - Updated `bufferline = "multiple"` to dynamically hide editor tabs when 1 or fewer files are open and restore your tab bar as soon as multiple tabs are open.
 
+### Fixed
+
+- **Word Textobjects on Whitespace (`miw`, `maw`, `miW`, `maW`)**: Invoking word or `WORD` textobjects while on a whitespace character (even inside consecutive spaces) now selects only that single whitespace character under the cursor instead of spanning across adjacent whitespace or the following word, matching Helix.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added
