@@ -15,6 +15,7 @@ import jp.titze.intellij.helix.keymap.HelixGotoKeymap
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.motion.HelixMotionHistory
 import jp.titze.intellij.helix.motion.HelixMotions
+import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -24,11 +25,13 @@ class HelixMotionsTest : BasePlatformTestCase() {
 
     override fun setUp() {
         super.setUp()
+        HelixRegisterManager.clear()
         HelixMotionHistory.lastMotion = null
         HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
     }
 
     override fun tearDown() {
+        HelixRegisterManager.clear()
         HelixMotionHistory.lastMotion = null
         HelixSettings.instance.lineNavigationMode = HelixLineNavigationMode.HELIX_STANDARD
         super.tearDown()
@@ -105,11 +108,11 @@ class HelixMotionsTest : BasePlatformTestCase() {
         caret.hasSelection().shouldBeTrue()
         caret.selectedText shouldBe "foo.bar(\"arg\")"
 
-        // Another 'E' moves to end of next WORD
+        // Another 'E' from ')' moves across space to end of next WORD, including leading space
         HelixMotions.moveBigWordEnd(editor)
         caret.offset shouldBe 23 // index of ')'
         caret.hasSelection().shouldBeTrue()
-        caret.selectedText shouldBe "baz.qux()"
+        caret.selectedText shouldBe " baz.qux()"
 
         // Select mode: 'W' extends selection across WORD boundaries
         caret.moveToOffset(0)
@@ -1576,11 +1579,11 @@ class HelixMotionsTest : BasePlatformTestCase() {
         caret.offset shouldBe 4
         caret.selectedText shouldBe "two three "
 
-        // 3e moves to end of 3rd word forward from "two" ("four")
+        // 3e moves to end of 3rd word forward from "two" (" four", including leading space)
         HelixKeyHandler.handleKey('3', editor)
         HelixKeyHandler.handleKey('e', editor)
         caret.offset shouldBe 17
-        caret.selectedText shouldBe "four"
+        caret.selectedText shouldBe " four"
     }
 
     fun testFindCharMotionsWithCounts() {
@@ -1622,5 +1625,127 @@ class HelixMotionsTest : BasePlatformTestCase() {
         caret.logicalPosition.line shouldBe 4
         caret.hasSelection().shouldBeTrue()
         caret.selectedText shouldBe "line 1\nline 2\nline 3\nline 4\nl"
+    }
+
+    fun testWordEndIncludesLeadingSpaceForYankAndPaste() {
+        myFixture.configureByText("test.txt", "fun test")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(2) // on 'n'
+
+        HelixKeyHandler.handleKey('e', editor)
+        caret.offset shouldBe 7
+        caret.selectedText shouldBe " test"
+
+        HelixKeyHandler.handleKey('y', editor)
+        HelixRegisterManager.get('"', editor)?.text shouldBe " test"
+
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "fun test test"
+    }
+
+    fun testWordEndAndBigWordEndBoundarySemantics() {
+        // Multiple spaces from word end or starting directly on whitespace
+        myFixture.configureByText("spaces.txt", "fun   test")
+        val spacesEditor = myFixture.editor
+        val spacesCaret = spacesEditor.caretModel.primaryCaret
+        spacesCaret.moveToOffset(2) // on 'n'
+        HelixKeyHandler.handleKey('e', spacesEditor)
+        spacesCaret.selectedText shouldBe "   test"
+
+        spacesCaret.removeSelection()
+        spacesCaret.moveToOffset(3) // on first ' '
+        HelixKeyHandler.handleKey('e', spacesEditor)
+        spacesCaret.selectedText shouldBe "   test"
+
+        // Punctuation boundary from word end: 'o' -> '.' -> 'bar'
+        myFixture.configureByText("punct.txt", "foo.bar")
+        val punctEditor = myFixture.editor
+        val punctCaret = punctEditor.caretModel.primaryCaret
+        punctCaret.moveToOffset(2) // on second 'o'
+        HelixKeyHandler.handleKey('e', punctEditor)
+        punctCaret.offset shouldBe 3
+        punctCaret.selectedText shouldBe "."
+
+        HelixKeyHandler.handleKey('e', punctEditor)
+        punctCaret.offset shouldBe 6
+        punctCaret.selectedText shouldBe "bar"
+
+        // Trailing spaces before newline and crossing newline
+        myFixture.configureByText("eol.txt", "fun   \n  test")
+        val eolEditor = myFixture.editor
+        val eolCaret = eolEditor.caretModel.primaryCaret
+        eolCaret.moveToOffset(2) // on 'n'
+        HelixKeyHandler.handleKey('e', eolEditor)
+        eolCaret.offset shouldBe 5
+        eolCaret.selectedText shouldBe "   "
+
+        HelixKeyHandler.handleKey('e', eolEditor)
+        eolCaret.offset shouldBe 12
+        eolCaret.selectedText shouldBe "  test"
+
+        // Select mode extends across word ends
+        myFixture.configureByText("select.txt", "fun test")
+        val selEditor = myFixture.editor
+        val selCaret = selEditor.caretModel.primaryCaret
+        selCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('v', selEditor)
+        HelixKeyHandler.handleKey('e', selEditor)
+        selCaret.selectedText shouldBe "fun"
+        HelixKeyHandler.handleKey('e', selEditor)
+        selCaret.selectedText shouldBe "fun test"
+    }
+
+    fun testPrevWordStartAndPrevBigWordStartBoundarySemantics() {
+        // Without prior selection, 'b' on word start ('t') excludes 't' and selects "fun "
+        myFixture.configureByText("words.txt", "fun test")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(4) // on 't'
+        HelixKeyHandler.handleKey('b', editor)
+        caret.offset shouldBe 0
+        caret.selectedText shouldBe "fun "
+
+        // Without prior selection, 'b' in middle of word ('s') includes 's'
+        caret.removeSelection()
+        caret.moveToOffset(6) // on 's'
+        HelixKeyHandler.handleKey('b', editor)
+        caret.offset shouldBe 4
+        caret.selectedText shouldBe "tes"
+
+        // After 'e' (inclusive selection), 'b' selects back to start of word including last char
+        caret.removeSelection()
+        caret.moveToOffset(0)
+        HelixKeyHandler.handleKey('e', editor) // "fun", caret at 2
+        HelixKeyHandler.handleKey('b', editor)
+        caret.offset shouldBe 0
+        caret.selectedText shouldBe "fun"
+
+        // Punctuation boundary backward from 'b' in "foo.bar" selects "."
+        myFixture.configureByText("punct.txt", "foo.bar")
+        val punctEditor = myFixture.editor
+        val punctCaret = punctEditor.caretModel.primaryCaret
+        punctCaret.moveToOffset(4) // on 'b'
+        HelixKeyHandler.handleKey('b', punctEditor)
+        punctCaret.offset shouldBe 3
+        punctCaret.selectedText shouldBe "."
+
+        // Crossing newline backward from 't' in "fun\ntest" excludes '\n' and 't'
+        myFixture.configureByText("eol.txt", "fun\ntest")
+        val eolEditor = myFixture.editor
+        val eolCaret = eolEditor.caretModel.primaryCaret
+        eolCaret.moveToOffset(4) // on 't'
+        HelixKeyHandler.handleKey('b', eolEditor)
+        eolCaret.offset shouldBe 0
+        eolCaret.selectedText shouldBe "fun"
+
+        // Big word 'B' from 'b' in "foo.bar baz" excludes 'b' and selects "foo.bar "
+        myFixture.configureByText("big.txt", "foo.bar baz")
+        val bigEditor = myFixture.editor
+        val bigCaret = bigEditor.caretModel.primaryCaret
+        bigCaret.moveToOffset(8) // on 'b'
+        HelixKeyHandler.handleKey('B', bigEditor)
+        bigCaret.offset shouldBe 0
+        bigCaret.selectedText shouldBe "foo.bar "
     }
 }

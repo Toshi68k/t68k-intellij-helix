@@ -348,6 +348,58 @@ class HelixSelectionTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('a', editor)
         HelixKeyHandler.handleKey('W', editor)
         caret.selectedText shouldBe "foo.bar(123) "
+
+        // maW on whitespace selects only the single whitespace character under the cursor
+        caret.removeSelection()
+        caret.moveToOffset(12) // on ' '
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('a', editor)
+        HelixKeyHandler.handleKey('W', editor)
+        caret.selectedText shouldBe " "
+        caret.offset shouldBe 12
+    }
+
+    fun testTextObjectWordAndBigWordOnWhitespace() {
+        myFixture.configureByText("whitespace.txt", "alpha   beta")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        // Middle of 3 spaces (offset 6): miw, maw, miW, maW all select only that single space
+        for (obj in listOf('w', 'W')) {
+            for (kind in listOf('i', 'a')) {
+                caret.removeSelection()
+                caret.moveToOffset(6)
+                HelixKeyHandler.handleKey('m', editor)
+                HelixKeyHandler.handleKey(kind, editor)
+                HelixKeyHandler.handleKey(obj, editor)
+                caret.hasSelection().shouldBeTrue()
+                caret.selectionStart shouldBe 6
+                caret.selectionEnd shouldBe 7
+                caret.selectedText shouldBe " "
+                caret.offset shouldBe 6
+            }
+        }
+
+        // Repeating maw stays on the same single space instead of advancing across spaces
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('a', editor)
+        HelixKeyHandler.handleKey('w', editor)
+        caret.selectionStart shouldBe 6
+        caret.selectionEnd shouldBe 7
+        caret.offset shouldBe 6
+
+        // Yanking after maw yanks only that single space
+        HelixKeyHandler.handleKey('y', editor)
+        HelixRegisterManager.get('"', editor)?.text shouldBe " "
+
+        // Deleting after maw deletes only that single space
+        caret.removeSelection()
+        caret.moveToOffset(6)
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('a', editor)
+        HelixKeyHandler.handleKey('w', editor)
+        HelixKeyHandler.handleKey('d', editor)
+        editor.document.text shouldBe "alpha  beta"
     }
 
     fun testTextObjectParagraph() {
