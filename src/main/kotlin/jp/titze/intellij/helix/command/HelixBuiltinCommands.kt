@@ -7,6 +7,7 @@ import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixReflowActions
 import jp.titze.intellij.helix.action.HelixSplitActions
+import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixConfigWatcher
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
@@ -26,7 +27,10 @@ import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixVcsHunkPopup
 import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
+import jp.titze.intellij.helix.vcs.HelixGitBlameService
+import jp.titze.intellij.helix.vcs.HelixVcsHunkService
 
 internal object HelixBuiltinCommands {
 
@@ -546,6 +550,35 @@ internal object HelixBuiltinCommands {
             if (HelixEditorEligibility.ensureWritable(editor)) {
                 HelixActionDelegate.executeAction("Vcs.RollbackChangedLines", editor)
             }
+        },
+        HelixCommandItem(
+            "hunk-preview",
+            listOf("vcs-preview-hunk", "vcs_preview_hunk", "preview-hunk"),
+            "Preview VCS git hunk under cursor in a floating diff card (space v v)",
+        ) { editor ->
+            HelixVcsHunkPopup.show(editor)
+        },
+        HelixCommandItem(
+            "stage-hunk",
+            listOf("vcs-stage-hunk", "vcs_stage_hunk", "unstage-hunk"),
+            "Stage or unstage VCS git hunk under cursor in the Git index (space v a)",
+        ) { editor ->
+            HelixVcsHunkService.stageOrUnstageHunk(editor)
+        },
+        HelixCommandItem(
+            "toggle-git-blame-line",
+            listOf("git-blame-line", "blame-line"),
+            "Toggle end-of-line ghost Git blame lens on active line",
+        ) { editor ->
+            HelixVisualToggleActions.handleToggleOption("git-blame-line", editor)
+            HelixGitBlameService.refreshAllEditors()
+        },
+        HelixCommandItem(
+            "yank-blame-commit",
+            listOf("blame-yank", "yank-blame"),
+            "Yank commit SHA and summary for the current line's Git blame",
+        ) { editor ->
+            HelixGitBlameService.yankBlameCommit(editor)
         },
         HelixCommandItem(
             "reflow",

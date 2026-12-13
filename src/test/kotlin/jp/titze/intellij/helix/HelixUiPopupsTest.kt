@@ -4075,6 +4075,176 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         service.isEmpty().shouldBeTrue()
     }
 
+    fun testVcsHunkPreviewAndStageHunk() {
+        myFixture.configureByText("sample.txt", "line0\nline1_new\nline2\n")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.getLineStartOffset(1))
+
+        val hunk = jp.titze.intellij.helix.vcs.HelixVcsHunk(
+            index = 0,
+            totalCount = 2,
+            line1 = 1,
+            line2 = 2,
+            vcsLine1 = 1,
+            vcsLine2 = 2,
+            type = jp.titze.intellij.helix.vcs.HunkChangeType.MODIFIED,
+            removedLines = listOf("line1_old"),
+            addedLines = listOf("line1_new"),
+        )
+        val hunk2 = hunk.copy(index = 1, line1 = 2, line2 = 3, vcsLine1 = 2, vcsLine2 = 3)
+
+        val gitCalls = mutableListOf<List<String>>()
+        try {
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.hunkProvider = { listOf(hunk, hunk2) }
+
+            // Unified patch generation
+            val patch = jp.titze.intellij.helix.vcs.HelixVcsHunkService.buildUnifiedPatch("src/sample.txt", hunk)
+            patch.shouldContain("@@ -2,1 +2,1 @@")
+            patch.shouldContain("-line1_old")
+            patch.shouldContain("+line1_new")
+
+            // space + v + v opens floating hunk preview card
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.isShowing().shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.currentHunkInTest?.index shouldBe 0
+
+            // Step to next hunk
+            val next = jp.titze.intellij.helix.ui.HelixVcsHunkPopup.stepHunk(editor, hunk, 1)
+            next?.index shouldBe 1
+            editor.caretModel.primaryCaret.logicalPosition.line shouldBe 2
+
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.cancelActive().shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.isShowing().shouldBeFalse()
+
+            // Invoking space v v from an unchanged line jumps to nearest next hunk (line 1)
+            editor.caretModel.primaryCaret.moveToOffset(editor.document.getLineStartOffset(0))
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.isShowing().shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.currentHunkInTest?.index shouldBe 0
+            editor.caretModel.primaryCaret.logicalPosition.line shouldBe 1
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.cancelActive().shouldBeTrue()
+
+            // Stage & unstage fallback toggle via applyPatchToIndex
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = { _, cmd, _ ->
+                gitCalls.add(cmd)
+                if ("--reverse" in cmd) {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(0, "", "")
+                } else if (gitCalls.size == 1) {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(0, "", "")
+                } else {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(1, "", "already staged")
+                }
+            }
+
+            val tmpDir = java.io.File(System.getProperty("java.io.tmpdir"))
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.applyPatchToIndex(tmpDir, patch) shouldBe
+                "Staged hunk to Git index"
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.applyPatchToIndex(tmpDir, patch) shouldBe
+                "Unstaged hunk from Git index"
+            gitCalls.any { "--cached" in it && "--reverse" !in it }.shouldBeTrue()
+            gitCalls.any { "--reverse" in it && "--cached" in it }.shouldBeTrue()
+
+            // Hunk yank stores diff in default register
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.yankHunk(editor, hunk)
+            HelixRegisterManager.get('"')?.text.shouldContain("-line1_old")
+            HelixRegisterManager.get('"')?.text.shouldContain("+line1_new")
+
+            // Untracked file staging fallback
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = { _, cmd, _ ->
+                if ("ls-files" in cmd) {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(1, "", "")
+                } else {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(0, "", "")
+                }
+            }
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.stageUntrackedFileIfApplicable(tmpDir, "new.txt") shouldBe
+                "Staged new file to Git index"
+
+            // Security hardening: safe git flags, no bare PATH fallback, and control-char path rejection
+            val safeCmd = jp.titze.intellij.helix.vcs.HelixVcsHunkService.buildSafeGitCommand(
+                listOf("git", "status"),
+                "/usr/bin/git",
+            )
+            safeCmd.first() shouldBe "/usr/bin/git"
+            safeCmd.contains("-c").shouldBeTrue()
+            safeCmd.contains("core.fsmonitor=false").shouldBeTrue()
+
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = null
+            val missingExec = jp.titze.intellij.helix.vcs.HelixVcsHunkService.runGit(
+                tmpDir,
+                listOf("git", "status"),
+                project = null,
+            )
+            missingExec.exitCode shouldBe -1
+            missingExec.stderr.shouldContain("Git executable not configured")
+
+            io.kotest.assertions.throwables.shouldThrow<IllegalArgumentException> {
+                jp.titze.intellij.helix.vcs.HelixVcsHunkService.buildUnifiedPatch("bad\npath.txt", hunk)
+            }
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.computeRelativePath(
+                java.io.File("/repo"),
+                "/outside/file.txt",
+            ) shouldBe null
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.computeRelativePath(
+                java.io.File("/repo"),
+                "/repo/src/file.txt",
+            ) shouldBe "src/file.txt"
+        } finally {
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.hunkProvider = null
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = null
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.cancelActive()
+        }
+    }
+
+    fun testGitBlameServiceParsingFormattingAndInlay() {
+        val samplePorcelain = """
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1 1 1
+            author Ada Lovelace
+            author-time 1700000000
+            summary Initial commit for analytical engine
+            ${"\t"}val x = 1
+            0000000000000000000000000000000000000000 2 2 1
+            author Not Committed Yet
+            author-time 1700000100
+            summary Version of sample.kt from index
+            ${"\t"}val y = 2
+        """.trimIndent()
+
+        val parsed = jp.titze.intellij.helix.vcs.HelixGitBlameService.parsePorcelainBlame(samplePorcelain)
+        parsed.size shouldBe 2
+        parsed[0]?.author shouldBe "Ada Lovelace"
+        parsed[0]?.summary shouldBe "Initial commit for analytical engine"
+        parsed[0]?.isUncommitted shouldBe false
+        parsed[1]?.isUncommitted shouldBe true
+
+        val formatted = jp.titze.intellij.helix.vcs.HelixGitBlameService.formatBlameText(
+            parsed[0]!!,
+            nowSeconds = 1700000000L + 3L * 86_400L,
+        )
+        formatted shouldBe "   Ada Lovelace • 3d ago • Initial commit for analytical engine"
+
+        val uncommittedFormatted = jp.titze.intellij.helix.vcs.HelixGitBlameService.formatBlameText(parsed[1]!!)
+        uncommittedFormatted shouldBe "   You • Uncommitted changes"
+
+        myFixture.configureByText("blame.kt", "val x = 1\nval y = 2\n")
+        val editor = myFixture.editor
+        try {
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.attach(editor)
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.renderInlayForLine(editor, 0, parsed[0])
+            editor.inlayModel.getAfterLineEndElementsInRange(0, editor.document.textLength).size shouldBe 1
+
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.renderInlayForLine(editor, 0, null)
+            editor.inlayModel.getAfterLineEndElementsInRange(0, editor.document.textLength).size shouldBe 0
+        } finally {
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.detach(editor)
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.clearCache()
+        }
+    }
+
     private fun layoutRecursively(container: java.awt.Container) {
         container.doLayout()
         for (child in container.components) {

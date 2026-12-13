@@ -202,6 +202,8 @@ object HelixDefaultKeymap {
         bind(trie, "space v P", "vcs_pull", "Pull / update project")
         bind(trie, "space v l", "vcs_log", "VCS log")
         bind(trie, "space v B", "vcs_branches", "Git branches")
+        bind(trie, "space v v", "vcs_preview_hunk", "Preview VCS hunk")
+        bind(trie, "space v a", "vcs_stage_hunk", "Stage / unstage VCS hunk")
         bind(trie, "space v ?", "vcs_menu", "VCS operations popup")
     }
 

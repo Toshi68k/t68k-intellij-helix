@@ -20,7 +20,9 @@ import jp.titze.intellij.helix.motion.HelixViewMotions
 import jp.titze.intellij.helix.motion.JumpTargetKind
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixVcsHunkPopup
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
+import jp.titze.intellij.helix.vcs.HelixVcsHunkService
 
 internal object HelixExtendedCommands {
 
@@ -856,6 +858,14 @@ internal object HelixExtendedCommands {
             "VCS operations popup",
             "Vcs.QuickListPopupAction",
         ) { ed, _ -> HelixActionDelegate.executeAction("Vcs.QuickListPopupAction", ed) }
+        HelixCommandRegistry.register(
+            "vcs_preview_hunk",
+            "Preview VCS change hunk under cursor",
+        ) { ed, _ -> HelixVcsHunkPopup.show(ed) }
+        HelixCommandRegistry.register(
+            "vcs_stage_hunk",
+            "Stage or unstage VCS change hunk under cursor",
+        ) { ed, _ -> HelixVcsHunkService.stageOrUnstageHunk(ed) }
     }
 
     private fun registerTransformCommands() {

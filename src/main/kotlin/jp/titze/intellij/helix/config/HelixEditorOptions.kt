@@ -17,6 +17,7 @@ import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
 import jp.titze.intellij.helix.settings.HelixSettings
+import jp.titze.intellij.helix.vcs.HelixGitBlameService
 import java.io.File
 import javax.swing.SwingConstants
 
@@ -99,6 +100,7 @@ object HelixEditorOptions {
         register(TrimTrailingWhitespaceOptionDef)
         register(TextWidthOptionDef)
         register(CursorcolumnOptionDef)
+        register(GitBlameLineOptionDef)
     }
 
     private fun register(def: EditorOptionDef<*>) {
@@ -645,6 +647,20 @@ object HelixEditorOptions {
             forEachTargetEditor(editor) { ed ->
                 HelixVisualToggleActions.toggleInlayHints(ed)
             }
+            return true
+        }
+    }
+
+    object GitBlameLineOptionDef : EditorOptionDef<Boolean> {
+        override val key: String = "git-blame-line"
+        override val aliases: List<String> = listOf("git-blame", "blame-line")
+
+        override fun parse(raw: Any?): Boolean? = parseBoolean(raw)
+        override fun validate(raw: Any?): String? =
+            if (parse(raw) != null) null else "Invalid boolean for git-blame-line"
+
+        override fun apply(value: Boolean, editor: Editor?): Boolean {
+            HelixGitBlameService.refreshAllEditors()
             return true
         }
     }

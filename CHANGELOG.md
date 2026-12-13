@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Inline Hunk Preview, Stage & Blame Lens (`space v v`, `space v a`, `[editor] git-blame-line`)**:
+  - Added a lightweight floating diff card with line numbers via `space + v v` (`:hunk-preview`) to inspect the current change hunk (or jump to the nearest next hunk when off a hunk) without opening a full diff tab, with inline navigation (`j`/`k`), staging (`s`), yanking (`y`), rollback (`r`), and full diff (`d`) shortcuts.
+  - Added single-hunk staging and unstaging in the Git index via `space + v a` (`:stage-hunk`), with automatic staging support for untracked files.
+  - Added an opt-in end-of-line ghost Git blame lens (`Author • 3d ago • message`) for the active line via `[editor] git-blame-line = true` in `intellij.toml`, `:set-option git-blame-line true`, `:toggle-git-blame-line`, or **Settings → Tools → Helix Keymap → Appearance**, plus `:yank-blame-commit` to copy the active line's commit SHA and summary.
 - **Yank History Ring & Post-Paste Cycling (`Space+"`, `:yank-history`, `Ctrl+p` / `Ctrl+n`)**:
   - Added an in-memory yank history ring (default `50` entries across open projects, with opt-in local disk persistence across IDE restarts and Settings Sync roaming disabled) that deduplicates repeats, skips oversized entries (`> 64 KB`), and excludes sensitive files (`.env`, private keys, credential files) and common secret/token patterns while keeping `"` / `"0` registers working normally.
   - Added a floating Yank History picker via `Space+"` or `:yank-history` (`:yh`, `:yanks`, `:paste-history`) with fuzzy text/file filtering, a live multi-line preview pane (displaying numbered `[0]`, `[1]`… pieces for multi-caret yanks), and direct actions (<kbd>Enter</kbd> paste after, <kbd>Alt+P</kbd> paste before, <kbd>Alt+R</kbd> replace, <kbd>Ctrl+y</kbd> copy to clipboard, <kbd>Ctrl+d</kbd> delete entry), plus `:clear-yank-history`.

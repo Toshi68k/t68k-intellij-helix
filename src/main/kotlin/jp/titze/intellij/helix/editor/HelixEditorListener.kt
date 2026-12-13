@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.event.EditorFactoryEvent
 import com.intellij.openapi.editor.event.EditorFactoryListener
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.vcs.HelixGitBlameService
 
 class HelixEditorListener : EditorFactoryListener {
 
@@ -18,6 +19,11 @@ class HelixEditorListener : EditorFactoryListener {
         HelixEventDispatcher.install(lifecycle)
         if (HelixEditorEligibility.isActive(editor)) {
             HelixStateManager.getOrCreate(editor)
+            HelixGitBlameService.attach(editor)
         }
+    }
+
+    override fun editorReleased(event: EditorFactoryEvent) {
+        HelixGitBlameService.detach(event.editor)
     }
 }
