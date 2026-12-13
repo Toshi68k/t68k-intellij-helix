@@ -1525,5 +1525,5 @@ class HelixKeymapTest : BasePlatformTestCase() {
             (result as? HelixKeymapResult.Leaf)?.command shouldBe command
             (HelixCommandRegistry.get(command) != null).shouldBeTrue()
         }
-    }
+  }
 }
