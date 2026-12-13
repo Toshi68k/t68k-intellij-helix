@@ -73,17 +73,20 @@ object HelixKeyHandler {
 
         // Accumulate count digits when no prefix is pending
         if (isCountDigit(charTyped, state.hasCount)) {
+            state.clearPasteSession()
             state.appendCountDigit(charTyped)
             return true
         }
 
         // If count was entered, allow optional space separator (e.g. "100 gg")
         if (charTyped == ' ' && state.hasCount) {
+            state.clearPasteSession()
             return true
         }
 
         // Check if character starts a multi-key sequence
         if (handlePrefixInitiation(charTyped, editor, state)) {
+            state.clearPasteSession()
             return true
         }
 
@@ -168,6 +171,9 @@ object HelixKeyHandler {
                     HelixWhichKeyPopup.hide()
                 }
                 val count = state.takeCount() ?: 1
+                if (!isPasteCycleCommand(trieStep.command)) {
+                    state.clearPasteSession()
+                }
                 return HelixCommandRegistry.execute(trieStep.command, editor, count)
             } else if (trieStep is HelixKeymapResult.Branch) {
                 val nextPrefix = if (prefix == " ") " $ch" else "$prefix $ch"
@@ -432,8 +438,13 @@ object HelixKeyHandler {
         val stroke = HelixKeyStroke.fromChar(ch)
         val trieStep = HelixKeymapManager.resolveStep(state.mode, "", stroke, editor.project)
         if (trieStep is HelixKeymapResult.Leaf && ch != 'G') {
+            if (!isPasteCycleCommand(trieStep.command)) {
+                state.clearPasteSession()
+            }
             return HelixCommandRegistry.execute(trieStep.command, editor, count)
         }
+
+        state.clearPasteSession()
 
         if (handleMotionKey(ch, editor, count, rawCount)) {
             return true
@@ -639,6 +650,9 @@ object HelixKeyHandler {
     private fun isValidRegisterChar(ch: Char): Boolean = ch == '_' || ch == '+' || ch == '*' || ch == '"' ||
         ch == '@' || ch in '0'..'9' || ch in 'a'..'z' || ch in 'A'..'Z' ||
         ch == '/' || ch == '%' || ch == '#' || ch == '.'
+
+    private fun isPasteCycleCommand(command: String): Boolean =
+        command == "paste_history_prev" || command == "paste_history_next"
 
     private fun isCountDigit(ch: Char, hasCount: Boolean): Boolean = ch in '1'..'9' || (ch == '0' && hasCount)
 }

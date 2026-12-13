@@ -86,6 +86,16 @@ object HelixActions {
         HelixRegisterActions.replaceWithRegister(editor, targetRegister, cyclePieces = true)
     }
 
+    @JvmOverloads
+    fun pasteFromHistory(
+        editor: Editor,
+        historyIndex: Int,
+        after: Boolean = true,
+        isReplace: Boolean = false,
+    ): Boolean = HelixRegisterActions.pasteFromHistory(editor, historyIndex, after, isReplace)
+
+    fun cyclePaste(editor: Editor, older: Boolean): Boolean = HelixRegisterActions.cyclePaste(editor, older)
+
     fun replaceChar(editor: Editor, replacement: Char, count: Int = 1) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
         val project = editor.project
@@ -581,4 +591,6 @@ object HelixActions {
     fun showRegistersPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixRegistersPopup.show(editor)
 
     fun showMacrosPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixMacrosPopup.show(editor)
+
+    fun showYankHistoryPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixYankHistoryPopup.show(editor)
 }

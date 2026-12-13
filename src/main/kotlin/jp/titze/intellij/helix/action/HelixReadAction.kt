@@ -4,10 +4,15 @@
 package jp.titze.intellij.helix.action
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.TransactionGuard
+import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.util.Computable
 import com.intellij.openapi.util.ThrowableComputable
 
 object HelixReadAction {
+
+    internal var writingAllowedOverride: (() -> Boolean)? = null
 
     inline fun <T> compute(crossinline block: () -> T): T = ApplicationManager.getApplication().runReadAction(
         Computable {
@@ -33,6 +38,30 @@ object HelixReadAction {
             ThrowableComputable {
                 block()
             },
+        )
+    }
+
+    fun runWriteSafe(editor: Editor, block: () -> Unit) {
+        val app = ApplicationManager.getApplication()
+        val guard = if (app != null && !app.isDisposed) TransactionGuard.getInstance() else null
+        val isWritingAllowed = writingAllowedOverride?.invoke() ?: (guard?.isWritingAllowed ?: true)
+        if (app == null || guard == null || isWritingAllowed) {
+            runWriteIntent(block)
+            return
+        }
+        val componentModality = ModalityState.stateForComponent(editor.contentComponent)
+        val targetModality = if (guard.isWriteSafeModality(componentModality)) {
+            componentModality
+        } else {
+            ModalityState.nonModal()
+        }
+        app.invokeLater(
+            {
+                if (!editor.isDisposed) {
+                    runWriteIntent(block)
+                }
+            },
+            targetModality,
         )
     }
 }

@@ -12,6 +12,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.colors.EditorColors
 import com.intellij.openapi.editor.event.CaretEvent
 import com.intellij.openapi.editor.event.CaretListener
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.event.SelectionEvent
 import com.intellij.openapi.editor.event.SelectionListener
 import com.intellij.openapi.util.Key
@@ -68,18 +70,28 @@ object HelixStateManager {
             override fun caretAdded(event: CaretEvent) {
                 if (hostEditor.isDisposed) return
                 val s = get(hostEditor) ?: return
+                clearPasteSessionIfExternal(s)
                 updateCursor(hostEditor, s.mode)
             }
 
             override fun caretRemoved(event: CaretEvent) {
                 if (hostEditor.isDisposed) return
                 val s = get(hostEditor) ?: return
+                clearPasteSessionIfExternal(s)
                 updateCursor(hostEditor, s.mode)
             }
 
             override fun caretPositionChanged(event: CaretEvent) {
+                if (hostEditor.isDisposed) return
+                get(hostEditor)?.let { clearPasteSessionIfExternal(it) }
                 refreshPrimaryHighlightIfNeeded(hostEditor)
                 refreshCursorColumnIfNeeded(hostEditor)
+            }
+        }
+        val documentListener = object : DocumentListener {
+            override fun documentChanged(event: DocumentEvent) {
+                if (hostEditor.isDisposed) return
+                get(hostEditor)?.let { clearPasteSessionIfExternal(it) }
             }
         }
         val selectionListener = object : SelectionListener {
@@ -90,10 +102,18 @@ object HelixStateManager {
         val disposable = hostEditor as? Disposable
         if (disposable != null) {
             hostEditor.caretModel.addCaretListener(caretListener, disposable)
+            hostEditor.document.addDocumentListener(documentListener, disposable)
             hostEditor.selectionModel.addSelectionListener(selectionListener, disposable)
         } else {
             hostEditor.caretModel.addCaretListener(caretListener)
+            hostEditor.document.addDocumentListener(documentListener)
             hostEditor.selectionModel.addSelectionListener(selectionListener)
+        }
+    }
+
+    private fun clearPasteSessionIfExternal(state: HelixEditorState) {
+        if (!state.isApplyingPasteMutation) {
+            state.clearPasteSession()
         }
     }
 

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Yank History Ring & Post-Paste Cycling (`Space+"`, `:yank-history`, `Ctrl+p` / `Ctrl+n`)**:
+  - Added an in-memory yank history ring (default `50` entries across open projects, with opt-in local disk persistence across IDE restarts and Settings Sync roaming disabled) that deduplicates repeats, skips oversized entries (`> 64 KB`), and excludes sensitive files (`.env`, private keys, credential files) and common secret/token patterns while keeping `"` / `"0` registers working normally.
+  - Added a floating Yank History picker via `Space+"` or `:yank-history` (`:yh`, `:yanks`, `:paste-history`) with fuzzy text/file filtering, a live multi-line preview pane (displaying numbered `[0]`, `[1]`… pieces for multi-caret yanks), and direct actions (<kbd>Enter</kbd> paste after, <kbd>Alt+P</kbd> paste before, <kbd>Alt+R</kbd> replace, <kbd>Ctrl+y</kbd> copy to clipboard, <kbd>Ctrl+d</kbd> delete entry), plus `:clear-yank-history`.
+  - Added post-paste cycling: immediately after pasting or replacing (`p`, `P`, `R`, `Space+p`/`P`/`R`, or picking from `:yank-history`), press <kbd>Ctrl+p</kbd> (older) or <kbd>Ctrl+n</kbd> (newer) to swap the inserted span in place across single or multiple carets; moving the cursor, editing, switching modes, or invoking any other command ends the cycle session.
+  - Added **Yank History & Paste Cycling** controls under **Settings → Tools → Helix Keymap → Behavior & Navigation** to configure ring capacity (`10–200`), optionally record non-black-hole deletes/changes (`d` / `c`, `[del]`), toggle sensitive-content exclusion and opt-in local disk persistence across restarts, and toggle post-paste cycling.
 - **Command-Line File Operations (`:w <path>`, `:mv`, `:rm`, `:mkdir`)**:
   - `:w <path>` (and `:w!`) saves the current buffer to a target path, creating missing parent directories and prompting before overwriting unless `:w!` is used (`:w` without arguments continues saving all open files).
   - `:mv <newNameOrPath>` (and `:mv!`) renames or moves the current file—using IDE refactoring rename/move for project files so imports and references stay up to date.

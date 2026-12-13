@@ -134,6 +134,11 @@ class HelixSettingsState {
     var jumpLabelAlphabet: String = "jfkdlsaurieowpqnvmcxz"
     var resetToNormalOnTabSwitch: Boolean = true
     var syncClipboardWithDefaultRegister: Boolean = true
+    var yankHistoryMaxEntries: Int = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+    var yankHistoryIncludeDeletes: Boolean = false
+    var yankHistoryPersistToDisk: Boolean = false
+    var yankHistorySkipSecrets: Boolean = true
+    var pasteCycleEnabled: Boolean = true
     var enableWhichKeyPopups: Boolean = true
     var whichKeyHintMode: String = WhichKeyHintMode.HELIX_COMMAND.name
     var whichKeyColumnLayout: String = WhichKeyColumnLayout.AUTO.name
@@ -380,6 +385,43 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
             myState.syncClipboardWithDefaultRegister = value
         }
 
+    var yankHistoryMaxEntries: Int
+        get() {
+            val entries = myState.yankHistoryMaxEntries
+            return if (entries <= 0) {
+                DEFAULT_YANK_HISTORY_MAX_ENTRIES
+            } else {
+                entries.coerceIn(MIN_YANK_HISTORY_ENTRIES, MAX_YANK_HISTORY_ENTRIES)
+            }
+        }
+        set(value) {
+            myState.yankHistoryMaxEntries = value.coerceIn(MIN_YANK_HISTORY_ENTRIES, MAX_YANK_HISTORY_ENTRIES)
+        }
+
+    var yankHistoryIncludeDeletes: Boolean
+        get() = myState.yankHistoryIncludeDeletes
+        set(value) {
+            myState.yankHistoryIncludeDeletes = value
+        }
+
+    var yankHistoryPersistToDisk: Boolean
+        get() = myState.yankHistoryPersistToDisk
+        set(value) {
+            myState.yankHistoryPersistToDisk = value
+        }
+
+    var yankHistorySkipSecrets: Boolean
+        get() = myState.yankHistorySkipSecrets
+        set(value) {
+            myState.yankHistorySkipSecrets = value
+        }
+
+    var pasteCycleEnabled: Boolean
+        get() = myState.pasteCycleEnabled
+        set(value) {
+            myState.pasteCycleEnabled = value
+        }
+
     var enableWhichKeyPopups: Boolean
         get() = myState.enableWhichKeyPopups
         set(value) {
@@ -567,6 +609,10 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         const val DEFAULT_PROMPT_HISTORY_MAX_ENTRIES = 100
         const val MIN_PROMPT_HISTORY_ENTRIES = 10
         const val MAX_PROMPT_HISTORY_ENTRIES = 500
+
+        const val DEFAULT_YANK_HISTORY_MAX_ENTRIES = 50
+        const val MIN_YANK_HISTORY_ENTRIES = 10
+        const val MAX_YANK_HISTORY_ENTRIES = 200
 
         private const val PLUGIN_ID_TAG = "<id>$PLUGIN_ID</id>"
         private val CDATA_SECTION_REGEX = Regex("<(description|change-notes)>[\\s\\S]*?</\\1>")

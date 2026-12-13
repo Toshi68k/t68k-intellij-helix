@@ -162,6 +162,7 @@ object HelixDefaultKeymap {
         bind(trie, "space R", "replace_clipboard", "Replace with clipboard")
         bind(trie, "space k", "hover", "Hover / Documentation")
         bind(trie, "space '", "last_picker", "Open last picker")
+        bind(trie, "space \"", "yank_history", "Yank history picker")
         bind(trie, "space h", "select_references", "Find references / usages")
         bind(trie, "space w", "window_mode", "Window mode")
         bind(trie, "space W", "toolwindow_switcher", "Tool window switcher")

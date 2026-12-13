@@ -28,9 +28,12 @@ import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixDebugKeymap
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
+import jp.titze.intellij.helix.keymap.HelixSpaceKeymap
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
 import jp.titze.intellij.helix.motion.HelixMotionHistory
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.register.HelixYankHistoryService
+import jp.titze.intellij.helix.register.HelixYankSourceKind
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
@@ -59,6 +62,7 @@ import jp.titze.intellij.helix.ui.HelixStatusBarWidget
 import jp.titze.intellij.helix.ui.HelixStatusBarWidgetFactory
 import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
+import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
@@ -73,11 +77,16 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixKeymapManager.resetToDefaults()
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+        HelixSettings.instance.yankHistoryIncludeDeletes = false
+        HelixSettings.instance.pasteCycleEnabled = true
         HelixBufferPickerPopup.isShowing = false
         HelixBufferPickerPopup.fileOpener = null
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixYankHistoryPopup.isShowing = false
+        HelixSpaceKeymap.lastPickerChar = null
         HelixWhichKeyPopup.hide()
         HelixSearchPopup.cancelActive()
         HelixSelectRegexPopup.cancelActive()
@@ -92,8 +101,13 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixYankHistoryPopup.isShowing = false
+        HelixSpaceKeymap.lastPickerChar = null
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+        HelixSettings.instance.yankHistoryIncludeDeletes = false
+        HelixSettings.instance.pasteCycleEnabled = true
         if (myFixture.editor != null && !myFixture.editor.isDisposed) {
             HelixRegexPreviewHighlighter.clear(myFixture.editor)
         }
@@ -422,45 +436,45 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
         try {
             // Space + 'c' (toggle comment)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('c', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('c', editor).shouldBeTrue()
             executedActions.contains("CommentByLineComment").shouldBeTrue()
 
             // Space + 'C' (toggle block comment)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('C', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('C', editor).shouldBeTrue()
             executedActions.contains("CommentByBlockComment").shouldBeTrue()
 
             // Space + 'h' (usages)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('h', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('h', editor).shouldBeTrue()
 
             // Space + 'k' (hover documentation)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('k', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('k', editor).shouldBeTrue()
             executedActions.contains("QuickJavaDoc").shouldBeTrue()
 
             // Space + 'e' (project tree)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('e', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('e', editor).shouldBeTrue()
             executedActions.contains("ActivateProjectToolWindow").shouldBeTrue()
 
             // Space + '.' (select in project)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('.', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('.', editor).shouldBeTrue()
             executedActions.contains("SelectInProjectView").shouldBeTrue()
 
             // Space + 'g' (git changes)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('g', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('g', editor).shouldBeTrue()
 
             // Space + 'f' (file picker)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('f', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('f', editor).shouldBeTrue()
             executedActions.contains("GotoFile").shouldBeTrue()
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.lastPickerChar shouldBe 'f'
+            HelixSpaceKeymap.lastPickerChar shouldBe 'f'
 
             // Space + 'F' (file picker in current directory)
             HelixDirectoryFilePickerPopup.isShowing = false
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('F', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('F', editor).shouldBeTrue()
             HelixDirectoryFilePickerPopup.isShowing.shouldBeTrue()
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.lastPickerChar shouldBe 'F'
+            HelixSpaceKeymap.lastPickerChar shouldBe 'F'
 
             // Space + ''' (last picker - repeats 'F')
             HelixDirectoryFilePickerPopup.isShowing = false
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('\'', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('\'', editor).shouldBeTrue()
             HelixDirectoryFilePickerPopup.isShowing.shouldBeTrue()
 
             // Hover command palette execution
@@ -2120,7 +2134,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
             // Space + 'E' chord
             executedActions.clear()
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('E', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('E', editor).shouldBeTrue()
             executedActions shouldBe listOf("SelectInProjectView")
         } finally {
             HelixActionDelegate.actionExecutor = null
@@ -3985,6 +3999,80 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             jp.titze.intellij.helix.command.HelixDirectoryManager.reset()
             tempRoot.deleteRecursively()
         }
+    }
+
+    fun testYankHistoryPickerSpaceChordCommandAndFiltering() {
+        myFixture.configureByText("YankPicker.kt", "hello world\nsecond")
+        val editor = myFixture.editor
+        val service = HelixYankHistoryService.instance
+
+        // 1. Space Which-Key menu registers `"` -> yank_history
+        val yankItem = HelixWhichKeyMenus.spaceItems.firstOrNull { it.key == "\"" }
+        yankItem.shouldNotBeNull()
+        yankItem.helixCommand shouldBe "yank_history"
+        yankItem.intelliJAction shouldBe "jp.titze.intellij.helix.yankHistoryPicker"
+
+        // 2. Command Palette includes yank-history and clear-yank-history
+        val cmdItem = HelixCommandPopup.COMMANDS.first { it.name == "yank-history" }
+        cmdItem.matches("yh").shouldBeTrue()
+        cmdItem.matches("yanks").shouldBeTrue()
+
+        // 3. Populate history with single, linewise, deleted, and multi-caret entries
+        service.record(
+            text = "alpha\nbeta",
+            isLinewise = false,
+            pieces = listOf("alpha", "beta"),
+            sourceFileName = "AlphaFile.kt",
+            timestamp = 1_000L,
+        )
+        service.record(
+            text = "removedLine\n",
+            isLinewise = true,
+            sourceKind = HelixYankSourceKind.DELETE,
+            sourceFileName = "DeleteFile.kt",
+            timestamp = 2_000L,
+        )
+
+        // 4. Filter, multi-caret preview formatting, metadata badges, delete, and copy
+        val allItems = HelixYankHistoryPopup.collectItems()
+        allItems.size shouldBe 2
+        allItems[0].indexLabel shouldBe "#1"
+        allItems[0].entry.tagText shouldBe "[L] [del]"
+        allItems[0].formatMetaText(nowMs = 12_000L) shouldBe "[L] [del] • DeleteFile.kt • 10s ago"
+        allItems[1].entry.tagText shouldBe "[2 sel]"
+        allItems[1].formatPreview() shouldBe "[0] alpha\n[1] beta"
+
+        HelixYankHistoryPopup.collectItems("alpha").single().entry.text shouldBe "alpha\nbeta"
+        HelixYankHistoryPopup.collectItems("DeleteFile").single().entry.text shouldBe "removedLine\n"
+        HelixYankHistoryPopup.collectItems("ab").single().entry.text shouldBe "alpha\nbeta" // fuzzy match
+
+        val historyList = HelixYankHistoryPopup.createHistoryList(CollectionListModel(allItems))
+        historyList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        historyList.scrollableTracksViewportWidth.shouldBeTrue()
+
+        HelixYankHistoryPopup.copyItemToClipboard(allItems[1])
+        HelixRegisterManager.get('+')?.text shouldBe "alpha\nbeta"
+
+        HelixYankHistoryPopup.deleteItem(allItems[0]).shouldBeTrue()
+        service.size() shouldBe 1
+
+        // 5. Space + " opens popup and updates last_picker; Space + ' re-opens it; :yank-history & :clear work
+        HelixKeyHandler.handleKey(' ', editor)
+        HelixKeyHandler.handleKey('"', editor)
+        HelixYankHistoryPopup.isShowing.shouldBeTrue()
+        HelixSpaceKeymap.lastPickerChar shouldBe '"'
+
+        HelixYankHistoryPopup.isShowing = false
+        HelixKeyHandler.handleKey(' ', editor)
+        HelixKeyHandler.handleKey('\'', editor)
+        HelixYankHistoryPopup.isShowing.shouldBeTrue()
+
+        HelixYankHistoryPopup.isShowing = false
+        HelixCommands.execute("yh", editor)
+        HelixYankHistoryPopup.isShowing.shouldBeTrue()
+
+        HelixCommands.execute("clear-yank-history", editor)
+        service.isEmpty().shouldBeTrue()
     }
 
     private fun layoutRecursively(container: java.awt.Container) {

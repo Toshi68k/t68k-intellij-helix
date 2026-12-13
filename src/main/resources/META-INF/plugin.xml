@@ -328,6 +328,10 @@
                 class="jp.titze.intellij.helix.editor.HelixRegistersPickerAction">
         </action>
 
+        <action id="jp.titze.intellij.helix.yankHistoryPicker"
+                class="jp.titze.intellij.helix.editor.HelixYankHistoryPickerAction">
+        </action>
+
         <action id="jp.titze.intellij.helix.macrosPicker"
                 class="jp.titze.intellij.helix.editor.HelixMacrosPickerAction">
         </action>
