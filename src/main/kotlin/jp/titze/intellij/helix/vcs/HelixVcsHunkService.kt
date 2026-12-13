@@ -5,6 +5,7 @@ package jp.titze.intellij.helix.vcs
 
 import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -56,6 +57,7 @@ object HelixVcsHunkService {
     private const val LINE_STATUS_TRACKER_MANAGER = "com.intellij.openapi.vcs.impl.LineStatusTrackerManager"
     private const val VCS_DIRTY_SCOPE_MANAGER = "com.intellij.openapi.vcs.changes.VcsDirtyScopeManager"
     private const val GIT_EXECUTABLE_MANAGER = "git4idea.config.GitExecutableManager"
+    private val LOG = Logger.getInstance(HelixVcsHunkService::class.java)
 
     @Volatile
     internal var hunkProvider: ((Editor) -> List<HelixVcsHunk>?)? = null
@@ -234,12 +236,30 @@ object HelixVcsHunkService {
     internal fun resolveGitExecutable(project: Project?): String? {
         if (project == null) return null
         return try {
-            val cls = HelixJumpMotions.loadVcsClass(GIT_EXECUTABLE_MANAGER) ?: return null
-            val manager = cls.getMethod("getInstance").invoke(null) ?: return null
-            val path = findMethod(manager.javaClass, "getPathToGit", Project::class.java)
-                ?.invoke(manager, project) as? String
-            path?.takeIf { it.isNotBlank() }
-        } catch (_: Throwable) {
+            val cls = HelixJumpMotions.loadVcsClass(GIT_EXECUTABLE_MANAGER)
+            if (cls == null) {
+                LOG.warn("Git blame/hunk: failed to load $GIT_EXECUTABLE_MANAGER")
+                return null
+            }
+            val manager = cls.getMethod("getInstance").invoke(null)
+            if (manager == null) {
+                LOG.warn("Git blame/hunk: $GIT_EXECUTABLE_MANAGER.getInstance() returned null")
+                return null
+            }
+            val method = findMethod(manager.javaClass, "getPathToGit", Project::class.java)
+            if (method == null) {
+                LOG.warn("Git blame/hunk: getPathToGit(Project) not found on ${manager.javaClass.name}")
+                return null
+            }
+            val path = method.invoke(manager, project) as? String
+            if (path.isNullOrBlank()) {
+                LOG.warn("Git blame/hunk: getPathToGit returned blank/null: '$path'")
+                null
+            } else {
+                path
+            }
+        } catch (t: Throwable) {
+            LOG.warn("Git blame/hunk: resolveGitExecutable failed", t)
             null
         }
     }
