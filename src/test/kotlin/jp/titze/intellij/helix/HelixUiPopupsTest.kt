@@ -4250,6 +4250,22 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testGitBlameServiceDetachIsIdempotentOnEditorRelease() {
+        myFixture.configureByText("blame_dispose.kt", "val a = 1\n")
+        val factory = com.intellij.openapi.editor.EditorFactory.getInstance()
+        val tempEditor = factory.createEditor(myFixture.editor.document, project)
+        try {
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.attach(tempEditor)
+            factory.releaseEditor(tempEditor)
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.detach(tempEditor)
+        } finally {
+            if (!tempEditor.isDisposed) {
+                factory.releaseEditor(tempEditor)
+            }
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.clearCache()
+        }
+    }
+
     private fun layoutRecursively(container: java.awt.Container) {
         container.doLayout()
         for (child in container.components) {

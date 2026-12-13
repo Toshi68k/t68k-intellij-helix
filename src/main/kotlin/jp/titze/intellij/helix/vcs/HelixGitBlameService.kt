@@ -19,6 +19,7 @@ import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.util.concurrency.AppExecutorUtil
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.register.HelixRegisterEntry
@@ -52,7 +53,7 @@ object HelixGitBlameService {
 
     private data class CachedFileBlame(val modificationStamp: Long, val lines: Map<Int, GitBlameInfo>)
 
-    private class EditorBlameHolder(val caretListener: CaretListener, val documentListener: DocumentListener) {
+    private class EditorBlameHolder(val disposable: Disposable) {
         val generation = AtomicLong(0L)
 
         @Volatile
@@ -95,15 +96,18 @@ object HelixGitBlameService {
             }
         }
 
-        val holder = EditorBlameHolder(caretListener, documentListener)
-        attachedEditors[editor] = holder
-        val disposable: Disposable? = (editor as? Disposable)
+        val disposable = Disposer.newDisposable("HelixGitBlameService")
+        val parentDisposable: Disposable? = (editor as? Disposable)
             ?: editor.project
             ?: ApplicationManager.getApplication()
-        if (disposable != null) {
-            editor.caretModel.addCaretListener(caretListener, disposable)
-            editor.document.addDocumentListener(documentListener, disposable)
+        if (parentDisposable != null) {
+            Disposer.tryRegister(parentDisposable, disposable)
         }
+
+        val holder = EditorBlameHolder(disposable)
+        attachedEditors[editor] = holder
+        editor.caretModel.addCaretListener(caretListener, disposable)
+        editor.document.addDocumentListener(documentListener, disposable)
 
         if (isEnabled(editor)) {
             scheduleUpdate(editor)
@@ -113,9 +117,8 @@ object HelixGitBlameService {
     fun detach(editor: Editor) {
         val holder = attachedEditors.remove(editor) ?: return
         holder.pendingTask?.cancel(false)
+        Disposer.dispose(holder.disposable)
         if (!editor.isDisposed) {
-            editor.caretModel.removeCaretListener(holder.caretListener)
-            editor.document.removeDocumentListener(holder.documentListener)
             disposeInlay(holder)
         }
     }
