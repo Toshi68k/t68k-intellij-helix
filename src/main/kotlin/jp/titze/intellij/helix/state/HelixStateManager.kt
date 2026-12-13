@@ -99,15 +99,13 @@ object HelixStateManager {
                 refreshPrimaryHighlightIfNeeded(hostEditor)
             }
         }
-        val disposable = hostEditor as? Disposable
+        val disposable: Disposable? = (hostEditor as? Disposable)
+            ?: hostEditor.project
+            ?: ApplicationManager.getApplication()
         if (disposable != null) {
             hostEditor.caretModel.addCaretListener(caretListener, disposable)
             hostEditor.document.addDocumentListener(documentListener, disposable)
             hostEditor.selectionModel.addSelectionListener(selectionListener, disposable)
-        } else {
-            hostEditor.caretModel.addCaretListener(caretListener)
-            hostEditor.document.addDocumentListener(documentListener)
-            hostEditor.selectionModel.addSelectionListener(selectionListener)
         }
     }
 
