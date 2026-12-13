@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `:mv <newNameOrPath>` (and `:mv!`) renames or moves the current file—using IDE refactoring rename/move for project files so imports and references stay up to date.
   - `:rm [path]` (and `:rm!`) deletes the active file or target path with confirmation / IDE Safe Delete (`:rm!` deletes without prompting).
   - `:mkdir <dir>` creates directories (including parents) relative to your `:cd` working directory.
+- **Additional Native Helix Commands (`:wqa`, `:get-option`, `:rsort`, `:reload-all`, `:character-info`)**:
+  - Added `:write-quit-all` (`:wqa`, `:xa`) and `!` aliases (`:q!`, `:qa!`, `:wq!`, `:wqa!`), `:reload-all` (`:rla`), `:rsort`, `:get-option` (`:get <key>`) to inspect effective option values and where they come from, and `:character-info` (`:char`) to display the Unicode codepoint and UTF-8 bytes under the caret.
 - **Expanded `[editor]` Options & Non-Destructive Save Hooks**:
   - Added `insert-final-newline` and `trim-trailing-whitespace` in `[editor]` (and `:set-option`) to strip trailing whitespace and ensure non-empty files end with a newline on save per project without altering global IDE settings.
   - Added `text-width` to set the editor right margin column and serve as the target wrap width for `:reflow [width]` (preserving comment prefixes and multi-paragraph boundaries, while delegating to IDE `FillParagraph` when unset).

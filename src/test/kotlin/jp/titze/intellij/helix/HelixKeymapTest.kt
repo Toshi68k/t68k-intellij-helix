@@ -1525,17 +1525,5 @@ class HelixKeymapTest : BasePlatformTestCase() {
             (result as? HelixKeymapResult.Leaf)?.command shouldBe command
             (HelixCommandRegistry.get(command) != null).shouldBeTrue()
         }
-
-        val gj = HelixKeymapManager.resolve(
-            HelixMode.NORMAL,
-            listOf(HelixKeyStroke.fromString("g"), HelixKeyStroke.fromString("j")),
-        )
-        (gj as? HelixKeymapResult.Leaf)?.command shouldBe "move_line_down"
-
-        val gk = HelixKeymapManager.resolve(
-            HelixMode.NORMAL,
-            listOf(HelixKeyStroke.fromString("g"), HelixKeyStroke.fromString("k")),
-        )
-        (gk as? HelixKeymapResult.Leaf)?.command shouldBe "move_line_up"
     }
 }

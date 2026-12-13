@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix.command
 
+import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
@@ -194,6 +195,11 @@ object HelixCommands {
                 HelixActions.sortSelections(editor, reverse = isReverse, numeric = isNumeric)
             }
 
+            "rsort", "reverse-sort" -> {
+                val (_, isNumeric) = parseSortFlags(arg)
+                HelixActions.sortSelections(editor, reverse = true, numeric = isNumeric)
+            }
+
             "sort-lines", "sort_lines" -> {
                 val (isReverse, isNumeric) = parseSortFlags(arg)
                 HelixActions.sortLines(editor, reverse = isReverse, numeric = isNumeric)
@@ -346,9 +352,9 @@ object HelixCommands {
 
             "w", "write" -> HelixActionDelegate.executeAction("SaveAll", editor)
 
-            "q", "quit" -> HelixActionDelegate.executeAction("CloseContent", editor)
+            "q", "q!", "quit", "quit!" -> HelixActionDelegate.executeAction("CloseContent", editor)
 
-            "wq", "x", "exit", "xit" -> {
+            "wq", "wq!", "write-quit!", "x", "exit", "xit" -> {
                 HelixActionDelegate.executeAction("SaveAll", editor)
                 ApplicationManager.getApplication().invokeLater {
                     HelixActionDelegate.executeAction("CloseContent", editor)
@@ -361,7 +367,16 @@ object HelixCommands {
 
             "wa" -> HelixActionDelegate.executeAction("SaveAll", editor)
 
-            "qa" -> HelixActionDelegate.executeAction("CloseAllEditors", editor)
+            "qa", "qa!", "quit-all!" -> HelixActionDelegate.executeAction("CloseAllEditors", editor)
+
+            "wqa", "xa", "wqa!", "xa!", "write-quit-all", "write-quit-all!" -> {
+                HelixActionDelegate.executeAction("SaveAll", editor)
+                ApplicationManager.getApplication().invokeLater {
+                    HelixActionDelegate.executeAction("CloseAllEditors", editor)
+                }
+            }
+
+            "rla", "reload-all", "reload_all" -> HelixActionDelegate.executeAction("Synchronize", editor)
 
             "vsp" -> HelixActionDelegate.executeAction("SplitVertically", editor)
 
@@ -621,6 +636,10 @@ object HelixCommands {
             executeSetOption(arg, editor)
             return true
         }
+        if (baseCmd in listOf("get-option", "get") && arg.isNotEmpty()) {
+            executeGetOption(arg, editor)
+            return true
+        }
         if (baseCmd in listOf("toggle-option", "toggle") && arg.isNotEmpty()) {
             executeToggleOption(arg, editor)
             return true
@@ -631,6 +650,48 @@ object HelixCommands {
     private fun executeSetOption(arg: String, editor: Editor): Boolean {
         val (key, value) = parseOptionKeyValue(arg) ?: return false
         return setOptionValue(key, value, editor)
+    }
+
+    internal fun formatOptionInfo(key: String, editor: Editor): String {
+        val norm = HelixEditorOptions.normalizeKey(key)
+        val def = HelixEditorOptions.findDefinition(norm) ?: return "Unknown option: $key"
+        val value = HelixEffectiveSettings.getEffectiveValue(def.key, editor.project)
+        val source = HelixEffectiveSettings.getEffectiveSourceLabel(def.key, editor.project)
+        return "${def.key} = ${value ?: "<unset>"} ($source)"
+    }
+
+    private fun executeGetOption(arg: String, editor: Editor) {
+        showStatusAndHint(editor, formatOptionInfo(arg.trim(), editor))
+    }
+
+    internal fun formatCharacterInfo(editor: Editor): String {
+        val doc = editor.document
+        val offset = editor.caretModel.primaryCaret.offset
+        if (offset < 0 || offset >= doc.textLength) {
+            return "EOF"
+        }
+        val codePoint = Character.codePointAt(doc.charsSequence, offset)
+        val charStr = String(Character.toChars(codePoint))
+        val displayChar = when (codePoint) {
+            '\n'.code -> "\\n"
+            '\r'.code -> "\\r"
+            '\t'.code -> "\\t"
+            else -> if (Character.isISOControl(codePoint)) "\\u%04X".format(codePoint) else charStr
+        }
+        val utf8Hex = charStr.toByteArray(Charsets.UTF_8).joinToString(" ") { "%02X".format(it) }
+        return "'$displayChar' U+%04X (dec %d, UTF-8: %s)".format(codePoint, codePoint, utf8Hex)
+    }
+
+    fun showCharacterInfo(editor: Editor) {
+        showStatusAndHint(editor, formatCharacterInfo(editor))
+    }
+
+    private fun showStatusAndHint(editor: Editor, message: String) {
+        HelixDirectoryManager.setStatus(editor, message)
+        val app = ApplicationManager.getApplication()
+        if (app != null && !app.isUnitTestMode && !editor.isDisposed) {
+            HintManager.getInstance().showInformationHint(editor, message)
+        }
     }
 
     private fun setOptionValue(key: String, value: String, editor: Editor): Boolean {

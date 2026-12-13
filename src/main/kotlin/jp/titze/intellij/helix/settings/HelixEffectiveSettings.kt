@@ -172,6 +172,17 @@ object HelixEffectiveSettings {
         }
     }
 
+    fun getEffectiveSourceLabel(key: String, project: Project? = null): String {
+        val norm = HelixEditorOptions.normalizeKey(key)
+        val canonicalKey = HelixEditorOptions.findDefinition(norm)?.key ?: norm
+        if (sessionOverrides.containsKey(canonicalKey)) return ":set-option"
+        if (project != null && projectTomlOverrides[getProjectKey(project)]?.containsKey(canonicalKey) == true) {
+            return "Project .helix/intellij.toml"
+        }
+        if (tomlOverrides.containsKey(canonicalKey)) return "Global intellij.toml"
+        return "Settings UI / Default"
+    }
+
     // Effective settings accessors with optional project scope
 
     fun getEffectiveLineNumberMode(project: Project? = null): HelixLineNumberMode {

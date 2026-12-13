@@ -772,6 +772,9 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:later [time|count]` / `:redo-later [time|count]` &rarr; Move forward in history (`Alt+U`, or e.g. `:later 5m`, `:later 3`)
 - `:undotree` / `:undo-tree` / `:undo-timeline` &rarr; Open keyboard undo timeline & inline diff preview (`space + U`)
 - `:reload` / `:e!` &rarr; Reload file from disk (`SynchronizeCurrentFile`)
+- `:reload-all` / `:rla` &rarr; Synchronize / reload all buffers from disk
+- `:write-quit-all` / `:wqa` / `:xa` (and `!` aliases `:q!`, `:qa!`, `:wq!`, `:wqa!`) &rarr; Save all modified files and close all tabs
+- `:character-info` / `:char` &rarr; Show Unicode codepoint and UTF-8 bytes for the character at the caret
 - `:open` / `:edit` / `:e [file]` / `:file-picker` &rarr; Open fuzzy file picker (`GotoFile`) or open file by path
 - `:file-picker-in-current-directory` &rarr; Open fuzzy file picker in current buffer's directory
 - `:buffer` / `:b` &rarr; Open Helix buffer picker (supports `Ctrl+d` in-picker closing, or legacy `RecentFiles`)
@@ -795,6 +798,7 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:set-option <key> <value>` / `:set <key> <value>` (or `:set <key>=<value>`) &rarr; Set runtime or editor option
   (`soft-wrap.enable`, `inlay-hints.enable`, `whitespace.render`, `line-number`, `sticky-context`, `breadcrumbs.enable`,
   `search-ui`, `line-nav`, `scratch-mode`, `buffer-picker`, `diagnostics-picker`, `color-modes`, `cursor-tint`)
+- `:get-option <key>` / `:get <key>` &rarr; Inspect effective `[editor]` option value and its provenance source
 - `:toggle-option <key> [val1 val2 ...]` / `:toggle <key> [val1 val2 ...]` &rarr; Toggle runtime or editor option on/off,
   or cycle through space-separated values (e.g. `:toggle line-number relative absolute`, `:toggle whitespace.render all none`)
 - `:toggle-color-modes` / `:color-modes` &rarr; Toggle mode-colored status pill (`color-modes = true|false`)
@@ -868,6 +872,7 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:macros` / `:macro` &rarr; Open interactive macros picker popup to preview, filter, run, or copy recorded Helix/IDE macros as TOML `@macro` bindings (`Alt+C` / `Ctrl+Shift+C`)
 - `:add-caret-word` / `:goto-subword` / `:add-caret-subword` / `:add-caret-line-start` / `:add-caret-line-end` &rarr; Jump or drop sticky multi-carets across words, CamelCase/snake_case subwords, line starts, or line ends (press `Tab` / `Shift+Tab` inside `gw`/`gW` to cycle target modes)
 - `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selection contents across carets in multi-caret mode, or sort selected lines / whole buffer alphabetically or numerically
+- `:rsort` &rarr; Sort selections in reverse order (alias for `:sort -r`)
 - `:sort-lines` / `:sort-lines -r` / `:sort-lines -n` / `:sort-lines -rn` &rarr; Sort selected lines or whole buffer alphabetically or numerically (even when multiple carets are active)
 - `:case-camel` / `:case-snake` / `:case-kebab` / `:case-pascal` / `:case-screaming` &rarr; Zero-fork identifier case conversion across all active selections or identifiers under carets (`camelCase`, `snake_case`, `kebab-case`, `PascalCase`, `SCREAMING_SNAKE_CASE`)
 - `:cycle-quotes` / `:toggle-quotes` &rarr; Cycle innermost enclosing quotes (`'` &rarr; `"` &rarr; `` ` ``) across all carets in one undoable edit (`mq`)

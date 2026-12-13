@@ -241,8 +241,6 @@ object HelixDefaultKeymap {
         bind(trie, "g |", "goto_column", "Goto column")
         bind(trie, "g w", "goto_word", "Jump to word")
         bind(trie, "g W", "add_caret_to_word", "Add caret to word")
-        bind(trie, "g j", "move_line_down", "Move down")
-        bind(trie, "g k", "move_line_up", "Move up")
     }
 
     private fun populateViewChords(trie: HelixKeymapTrie) {
