@@ -45,6 +45,7 @@ object HelixToolWindowNavigator {
         // Escape: reset state and pass through to IntelliJ natively
         if (e.keyCode == KeyEvent.VK_ESCAPE && isNoModifiers) {
             HelixToolWindowState.reset()
+            HelixCommitToolWindowActions.clearPendingScrollTracker(component)
             if (isToolWindowWhichKeyShowing()) {
                 HelixWhichKeyPopup.hide()
             }
@@ -93,21 +94,25 @@ object HelixToolWindowNavigator {
 
         return when (e.keyCode) {
             KeyEvent.VK_D -> {
+                HelixCommitToolWindowActions.clearPendingScrollTracker(component)
                 moveHalfPage(component, down = true)
                 true
             }
 
             KeyEvent.VK_U -> {
+                HelixCommitToolWindowActions.clearPendingScrollTracker(component)
                 moveHalfPage(component, down = false)
                 true
             }
 
             KeyEvent.VK_F -> {
+                HelixCommitToolWindowActions.clearPendingScrollTracker(component)
                 movePage(component, down = true)
                 true
             }
 
             KeyEvent.VK_B -> {
+                HelixCommitToolWindowActions.clearPendingScrollTracker(component)
                 movePage(component, down = false)
                 true
             }
@@ -191,11 +196,13 @@ object HelixToolWindowNavigator {
     private fun handleGChord(keyCode: Int, effectiveChar: Char, isShift: Boolean, component: JComponent): Boolean =
         when {
             !isShift && (keyCode == KeyEvent.VK_G || effectiveChar == 'g') -> {
+                HelixCommitToolWindowActions.clearPendingScrollTracker(component)
                 moveToHome(component)
                 true
             }
 
             !isShift && (keyCode == KeyEvent.VK_E || effectiveChar == 'e') -> {
+                HelixCommitToolWindowActions.clearPendingScrollTracker(component)
                 moveToEnd(component)
                 true
             }
@@ -265,21 +272,25 @@ object HelixToolWindowNavigator {
         count: Int,
     ): Boolean = when {
         !isShift && (keyCode == KeyEvent.VK_J || effectiveChar == 'j') -> {
+            HelixCommitToolWindowActions.clearPendingScrollTracker(component)
             moveDown(component, count)
             true
         }
 
         !isShift && (keyCode == KeyEvent.VK_K || effectiveChar == 'k') -> {
+            HelixCommitToolWindowActions.clearPendingScrollTracker(component)
             moveUp(component, count)
             true
         }
 
         !isShift && (keyCode == KeyEvent.VK_H || effectiveChar == 'h') -> {
+            HelixCommitToolWindowActions.clearPendingScrollTracker(component)
             collapseOrSelectParent(component)
             true
         }
 
         !isShift && (keyCode == KeyEvent.VK_L || effectiveChar == 'l') -> {
+            HelixCommitToolWindowActions.clearPendingScrollTracker(component)
             expandOrSelectChild(component)
             true
         }

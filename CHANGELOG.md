@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **Word Textobjects on Whitespace (`miw`, `maw`, `miW`, `maW`)**: Invoking word or `WORD` textobjects while on a whitespace character (even inside consecutive spaces) now selects only that single whitespace character under the cursor instead of spanning across adjacent whitespace or the following word, matching Helix.
+- **Commit Tool Window Staging Scroll**: Staging or unstaging files with `s` (or `Space` in Git Staging mode) at the edge of the visible Commit list now automatically scrolls the view so the next selected file stays visible.
 
 ## [0.12.0] - 2026-12-11
 
