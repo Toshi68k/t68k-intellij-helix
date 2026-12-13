@@ -15,6 +15,7 @@ import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -25,6 +26,7 @@ import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
 
 internal object HelixBuiltinCommands {
 
@@ -290,6 +292,20 @@ internal object HelixBuiltinCommands {
         },
         HelixCommandItem("registers", listOf("reg"), "Open registers picker popup") { editor ->
             HelixRegistersPopup.show(editor)
+        },
+        HelixCommandItem(
+            "yank-history",
+            listOf("yank_history", "yanks", "yh", "paste-history", "paste_history"),
+            "Open persistent yank history ring picker",
+        ) { editor ->
+            HelixYankHistoryPopup.show(editor)
+        },
+        HelixCommandItem(
+            "clear-yank-history",
+            listOf("clear_yank_history"),
+            "Clear all entries from the persistent yank history ring",
+        ) { _ ->
+            HelixYankHistoryService.instanceOrNull()?.clear()
         },
         HelixCommandItem("macros", listOf("macro", "macro-picker"), "Open macros picker popup") { editor ->
             HelixMacrosPopup.show(editor)

@@ -331,6 +331,20 @@ object HelixCommandRegistry {
             HelixActions.replaceWithClipboardCycle(ed)
             true
         }
+        register(
+            "paste_history_prev",
+            "Cycle pasted text to older yank history entry",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.cyclePaste(ed, older = true)
+        }
+        register(
+            "paste_history_next",
+            "Cycle pasted text to newer yank history entry",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.cyclePaste(ed, older = false)
+        }
         register("join_lines", "Join lines", requiresWritable = true) { ed, cnt ->
             HelixActions.joinLines(ed, cnt)
             true
@@ -601,6 +615,15 @@ object HelixCommandRegistry {
             "jp.titze.intellij.helix.registersPicker",
         ) { ed, _ ->
             HelixActions.showRegistersPicker(ed)
+            true
+        }
+        register(
+            "yank_history",
+            "Open yank history picker",
+            "jp.titze.intellij.helix.yankHistoryPicker",
+        ) { ed, _ ->
+            HelixSpaceKeymap.lastPickerChar = '"'
+            HelixActions.showYankHistoryPicker(ed)
             true
         }
         register("macro_picker", "Open macros picker popup", "jp.titze.intellij.helix.macrosPicker") { ed, _ ->

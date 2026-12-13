@@ -80,6 +80,12 @@ object HelixWhichKeyMenus {
                 WhichKeyItem("C", "Toggle block comment", "toggle_block_comments", "CommentByBlockComment"),
                 WhichKeyItem("h", "Select references", "select_references", "FindUsages"),
                 WhichKeyItem("'", "Last picker", "last_picker"),
+                WhichKeyItem(
+                    "\"",
+                    "Yank history picker",
+                    "yank_history",
+                    "jp.titze.intellij.helix.yankHistoryPicker",
+                ),
                 WhichKeyItem("w", "Window mode", "window_mode", isSubmenu = true),
                 WhichKeyItem(
                     "W",

@@ -3,40 +3,65 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.openapi.components.RoamingType
+import com.intellij.openapi.components.State
 import com.intellij.openapi.editor.CaretState
 import com.intellij.openapi.ide.CopyPasteManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
+import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.editor.HelixInsertTracker
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.register.HelixYankHistoryService
+import jp.titze.intellij.helix.register.HelixYankHistoryState
+import jp.titze.intellij.helix.register.HelixYankSecretFilter
+import jp.titze.intellij.helix.register.HelixYankSourceKind
+import jp.titze.intellij.helix.register.YankHistoryEntryState
+import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixVisualFeedback
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 
 class HelixRegistersTest : BasePlatformTestCase() {
 
     override fun setUp() {
         super.setUp()
-        HelixRegisterManager.clear()
-        HelixVisualFeedback.clearAll()
-        HelixSearchActions.lastSearchPattern = null
-        HelixInsertTracker.reset()
+        resetTestState()
     }
 
     override fun tearDown() {
+        resetTestState()
+        super.tearDown()
+    }
+
+    private fun resetTestState() {
+        HelixReadAction.writingAllowedOverride = null
         HelixRegisterManager.clear()
         HelixVisualFeedback.clearAll()
         HelixSearchActions.lastSearchPattern = null
         HelixInsertTracker.reset()
-        super.tearDown()
+        HelixKeymapManager.resetToDefaults()
+        val settings = HelixSettings.instance
+        settings.ctrlKeyOverrides = emptyMap()
+        settings.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+        settings.yankHistoryIncludeDeletes = false
+        settings.yankHistoryPersistToDisk = true
+        settings.yankHistorySkipSecrets = true
+        settings.pasteCycleEnabled = true
     }
 
     private fun getClipboardText(): String? {
@@ -542,7 +567,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
         // Execute :reg and :registers in headless test (safely returns without throwing)
         jp.titze.intellij.helix.command.HelixCommands.execute("reg", editor)
         jp.titze.intellij.helix.command.HelixCommands.execute("registers", editor)
-        jp.titze.intellij.helix.action.HelixActions.showRegistersPicker(editor)
+        HelixActions.showRegistersPicker(editor)
     }
 
     fun testRegistersPickerPasteAction() {
@@ -1104,5 +1129,631 @@ class HelixRegistersTest : BasePlatformTestCase() {
         HelixRegisterManager.get('@').shouldBeNull()
         HelixRegisterManager.getMacro('@').shouldBeNull()
         HelixRegisterManager.get('a')?.text shouldBe "keepA"
+    }
+
+    fun testYankHistoryRecordsDeduplicatesAndPreservesMultiCaretPieces() {
+        myFixture.configureByText("notes.kt", "one two three\nfour five six")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val history = HelixYankHistoryService.instance
+
+        // 1. Single-caret yank records text, source file, and promotes duplicates to top
+        caretModel.primaryCaret.setSelection(0, 3) // "one"
+        HelixKeyHandler.handleKey('y', editor)
+        caretModel.primaryCaret.setSelection(4, 7) // "two"
+        HelixKeyHandler.handleKey('y', editor)
+        history.getEntries().map { it.text } shouldBe listOf("two", "one")
+        history.getEntry(0)?.sourceFileName shouldBe "notes.kt"
+        history.getEntry(0)?.sourceKind shouldBe HelixYankSourceKind.YANK
+
+        // Re-yanking "one" deduplicates and moves it back to index 0
+        caretModel.primaryCaret.setSelection(0, 3)
+        HelixKeyHandler.handleKey('y', editor)
+        history.getEntries().map { it.text } shouldBe listOf("one", "two")
+
+        // 2. Multi-caret yank preserves pieces list
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(
+                    editor.offsetToLogicalPosition(14),
+                    editor.offsetToLogicalPosition(14),
+                    editor.offsetToLogicalPosition(18),
+                ), // "four"
+                CaretState(
+                    editor.offsetToLogicalPosition(19),
+                    editor.offsetToLogicalPosition(19),
+                    editor.offsetToLogicalPosition(23),
+                ), // "five"
+            ),
+        )
+        HelixKeyHandler.handleKey('y', editor)
+        val top = history.getEntry(0)!!
+        top.normalizedPieces shouldBe listOf("four", "five")
+        top.tagText shouldBe "[2 sel]"
+    }
+
+    fun testYankHistoryIncludeDeletesSettingAndBlackHoleExclusion() {
+        myFixture.configureByText("sample.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        val history = HelixYankHistoryService.instance
+        val settings = HelixSettings.instance
+
+        // Deletes are excluded by default
+        settings.yankHistoryIncludeDeletes = false
+        caret.setSelection(0, 6) // "alpha "
+        HelixKeyHandler.handleKey('d', editor)
+        history.isEmpty().shouldBeTrue()
+
+        // Enabling yankHistoryIncludeDeletes records regular deletes with DELETE badge
+        settings.yankHistoryIncludeDeletes = true
+        caret.setSelection(0, 5) // "beta "
+        HelixKeyHandler.handleKey('d', editor)
+        history.size() shouldBe 1
+        history.getEntry(0)?.text shouldBe "beta "
+        history.getEntry(0)?.sourceKind shouldBe HelixYankSourceKind.DELETE
+        history.getEntry(0)?.tagText shouldBe "[del]"
+
+        // Black-hole register ("_d) never pollutes yank history even when includeDeletes is true
+        caret.setSelection(0, 5) // "gamma"
+        HelixKeyHandler.handleKey('"', editor)
+        HelixKeyHandler.handleKey('_', editor)
+        HelixKeyHandler.handleKey('d', editor)
+        history.size() shouldBe 1
+    }
+
+    fun testYankHistoryCapacityTrimmingAndXmlPersistence() {
+        val settings = HelixSettings.instance
+        settings.yankHistoryMaxEntries = 10
+        val service = HelixYankHistoryService.instance
+
+        for (i in 1..15) {
+            service.record(
+                text = "entry-$i",
+                isLinewise = (i % 2 == 0),
+                pieces = listOf("p1-$i", "p2-$i"),
+                sourceFileName = "f$i.kt",
+                timestamp = 1000L + i,
+            )
+        }
+        service.size() shouldBe 10
+        service.getEntry(0)?.text shouldBe "entry-15"
+        service.getEntry(9)?.text shouldBe "entry-6"
+
+        val savedState = service.state
+        service.clear()
+        service.isEmpty().shouldBeTrue()
+
+        service.loadState(savedState)
+        service.size() shouldBe 10
+        service.getEntry(0)?.text shouldBe "entry-15"
+        service.getEntry(0)?.isLinewise shouldBe false
+        service.getEntry(0)?.normalizedPieces shouldBe listOf("p1-15", "p2-15")
+        service.getEntry(0)?.sourceFileName shouldBe "f15.kt"
+        service.getEntry(1)?.isLinewise shouldBe true
+    }
+
+    fun testPasteFromHistoryAfterBeforeReplaceAndMultiCaret() {
+        myFixture.configureByText("test.txt", "A B")
+        val editor = myFixture.editor
+        val service = HelixYankHistoryService.instance
+        service.record(text = "old", isLinewise = false)
+        service.record(text = "X\nY", isLinewise = false, pieces = listOf("X", "Y"))
+
+        // Replace single character at caret with history entry #1 ("old")
+        editor.caretModel.primaryCaret.setSelection(0, 1)
+        HelixActions.pasteFromHistory(editor, historyIndex = 1, isReplace = true).shouldBeTrue()
+        editor.document.text shouldBe "old B"
+
+        // Multi-caret paste after using history entry #0 (["X", "Y"])
+        editor.caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(2), null, null),
+                CaretState(editor.offsetToLogicalPosition(4), null, null),
+            ),
+        )
+        HelixActions.pasteFromHistory(editor, historyIndex = 0, after = true, isReplace = false).shouldBeTrue()
+        editor.document.text shouldBe "oldX BY"
+
+        // Paste before at index 0 with older entry #1 ("old")
+        editor.caretModel.removeSecondaryCarets()
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        HelixActions.pasteFromHistory(editor, historyIndex = 1, after = false, isReplace = false).shouldBeTrue()
+        editor.document.text shouldBe "oldoldX BY"
+    }
+
+    fun testPostPasteCyclingWithCtrlPAndCtrlN() {
+        myFixture.configureByText("cycle.txt", "alpha beta gamma\ntarget")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        caret.setSelection(0, 5) // "alpha"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(6, 10) // "beta"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(11, 16) // "gamma"
+        HelixKeyHandler.handleKey('y', editor)
+
+        // Paste after at "target" (caret at 't' -> offset 17)
+        caret.removeSelection()
+        caret.moveToOffset(17)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "alpha beta gamma\ntgammaarget"
+
+        // Ctrl-p cycles older: "gamma" -> "beta" -> "alpha" -> wraps to "gamma"
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "alpha beta gamma\ntbetaarget"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "alpha beta gamma\ntalphaarget"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "alpha beta gamma\ntgammaarget"
+
+        // Ctrl-n cycles newer: "gamma" -> "alpha"
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue()
+        editor.document.text shouldBe "alpha beta gamma\ntalphaarget"
+
+        // Works for Replace (R) too
+        caret.setSelection(17, editor.document.textLength)
+        HelixKeyHandler.handleKey('R', editor)
+        editor.document.text shouldBe "alpha beta gamma\ngamma"
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "alpha beta gamma\nbeta"
+    }
+
+    fun testPostPasteCyclingLinewiseEofAndMultiCaretRoundTrip() {
+        myFixture.configureByText("eof.txt", "line1\nline2")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val service = HelixYankHistoryService.instance
+
+        // History index 0 = linewise "LINE_TWO\n", index 1 = charwise "mid", index 2 = multi-caret ["A", "B"]
+        service.record(text = "A\nB", isLinewise = false, pieces = listOf("A", "B"))
+        service.record(text = "mid", isLinewise = false)
+        service.record(text = "LINE_TWO\n", isLinewise = true, pieces = listOf("LINE_TWO\n"))
+        HelixRegisterManager.set(
+            '0',
+            jp.titze.intellij.helix.register.HelixRegisterEntry("LINE_TWO\n", isLinewise = true),
+        )
+
+        // Paste linewise at EOF line without trailing newline
+        caretModel.primaryCaret.moveToOffset(7) // on "line2"
+        HelixKeyHandler.handleKey('"', editor)
+        HelixKeyHandler.handleKey('0', editor)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "line1\nline2\nLINE_TWO"
+
+        // Cycle to charwise "mid" and back to linewise "LINE_TWO" cleanly round-trips EOF newline
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "line1\nline2mid"
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue()
+        editor.document.text shouldBe "line1\nline2\nLINE_TWO"
+
+        // Multi-caret paste before & cycle across pieces
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            editor.document.setText("1: 2:")
+        }
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(2), null, null),
+                CaretState(editor.offsetToLogicalPosition(5), null, null),
+            ),
+        )
+        HelixActions.pasteFromHistory(editor, historyIndex = 2, after = false, isReplace = false).shouldBeTrue()
+        editor.document.text shouldBe "1:A 2:B"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // newer -> "mid" on both carets
+        editor.document.text shouldBe "1:mid 2:mid"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // older -> back to ["A", "B"]
+        editor.document.text shouldBe "1:A 2:B"
+    }
+
+    fun testPasteSessionInvalidationOnMoveEditModeChangeAndNonCycleCommands() {
+        myFixture.configureByText("inv.txt", "first second ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+
+        caret.setSelection(0, 5) // "first"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(6, 12) // "second"
+        HelixKeyHandler.handleKey('y', editor)
+
+        // 1. Moving caret invalidates pasteSession
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength)
+        HelixKeyHandler.handleKey('p', editor)
+        (state.pasteSession != null).shouldBeTrue()
+        HelixKeyHandler.handleKey('h', editor)
+        state.pasteSession.shouldBeNull()
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeFalse()
+
+        // 2. Non-moving command (yank without caret move) invalidates pasteSession
+        caret.moveToOffset(0)
+        HelixKeyHandler.handleKey('p', editor)
+        (state.pasteSession != null).shouldBeTrue()
+        HelixKeyHandler.handleKey('y', editor)
+        state.pasteSession.shouldBeNull()
+
+        // 3. Entering Insert mode invalidates pasteSession
+        HelixKeyHandler.handleKey('p', editor)
+        (state.pasteSession != null).shouldBeTrue()
+        HelixKeyHandler.handleKey('i', editor)
+        state.pasteSession.shouldBeNull()
+        HelixEscapeHandler.handleEscape(editor)
+
+        // 4. External document edit invalidates pasteSession
+        HelixKeyHandler.handleKey('p', editor)
+        (state.pasteSession != null).shouldBeTrue()
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            editor.document.insertString(0, "!")
+        }
+        state.pasteSession.shouldBeNull()
+
+        // 5. Disabled pasteCycleEnabled prevents creating or cycling pasteSession
+        HelixSettings.instance.pasteCycleEnabled = false
+        HelixKeyHandler.handleKey('p', editor)
+        state.pasteSession.shouldBeNull()
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeFalse()
+    }
+
+    fun testPostPasteCyclingDefersWriteWhenOutsideWriteSafeTransaction() {
+        myFixture.configureByText("tx.txt", "first second ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        caret.setSelection(0, 5) // "first"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(6, 12) // "second"
+        HelixKeyHandler.handleKey('y', editor)
+
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength - 1) // space at end
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "first second second"
+
+        // Simulate IdeEventQueue preprocessor context where TransactionGuard.isWritingAllowed is false
+        HelixReadAction.writingAllowedOverride = { false }
+        try {
+            dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+            // Write should be deferred until EDT flush rather than mutating in the write-unsafe context
+            editor.document.text shouldBe "first second second"
+
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            editor.document.text shouldBe "first second first"
+
+            dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue()
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            editor.document.text shouldBe "first second second"
+        } finally {
+            HelixReadAction.writingAllowedOverride = null
+        }
+    }
+
+    fun testYankHistoryExcludesSensitiveFilesWhilePreservingRegisters() {
+        val history = HelixYankHistoryService.instance
+
+        // Sensitive files should still copy into '"' and '"0' for immediate pasting, but skip the history ring
+        myFixture.configureByText(".env", "DB_HOST=localhost")
+        val envEditor = myFixture.editor
+        envEditor.caretModel.primaryCaret.setSelection(0, envEditor.document.textLength)
+        HelixKeyHandler.handleKey('y', envEditor)
+
+        HelixRegisterManager.get('0')?.text shouldBe "DB_HOST=localhost\n"
+        history.isEmpty().shouldBeTrue()
+
+        for (file in listOf(".env.production", "server.key", "id_rsa", "secrets.json", "credentials.yml")) {
+            HelixYankSecretFilter.isSensitiveFile(file).shouldBeTrue()
+            history.record(text = "plain-value-$file", sourceFileName = file)
+        }
+        history.isEmpty().shouldBeTrue()
+
+        // Safe templates, public keys, and normal source files remain recorded
+        for (safeFile in listOf(".env.example", "id_rsa.pub", "SecretService.kt")) {
+            HelixYankSecretFilter.isSensitiveFile(safeFile).shouldBeFalse()
+            history.record(text = "safe-value-$safeFile", sourceFileName = safeFile)
+        }
+        history.size() shouldBe 3
+
+        // Disabling the filter allows recording from .env as well
+        HelixSettings.instance.yankHistorySkipSecrets = false
+        HelixKeyHandler.handleKey('y', envEditor)
+        history.size() shouldBe 4
+        history.getEntry(0)?.text shouldBe "DB_HOST=localhost\n"
+    }
+
+    fun testYankHistoryExcludesSecretPatternsAndAllowsSafeCode() {
+        val history = HelixYankHistoryService.instance
+
+        val pemKey = "-----BEGIN RSA PRIVATE " + "KEY-----\nMIIEpAIBAAKCAQEA..."
+        val ghToken = "ghp_" + "a1b2c3d4e5f6g7h8i9j0k1l2"
+        val awsKey = "AKIA" + "1234567890ABCDEF"
+        val slackToken = "xoxb-" + "1234567890-abcdef"
+        val stripeKey = "sk_live_" + "1234567890abcdefgh"
+        val dbUri = "postgres://admin:S3cr3tP4ss!@db.internal:5432/app"
+        val apiAssign = "API_KEY=realSecretValue123"
+        val jsonAssign = "\"client_secret\": \"prodSecret999\""
+
+        for (secret in listOf(pemKey, ghToken, awsKey, slackToken, stripeKey, dbUri, apiAssign, jsonAssign)) {
+            HelixYankSecretFilter.containsSecretPattern(secret).shouldBeTrue()
+            history.record(text = secret, sourceFileName = "notes.txt")
+        }
+        history.isEmpty().shouldBeTrue()
+
+        // Normal code, type signatures, and placeholder literals should not trigger false positives
+        val safeSamples = listOf(
+            "val passwordValidator = checkPassword(input)",
+            "val password: String? = null",
+            "API_KEY=changeme",
+            "password = <password>",
+            $$"token = ${API_TOKEN}",
+            "password = \"********\"",
+        )
+        for (safe in safeSamples) {
+            HelixYankSecretFilter.containsSecretPattern(safe).shouldBeFalse()
+            history.record(text = safe, sourceFileName = "Config.kt")
+        }
+        history.size() shouldBe safeSamples.size
+    }
+
+    fun testYankHistoryPersistToDiskOptionRoamingDisabledAndSizeCap() {
+        val stateAnnotation = HelixYankHistoryService::class.java.getAnnotation(State::class.java)
+        stateAnnotation.storages.single().roamingType shouldBe RoamingType.DISABLED
+
+        val service = HelixYankHistoryService.instance
+        val settings = HelixSettings.instance
+
+        // Oversized yank (> 64 KB) still populates '"0' register, but is skipped from history
+        val oversized = "x".repeat(HelixYankSecretFilter.MAX_ENTRY_CHARS + 1)
+        HelixRegisterManager.recordYank(
+            text = oversized,
+            isLinewise = false,
+            pieces = listOf(oversized),
+            fileName = "generated.txt",
+        )
+        HelixRegisterManager.get('0')?.text?.length shouldBe oversized.length
+        service.isEmpty().shouldBeTrue()
+
+        // Legacy persisted secrets/oversized entries are filtered out on loadState
+        val legacyState = HelixYankHistoryState().apply {
+            entries.add(
+                YankHistoryEntryState().apply {
+                    text = "safe-entry"
+                    sourceFileName = "Main.kt"
+                },
+            )
+            entries.add(
+                YankHistoryEntryState().apply {
+                    text = "API_KEY=legacySecret999"
+                    sourceFileName = "app.env"
+                },
+            )
+            entries.add(
+                YankHistoryEntryState().apply {
+                    text = "from-env"
+                    sourceFileName = ".env"
+                },
+            )
+            entries.add(
+                YankHistoryEntryState().apply {
+                    text = oversized
+                    sourceFileName = "big.txt"
+                },
+            )
+        }
+        service.loadState(legacyState)
+        service.getEntries().map { it.text } shouldBe listOf("safe-entry")
+
+        // Session-only mode keeps in-memory ring & Ctrl-p cycling working while persisting empty XML state
+        settings.yankHistoryPersistToDisk = false
+        myFixture.configureByText("session.txt", "one two ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.setSelection(0, 3)
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(4, 7)
+        HelixKeyHandler.handleKey('y', editor)
+
+        service.getEntries().map { it.text }.take(2) shouldBe listOf("two", "one")
+        service.state.entries.isEmpty().shouldBeTrue()
+
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength - 1)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "one two two"
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "one two one"
+
+        service.loadState(legacyState)
+        service.isEmpty().shouldBeTrue()
+    }
+
+    fun testMixedLinewiseAndCharwisePostPasteCycling() {
+        myFixture.configureByText("mixed.txt", "line1\nline2")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        val service = HelixYankHistoryService.instance
+
+        // Ring: 0 = linewise "LINE_A\n", 1 = charwise "mid", 2 = linewise "LINE_B\n"
+        service.record(text = "LINE_B\n", isLinewise = true, pieces = listOf("LINE_B\n"))
+        service.record(text = "mid", isLinewise = false, pieces = listOf("mid"))
+        service.record(text = "LINE_A\n", isLinewise = true, pieces = listOf("LINE_A\n"))
+        HelixRegisterManager.set(
+            '0',
+            jp.titze.intellij.helix.register.HelixRegisterEntry("LINE_A\n", isLinewise = true),
+        )
+
+        // 1. Middle-of-file linewise paste -> charwise keeps trailing newline so line2 is not glued onto "mid"
+        caretModel.primaryCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('"', editor)
+        HelixKeyHandler.handleKey('0', editor)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "line1\nLINE_A\nline2"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // -> "mid"
+        editor.document.text shouldBe "line1\nmid\nline2"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // -> "LINE_B"
+        editor.document.text shouldBe "line1\nLINE_B\nline2"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // -> "mid"
+        editor.document.text shouldBe "line1\nmid\nline2"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // -> "LINE_A"
+        editor.document.text shouldBe "line1\nLINE_A\nline2"
+
+        // 2. Initial charwise paste -> linewise relocates to its own line -> charwise restores inline slot
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            editor.document.setText("alpha\nbeta")
+        }
+        HelixRegisterManager.set(
+            '0',
+            jp.titze.intellij.helix.register.HelixRegisterEntry("mid", isLinewise = false),
+        )
+        caretModel.primaryCaret.moveToOffset(0) // on 'a' of "alpha"
+        HelixKeyHandler.handleKey('"', editor)
+        HelixKeyHandler.handleKey('0', editor)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "amidlpha\nbeta"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // newer -> "LINE_A" (linewise)
+        editor.document.text shouldBe "alpha\nLINE_A\nbeta"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // older -> "mid" (restores inline slot)
+        editor.document.text shouldBe "amidlpha\nbeta"
+
+        // 3. Multi-caret charwise -> linewise -> charwise round-trip preserves exact offsets
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            editor.document.setText("x1\ny1")
+        }
+        caretModel.setCaretsAndSelections(
+            listOf(
+                CaretState(editor.offsetToLogicalPosition(0), null, null),
+                CaretState(editor.offsetToLogicalPosition(3), null, null),
+            ),
+        )
+        HelixKeyHandler.handleKey('"', editor)
+        HelixKeyHandler.handleKey('0', editor)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "xmid1\nymid1"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // -> "LINE_A" on both lines
+        editor.document.text shouldBe "x1\nLINE_A\ny1\nLINE_A"
+
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // -> back to inline "mid"
+        editor.document.text shouldBe "xmid1\nymid1"
+    }
+
+    fun testPasteCycleRespectsCustomCtrlBindings() {
+        myFixture.configureByText("custom.txt", "first second\ntarget ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        caret.setSelection(0, 5) // "first"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(6, 12) // "second"
+        HelixKeyHandler.handleKey('y', editor)
+
+        // Bind C-p in normal mode to move_line_up; post-paste cycling must not hijack it
+        HelixKeymapManager.bind(HelixMode.NORMAL, "C-p", "move_line_up", "Custom up")
+        HelixKeymapManager.bind(HelixMode.NORMAL, "C-n", "paste_history_next", "Explicit next")
+
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength - 1) // space at end of line 2
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "first second\ntarget second"
+
+        // C-n is explicitly bound to paste_history_next, so it still cycles
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue()
+        editor.document.text shouldBe "first second\ntarget first"
+
+        // C-p is customized to move_line_up, so it executes move_line_up instead of cycling paste
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "first second\ntarget first"
+        editor.caretModel.primaryCaret.logicalPosition.line shouldBe 0
+    }
+
+    fun testPasteAndCycleMergeIntoSingleUndoStep() {
+        myFixture.configureByText("undo.txt", "alpha beta gamma\nout ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        val fileEditor = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project)
+            .getSelectedEditor(myFixture.file.virtualFile)
+        val undoManager = com.intellij.openapi.command.undo.UndoManager.getInstance(project)
+
+        caret.setSelection(0, 5) // "alpha"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(6, 10) // "beta"
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(11, 16) // "gamma"
+        HelixKeyHandler.handleKey('y', editor)
+
+        // 1. p + Ctrl-p + Ctrl-p merges into a single undoable step
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength - 1)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "alpha beta gamma\nout gamma"
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "alpha beta gamma\nout alpha"
+
+        undoManager.undo(fileEditor)
+        editor.document.text shouldBe "alpha beta gamma\nout "
+
+        undoManager.redo(fileEditor)
+        editor.document.text shouldBe "alpha beta gamma\nout alpha"
+
+        // 2. Replace R + Ctrl-p also merges into a single undoable step
+        caret.setSelection(0, 5) // "alpha"
+        HelixKeyHandler.handleKey('R', editor) // replaces with "0 ("gamma")
+        editor.document.text shouldBe "gamma beta gamma\nout alpha"
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // -> "beta"
+        editor.document.text shouldBe "beta beta gamma\nout alpha"
+
+        undoManager.undo(fileEditor)
+        editor.document.text shouldBe "alpha beta gamma\nout alpha"
+
+        // 3. Mixed charwise -> linewise cycle also merges into one undo step
+        caret.removeSelection()
+        caret.setSelection(6, 10) // "beta"
+        HelixKeyHandler.handleKey('y', editor)
+        HelixYankHistoryService.instance.record(text = "LINE_X\n", isLinewise = true, pieces = listOf("LINE_X\n"))
+        caret.removeSelection()
+        caret.moveToOffset(0)
+        HelixKeyHandler.handleKey('p', editor) // charwise "beta" -> "abetalpha beta gamma\nout alpha"
+        editor.document.text shouldBe "abetalpha beta gamma\nout alpha"
+        dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // wraps to newest: linewise "LINE_X\n"
+        editor.document.text shouldBe "alpha beta gamma\nLINE_X\nout alpha"
+        undoManager.undo(fileEditor)
+        editor.document.text shouldBe "alpha beta gamma\nout alpha"
+
+        // 4. Separate p sessions remain separate undo steps
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength - 1)
+        HelixKeyHandler.handleKey('p', editor)
+        val afterFirstPaste = "alpha beta gamma\nout alphabeta"
+        editor.document.text shouldBe afterFirstPaste
+        HelixStateManager.getOrCreate(editor).clearPasteSession()
+        caret.moveToOffset(editor.document.textLength - 1)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "alpha beta gamma\nout alphabetabeta"
+
+        undoManager.undo(fileEditor)
+        editor.document.text shouldBe afterFirstPaste
+    }
+
+    private fun dispatchCtrlKey(editor: com.intellij.openapi.editor.Editor, keyCode: Int): Boolean {
+        val dispatcher = HelixEventDispatcher()
+        val event = KeyEvent(
+            editor.contentComponent,
+            KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            InputEvent.CTRL_DOWN_MASK,
+            keyCode,
+            KeyEvent.CHAR_UNDEFINED,
+        )
+        return dispatcher.dispatch(event)
     }
 }

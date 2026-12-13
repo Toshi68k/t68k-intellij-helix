@@ -56,6 +56,11 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.toolWindowSpaceSwitcher = true
         settings.toolWindowCommitSpaceSwitcher = true
         settings.activateInReadOnlyViewers = true
+        settings.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+        settings.yankHistoryIncludeDeletes = false
+        settings.yankHistoryPersistToDisk = true
+        settings.yankHistorySkipSecrets = true
+        settings.pasteCycleEnabled = true
         settings.cliConfigFallbackMode = HelixCliConfigFallbackMode.KEYMAPS_ONLY
         settings.lastSeenVersion = ""
         settings.drainPendingUpgradeNotices()
@@ -63,6 +68,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         HelixKeymapManager.resetToDefaults()
         HelixEffectiveSettings.clearAllOverrides()
         jp.titze.intellij.helix.ui.HelixPromptHistory.clear()
+        jp.titze.intellij.helix.register.HelixYankHistoryService.instanceOrNull()?.clear()
         super.tearDown()
     }
 
@@ -95,6 +101,11 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.toolWindowSpaceSwitcher.shouldBeTrue()
         settings.toolWindowCommitSpaceSwitcher.shouldBeTrue()
         settings.activateInReadOnlyViewers.shouldBeTrue()
+        settings.yankHistoryMaxEntries shouldBe 50
+        settings.yankHistoryIncludeDeletes.shouldBeFalse()
+        settings.yankHistoryPersistToDisk.shouldBeTrue()
+        settings.yankHistorySkipSecrets.shouldBeTrue()
+        settings.pasteCycleEnabled.shouldBeTrue()
         settings.cliConfigFallbackMode shouldBe HelixCliConfigFallbackMode.KEYMAPS_ONLY
     }
 
@@ -414,6 +425,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         HelixBundle.message("popup.filePicker.header", "src", 42) shouldBe "Current Dir: src (42 files)"
         HelixBundle.message("popup.jumplist.title", 10) shouldBe "Jumplist (10)"
         HelixBundle.message("popup.registers.title", 8) shouldBe "Registers (8)"
+        HelixBundle.message("popup.yankHistory.title", 5) shouldBe "Yank History (5)"
 
         // Which-Key Menus
         HelixBundle.message("whichKey.menu.space") shouldBe "SPACE MENU"
@@ -1204,6 +1216,105 @@ class HelixSettingsTest : BasePlatformTestCase() {
             tabs.selectedIndex shouldBe 2
         } finally {
             configurable.disposeUIResources()
+        }
+    }
+
+    fun testYankHistorySettingsClampingAndBehaviorPanel() {
+        val settings = HelixSettings.instance
+        settings.yankHistoryMaxEntries = 5
+        settings.yankHistoryMaxEntries shouldBe HelixSettings.MIN_YANK_HISTORY_ENTRIES
+        settings.yankHistoryMaxEntries = 500
+        settings.yankHistoryMaxEntries shouldBe HelixSettings.MAX_YANK_HISTORY_ENTRIES
+        settings.yankHistoryMaxEntries = 75
+        settings.yankHistoryMaxEntries shouldBe 75
+
+        val service = jp.titze.intellij.helix.register.HelixYankHistoryService.instance
+        repeat(20) { i -> service.record(text = "yank-$i") }
+        service.size() shouldBe 20
+
+        val panel = HelixBehaviorPanel()
+        try {
+            panel.reset(settings)
+            panel.isModified(settings).shouldBeFalse()
+            panel.yankHistorySpinner?.number shouldBe 75
+            panel.yankHistoryIncludeDeletesCheckBox?.isSelected shouldBe false
+            panel.yankHistorySkipSecretsCheckBox?.isSelected shouldBe true
+            panel.yankHistoryPersistToDiskCheckBox?.isSelected shouldBe true
+            panel.pasteCycleEnabledCheckBox?.isSelected shouldBe true
+
+            panel.yankHistorySpinner?.number = 12
+            panel.yankHistoryIncludeDeletesCheckBox?.isSelected = true
+            panel.yankHistorySkipSecretsCheckBox?.isSelected = false
+            panel.yankHistoryPersistToDiskCheckBox?.isSelected = false
+            panel.pasteCycleEnabledCheckBox?.isSelected = false
+            panel.isModified(settings).shouldBeTrue()
+
+            panel.apply(settings)
+            settings.yankHistoryMaxEntries shouldBe 12
+            settings.yankHistoryIncludeDeletes.shouldBeTrue()
+            settings.yankHistorySkipSecrets.shouldBeFalse()
+            settings.yankHistoryPersistToDisk.shouldBeFalse()
+            settings.pasteCycleEnabled.shouldBeFalse()
+            service.size() shouldBe 12
+            panel.isModified(settings).shouldBeFalse()
+            panel.clearYankHistoryButton?.isEnabled shouldBe true
+
+            // Re-enabling skipSecrets scrubs sensitive entries recorded while disabled on apply()
+            service.record(text = "from-env", sourceFileName = ".env")
+            service.size() shouldBe 12
+            panel.yankHistorySkipSecretsCheckBox?.isSelected = true
+            panel.apply(settings)
+            service.getEntries().none { it.sourceFileName == ".env" }.shouldBeTrue()
+
+            // Clear button empties the ring immediately and disables itself
+            panel.clearYankHistoryButton?.doClick()
+            service.isEmpty().shouldBeTrue()
+            panel.clearYankHistoryButton?.isEnabled shouldBe false
+            panel.yankHistoryStatusLabel?.text shouldBe HelixBundle.message("settings.yankHistory.clearedStatus")
+        } finally {
+            panel.disposeUIResources()
+        }
+    }
+
+    fun testSettingsLabelsRenderQuotesAndAmpersandsCleanly() {
+        fun renderHtml(key: String): String {
+            val raw = HelixBundle.message(key)
+            raw.contains('\u001b').shouldBeFalse()
+            val label = com.intellij.ui.components.JBLabel(raw)
+            val htmlView = label.getClientProperty("html") as javax.swing.text.View
+            val doc = htmlView.document
+            return doc.getText(0, doc.length)
+        }
+
+        val yankRendered = renderHtml("settings.yankHistory.help")
+        yankRendered.shouldContain("yank into \" / \"0")
+        yankRendered.shouldContain("Space+\"")
+        yankRendered.contains("quot;").shouldBeFalse()
+        yankRendered.contains("&amp;").shouldBeFalse()
+
+        val macroRendered = renderHtml("settings.macroRecording.help")
+        macroRendered.shouldContain("\"<reg>Q")
+        macroRendered.contains("lt;").shouldBeFalse()
+        macroRendered.contains("gt;").shouldBeFalse()
+
+        val toolWindowRendered = renderHtml("settings.toolwindow.help")
+        toolWindowRendered.shouldContain("/ & ?")
+        toolWindowRendered.shouldContain("Settings \u2192 Keymap")
+        toolWindowRendered.contains("amp;").shouldBeFalse()
+        toolWindowRendered.contains("rarr;").shouldBeFalse()
+
+        val keysWithAmpersands = listOf(
+            "settings.theme.mode.darkNeutral",
+            "settings.group.behavior",
+            "settings.group.feedback",
+            "settings.yankHistory.title",
+            "notification.upgrade.pickers012.switched",
+            "action.jp.titze.intellij.helix.alignSelections.description",
+        )
+        for (key in keysWithAmpersands) {
+            val msg = HelixBundle.message(key)
+            msg.contains('\u001b').shouldBeFalse()
+            msg.contains("&").shouldBeTrue()
         }
     }
 }

@@ -326,6 +326,7 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `y`                           | Yank (copy) active selection to clipboard / register                                                                                                                                          |
 | `p`                           | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                                                                                               |
 | `P`                           | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                                                                                              |
+| `Ctrl+p` / `Ctrl+n` *(after paste)* | Cycle the just-pasted or replaced span through older / newer entries from the persistent yank history ring (`paste_history_prev` / `paste_history_next`)                                 |
 | `"` `<reg>`                   | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                                   |
 | `r<char>`                     | Replace each selected character (or character under cursor) with `<char>`                                                                                                                     |
 | `R`                           | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                                |
@@ -374,6 +375,14 @@ Helix Keymap provides a full modal register subsystem with authentic multi-caret
 - **Live Register Preview in Which-Key**: Pressing `"` in Normal/Select mode or `Ctrl+r` in Insert mode pops up
   a live Which-Key overlay showing real-time snippets (`[L]`, `[N sel]`, single-line flattened text up to 36 chars)
   for all populated registers, eliminating guesswork before striking a key.
+- **Persistent Yank Ring & Post-Paste Cycling (`space + "` / `:yank-history` / `Ctrl+p` & `Ctrl+n`)**:
+  Recent yanks are persisted locally across projects and IDE restarts with JetBrains Settings Sync roaming disabled
+  (default 50 entries, preserving linewise markers, source filenames, and multi-caret piece lists; sensitive files
+  such as `.env` / private keys, common token/password patterns, and entries over 64 KB still yank into `"` / `"0`
+  normally but are excluded from the history ring). Open the fuzzy preview picker via `space + "` or `:yank-history`
+  (`Enter` to paste after, `Alt+P` before, `Alt+R` replace, `Ctrl+y` copy, `Ctrl+d` delete), or press `Ctrl+p` /
+  `Ctrl+n` immediately after `p`, `P`, `R`, `space + p/P/R`, or picking from `:yank-history` to swap the pasted span
+  in place across single or multiple carets.
 - **Piece-wise Multi-Caret Pasting**: When yanking $N$ selections (e.g. across 3 carets), Helix records each selection
   as an individual piece. When pasting into $N$ carets (`p`, `P`, `R`), each caret in document order receives its
   corresponding piece (`pieces[i]`). If caret counts differ, it cleanly falls back to pasting the full concatenated
@@ -571,6 +580,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + G`               | `dap`                                      | —                                            | Open interactive Debug (DAP) submenu                   |
 | `space + 1..5`            | `harpoon_jump_1..5`                        | —                                            | Jump directly to Harpoon quick slot 1–5                |
 | `space + H`               | `harpoon_menu`                             | —                                            | Open interactive Harpoon / Quick slots submenu         |
+| `space + "`               | `yank_history`                             | `jp.titze.intellij.helix.yankHistoryPicker`  | Open persistent yank history ring picker with multi-caret preview |
 | `space + '`               | `last_picker`                              | —                                            | Re-open last active space picker                       |
 | `space + ?`               | `command_palette`                          | `GotoAction`                                 | Action / command palette picker                        |
 
@@ -802,6 +812,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
   (also `:set-option diagnostics-picker helix|ide` or `:set-diagnostics-picker-helix` / `:set-diagnostics-picker-ide`)
 - `:jumps` &rarr; Open interactive jumplist picker
 - `:reg` / `:registers` &rarr; Open interactive registers picker popup
+- `:yank-history` / `:yh` / `:yanks` &rarr; Open persistent yank history ring picker with multi-line & multi-caret preview (`space + "`)
+- `:clear-yank-history` &rarr; Clear all entries from the persistent yank history ring
 - `:increment` / `:inc` &rarr; Increment integer under cursor or within selection (`Ctrl+a`)
 - `:decrement` / `:dec` &rarr; Decrement integer under cursor or within selection (`Ctrl+x`)
 - `:trim-selections` / `:trim_selections` &rarr; Trim whitespace from selections (`_`)
@@ -994,6 +1006,10 @@ Organized into 3 dedicated tabs for core editor preferences:
   - **Scratch Window Splits** *(default: Interactive)*: Configure whether `<C-w>ns` / `<C-w>nv` prompts for file
     language (`NewScratchFile`) or opens an instant plain-text buffer (`NewScratchBuffer`).
   - **Jump List Capacity**: Set maximum recorded jump entries (10–1000).
+  - **Yank History & Paste Cycling**: Set yank history capacity (10–200, default: 50), optionally record
+    non-black-hole deletes/changes (`d`/`c`) into the history ring, toggle exclusion of sensitive files (`.env`,
+    private keys, credentials) and secret patterns (default: on), toggle local persistence across IDE restarts
+    (never synced via Settings Sync), and toggle post-paste cycling (`Ctrl+p` / `Ctrl+n` after `p`/`P`/`R`/`space + p/P/R`).
 
 ##### Sub-Page 1: Keybindings (Visual Keymap Explorer & Editor)
 Dedicated full-screen configurable under **Helix Keymap &rarr; Keybindings** featuring two tabs:

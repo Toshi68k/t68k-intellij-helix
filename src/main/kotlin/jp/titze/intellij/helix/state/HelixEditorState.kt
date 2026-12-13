@@ -4,6 +4,36 @@
 package jp.titze.intellij.helix.state
 
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.RangeMarker
+
+data class HelixPasteSpan(
+    val marker: RangeMarker,
+    val leadingNewline: Boolean = false,
+    val trailingNewline: Boolean = false,
+    val charAnchor: RangeMarker? = null,
+)
+
+class HelixPasteSession(
+    val after: Boolean,
+    val isReplace: Boolean,
+    val cyclePieces: Boolean,
+    var ringIndex: Int,
+    var wasLinewise: Boolean,
+    var spans: List<HelixPasteSpan>,
+    val undoGroupId: String? = null,
+) {
+    fun dispose() {
+        for (span in spans) {
+            if (span.marker.isValid) {
+                span.marker.dispose()
+            }
+            if (span.charAnchor?.isValid == true) {
+                span.charAnchor.dispose()
+            }
+        }
+        spans = emptyList()
+    }
+}
 
 class HelixEditorState(val editor: Editor) {
     var mode: HelixMode = HelixMode.NORMAL
@@ -14,9 +44,10 @@ class HelixEditorState(val editor: Editor) {
     private val listeners = mutableListOf<(HelixEditorState) -> Unit>()
 
     var yankRegister: String? = null
-    var isYankLineWise: Boolean = false
     var selectedRegister: Char? = null
         private set
+    var pasteSession: HelixPasteSession? = null
+    var isApplyingPasteMutation: Boolean = false
 
     val pendingSequence: String
         get() = pendingBuffer.toString()
@@ -27,6 +58,12 @@ class HelixEditorState(val editor: Editor) {
     val hasCount: Boolean
         get() = countBuffer.isNotEmpty()
 
+    fun clearPasteSession() {
+        val current = pasteSession ?: return
+        pasteSession = null
+        current.dispose()
+    }
+
     fun setMode(newMode: HelixMode) {
         if (mode != newMode) {
             val oldMode = mode
@@ -36,6 +73,7 @@ class HelixEditorState(val editor: Editor) {
             } else if (oldMode == HelixMode.INSERT) {
                 jp.titze.intellij.helix.editor.HelixInsertTracker.finishInsert()
             }
+            clearPasteSession()
             clearPendingSequence()
             clearCount()
             clearSelectedRegister()
