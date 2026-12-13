@@ -59,7 +59,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
         settings.ctrlKeyOverrides = emptyMap()
         settings.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
         settings.yankHistoryIncludeDeletes = false
-        settings.yankHistoryPersistToDisk = true
+        settings.yankHistoryPersistToDisk = false
         settings.yankHistorySkipSecrets = true
         settings.pasteCycleEnabled = true
     }
@@ -1205,6 +1205,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
     fun testYankHistoryCapacityTrimmingAndXmlPersistence() {
         val settings = HelixSettings.instance
         settings.yankHistoryMaxEntries = 10
+        settings.yankHistoryPersistToDisk = true
         val service = HelixYankHistoryService.instance
 
         for (i in 1..15) {
@@ -1504,6 +1505,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
 
         val service = HelixYankHistoryService.instance
         val settings = HelixSettings.instance
+        settings.yankHistoryPersistToDisk.shouldBeFalse()
 
         // Oversized yank (> 64 KB) still populates '"0' register, but is skipped from history
         val oversized = "x".repeat(HelixYankSecretFilter.MAX_ENTRY_CHARS + 1)
@@ -1516,7 +1518,26 @@ class HelixRegistersTest : BasePlatformTestCase() {
         HelixRegisterManager.get('0')?.text?.length shouldBe oversized.length
         service.isEmpty().shouldBeTrue()
 
-        // Legacy persisted secrets/oversized entries are filtered out on loadState
+        // Default session-only mode keeps in-memory ring & Ctrl-p cycling working while persisting empty XML state
+        myFixture.configureByText("session.txt", "one two ")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.setSelection(0, 3)
+        HelixKeyHandler.handleKey('y', editor)
+        caret.setSelection(4, 7)
+        HelixKeyHandler.handleKey('y', editor)
+
+        service.getEntries().map { it.text }.take(2) shouldBe listOf("two", "one")
+        service.state.entries.isEmpty().shouldBeTrue()
+
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength - 1)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "one two two"
+        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
+        editor.document.text shouldBe "one two one"
+
+        // Legacy persisted XML is ignored while yankHistoryPersistToDisk is false
         val legacyState = HelixYankHistoryState().apply {
             entries.add(
                 YankHistoryEntryState().apply {
@@ -1544,30 +1565,13 @@ class HelixRegistersTest : BasePlatformTestCase() {
             )
         }
         service.loadState(legacyState)
-        service.getEntries().map { it.text } shouldBe listOf("safe-entry")
-
-        // Session-only mode keeps in-memory ring & Ctrl-p cycling working while persisting empty XML state
-        settings.yankHistoryPersistToDisk = false
-        myFixture.configureByText("session.txt", "one two ")
-        val editor = myFixture.editor
-        val caret = editor.caretModel.primaryCaret
-        caret.setSelection(0, 3)
-        HelixKeyHandler.handleKey('y', editor)
-        caret.setSelection(4, 7)
-        HelixKeyHandler.handleKey('y', editor)
-
-        service.getEntries().map { it.text }.take(2) shouldBe listOf("two", "one")
-        service.state.entries.isEmpty().shouldBeTrue()
-
-        caret.removeSelection()
-        caret.moveToOffset(editor.document.textLength - 1)
-        HelixKeyHandler.handleKey('p', editor)
-        editor.document.text shouldBe "one two two"
-        dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
-        editor.document.text shouldBe "one two one"
-
-        service.loadState(legacyState)
         service.isEmpty().shouldBeTrue()
+
+        // When user opts in to local disk persistence, legacy secrets/oversized entries are still filtered out
+        settings.yankHistoryPersistToDisk = true
+        service.loadState(legacyState)
+        service.getEntries().map { it.text } shouldBe listOf("safe-entry")
+        service.state.entries.map { it.text } shouldBe listOf("safe-entry")
     }
 
     fun testMixedLinewiseAndCharwisePostPasteCycling() {

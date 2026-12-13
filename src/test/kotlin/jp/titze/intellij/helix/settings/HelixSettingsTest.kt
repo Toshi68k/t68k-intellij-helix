@@ -58,7 +58,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.activateInReadOnlyViewers = true
         settings.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
         settings.yankHistoryIncludeDeletes = false
-        settings.yankHistoryPersistToDisk = true
+        settings.yankHistoryPersistToDisk = false
         settings.yankHistorySkipSecrets = true
         settings.pasteCycleEnabled = true
         settings.cliConfigFallbackMode = HelixCliConfigFallbackMode.KEYMAPS_ONLY
@@ -103,7 +103,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.activateInReadOnlyViewers.shouldBeTrue()
         settings.yankHistoryMaxEntries shouldBe 50
         settings.yankHistoryIncludeDeletes.shouldBeFalse()
-        settings.yankHistoryPersistToDisk.shouldBeTrue()
+        settings.yankHistoryPersistToDisk.shouldBeFalse()
         settings.yankHistorySkipSecrets.shouldBeTrue()
         settings.pasteCycleEnabled.shouldBeTrue()
         settings.cliConfigFallbackMode shouldBe HelixCliConfigFallbackMode.KEYMAPS_ONLY
@@ -1239,13 +1239,13 @@ class HelixSettingsTest : BasePlatformTestCase() {
             panel.yankHistorySpinner?.number shouldBe 75
             panel.yankHistoryIncludeDeletesCheckBox?.isSelected shouldBe false
             panel.yankHistorySkipSecretsCheckBox?.isSelected shouldBe true
-            panel.yankHistoryPersistToDiskCheckBox?.isSelected shouldBe true
+            panel.yankHistoryPersistToDiskCheckBox?.isSelected shouldBe false
             panel.pasteCycleEnabledCheckBox?.isSelected shouldBe true
 
             panel.yankHistorySpinner?.number = 12
             panel.yankHistoryIncludeDeletesCheckBox?.isSelected = true
             panel.yankHistorySkipSecretsCheckBox?.isSelected = false
-            panel.yankHistoryPersistToDiskCheckBox?.isSelected = false
+            panel.yankHistoryPersistToDiskCheckBox?.isSelected = true
             panel.pasteCycleEnabledCheckBox?.isSelected = false
             panel.isModified(settings).shouldBeTrue()
 
@@ -1253,7 +1253,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
             settings.yankHistoryMaxEntries shouldBe 12
             settings.yankHistoryIncludeDeletes.shouldBeTrue()
             settings.yankHistorySkipSecrets.shouldBeFalse()
-            settings.yankHistoryPersistToDisk.shouldBeFalse()
+            settings.yankHistoryPersistToDisk.shouldBeTrue()
             settings.pasteCycleEnabled.shouldBeFalse()
             service.size() shouldBe 12
             panel.isModified(settings).shouldBeFalse()

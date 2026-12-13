@@ -136,7 +136,7 @@ class HelixSettingsState {
     var syncClipboardWithDefaultRegister: Boolean = true
     var yankHistoryMaxEntries: Int = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
     var yankHistoryIncludeDeletes: Boolean = false
-    var yankHistoryPersistToDisk: Boolean = true
+    var yankHistoryPersistToDisk: Boolean = false
     var yankHistorySkipSecrets: Boolean = true
     var pasteCycleEnabled: Boolean = true
     var enableWhichKeyPopups: Boolean = true
