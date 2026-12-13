@@ -2555,4 +2555,28 @@ class HelixSelectionTest : BasePlatformTestCase() {
         matchItems.firstOrNull { it.key == "q" }?.helixCommand shouldBe "cycle_quotes"
         matchItems.firstOrNull { it.key == "b" }?.helixCommand shouldBe "cycle_brackets"
     }
+
+    fun testNestedDelimitedTextObjectsWithCount() {
+        myFixture.configureByText("test.txt", "{(foo)}")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(3) // on 'o' inside "foo"
+
+        // 2mim selects inside outer "{...}" -> "(foo)"
+        HelixKeyHandler.handleKey('2', editor)
+        HelixKeyHandler.handleKey('m', editor)
+        HelixKeyHandler.handleKey('i', editor)
+        HelixKeyHandler.handleKey('m', editor)
+        editor.caretModel.primaryCaret.selectedText shouldBe "(foo)"
+
+        // Reset caret to 'o' inside "((bar))" and test 2ma(
+        myFixture.configureByText("nested.txt", "x((bar))y")
+        val nestedEditor = myFixture.editor
+        nestedEditor.caretModel.primaryCaret.moveToOffset(4) // on 'a' inside "bar"
+
+        HelixKeyHandler.handleKey('2', nestedEditor)
+        HelixKeyHandler.handleKey('m', nestedEditor)
+        HelixKeyHandler.handleKey('a', nestedEditor)
+        HelixKeyHandler.handleKey('(', nestedEditor)
+        nestedEditor.caretModel.primaryCaret.selectedText shouldBe "((bar))"
+    }
 }

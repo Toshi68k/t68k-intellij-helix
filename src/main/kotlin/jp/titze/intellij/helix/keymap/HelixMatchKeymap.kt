@@ -52,57 +52,58 @@ internal object HelixMatchKeymap {
         }
     }
 
-    fun handleSubmenu(prefix: String, ch: Char, editor: Editor, state: HelixEditorState): Boolean = when (prefix) {
-        "ms" -> {
-            state.clearPendingSequence()
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                HelixSurroundActions.surroundAdd(editor, ch)
-            } else {
-                true
-            }
-        }
-
-        "md" -> {
-            state.clearPendingSequence()
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                HelixSurroundActions.surroundDelete(editor, ch)
-            } else {
-                true
-            }
-        }
-
-        "mr" -> {
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                state.appendKey(ch)
-            } else {
-                state.clearPendingSequence()
-            }
-            true
-        }
-
-        "ma" -> {
-            state.clearPendingSequence()
-            HelixTextObjectActions.selectTextObject(editor, inside = false, objectChar = ch)
-        }
-
-        "mi" -> {
-            state.clearPendingSequence()
-            HelixTextObjectActions.selectTextObject(editor, inside = true, objectChar = ch)
-        }
-
-        else -> {
-            if (prefix.startsWith("mr") && prefix.length == 3) {
-                val fromChar = prefix[2]
+    fun handleSubmenu(prefix: String, ch: Char, editor: Editor, state: HelixEditorState, count: Int = 1): Boolean =
+        when (prefix) {
+            "ms" -> {
                 state.clearPendingSequence()
                 if (HelixEditorEligibility.ensureWritable(editor)) {
-                    HelixSurroundActions.surroundReplace(editor, fromChar, ch)
+                    HelixSurroundActions.surroundAdd(editor, ch)
                 } else {
                     true
                 }
-            } else {
+            }
+
+            "md" -> {
                 state.clearPendingSequence()
-                false
+                if (HelixEditorEligibility.ensureWritable(editor)) {
+                    HelixSurroundActions.surroundDelete(editor, ch)
+                } else {
+                    true
+                }
+            }
+
+            "mr" -> {
+                if (HelixEditorEligibility.ensureWritable(editor)) {
+                    state.appendKey(ch)
+                } else {
+                    state.clearPendingSequence()
+                }
+                true
+            }
+
+            "ma" -> {
+                state.clearPendingSequence()
+                HelixTextObjectActions.selectTextObject(editor, inside = false, objectChar = ch, count = count)
+            }
+
+            "mi" -> {
+                state.clearPendingSequence()
+                HelixTextObjectActions.selectTextObject(editor, inside = true, objectChar = ch, count = count)
+            }
+
+            else -> {
+                if (prefix.startsWith("mr") && prefix.length == 3) {
+                    val fromChar = prefix[2]
+                    state.clearPendingSequence()
+                    if (HelixEditorEligibility.ensureWritable(editor)) {
+                        HelixSurroundActions.surroundReplace(editor, fromChar, ch)
+                    } else {
+                        true
+                    }
+                } else {
+                    state.clearPendingSequence()
+                    false
+                }
             }
         }
-    }
 }

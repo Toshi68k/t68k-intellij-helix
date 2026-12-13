@@ -216,11 +216,11 @@ internal object HelixExtendedCommands {
         HelixCommandRegistry.register("surround_replace", "Surround replace", requiresWritable = true) { ed, _ ->
             armSubmode(ed, 'r')
         }
-        HelixCommandRegistry.register("select_textobject_around", "Select textobject around") { ed, _ ->
-            armSubmode(ed, 'a')
+        HelixCommandRegistry.register("select_textobject_around", "Select textobject around") { ed, cnt ->
+            armSubmode(ed, 'a', cnt)
         }
-        HelixCommandRegistry.register("select_textobject_inner", "Select textobject inner") { ed, _ ->
-            armSubmode(ed, 'i')
+        HelixCommandRegistry.register("select_textobject_inner", "Select textobject inner") { ed, cnt ->
+            armSubmode(ed, 'i', cnt)
         }
         HelixCommandRegistry.register(
             "cycle_quotes",
@@ -238,9 +238,12 @@ internal object HelixExtendedCommands {
         }
     }
 
-    private fun armSubmode(editor: Editor, submodeChar: Char): Boolean {
+    private fun armSubmode(editor: Editor, submodeChar: Char, count: Int = 1): Boolean {
         val state = HelixStateManager.getOrCreate(editor)
         state.clearPendingSequence()
+        if (count > 1) {
+            state.setCount(count)
+        }
         state.appendKey('m')
         state.appendKey(submodeChar)
         return true
