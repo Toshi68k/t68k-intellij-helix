@@ -7,15 +7,21 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.ui.components.JBList
 import com.intellij.ui.table.JBTable
 import com.intellij.ui.treeStructure.Tree
+import com.intellij.util.ui.UIUtil
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
+import java.awt.BorderLayout
+import java.awt.Dimension
+import java.awt.Point
 import java.awt.event.KeyEvent
 import javax.swing.DefaultListModel
 import javax.swing.JPanel
+import javax.swing.JScrollPane
 import javax.swing.table.DefaultTableModel
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
+import javax.swing.tree.TreePath
 
 class HelixToolWindowNavigatorTest : BasePlatformTestCase() {
 
@@ -33,6 +39,7 @@ class HelixToolWindowNavigatorTest : BasePlatformTestCase() {
 
     override fun tearDown() {
         HelixWhichKeyPopup.hide()
+        HelixCommitToolWindowActions.clearPendingScrollTrackers()
         HelixCommitToolWindowActions.actionExecutor = null
         HelixWindowFocusNavigator.toolWindowJumpHook = null
         HelixToolWindowSwitcher.switchExecutor = null
@@ -1534,4 +1541,131 @@ class HelixToolWindowNavigatorTest : BasePlatformTestCase() {
         HelixSettings.instance.enabled = false
         assertFalse(dispatcher.dispatch(ctrlShiftSpace))
     }
+
+    fun testCommitStageScrollsNextSelectionIntoViewWhenAtBottomOfViewport() {
+        val root = DefaultMutableTreeNode("Root")
+        val stagedNode = DefaultMutableTreeNode("Staged")
+        val unstagedNode = DefaultMutableTreeNode("Unstaged")
+        stagedNode.add(DefaultMutableTreeNode("staged0.kt"))
+        val unstagedFiles = (0..8).map { DefaultMutableTreeNode("unstaged$it.kt") }
+        unstagedFiles.forEach { unstagedNode.add(it) }
+        root.add(stagedNode)
+        root.add(unstagedNode)
+
+        val model = DefaultTreeModel(root)
+        val tree = createGitStageTree(model).apply {
+            expandPath(TreePath(stagedNode.path))
+            expandPath(TreePath(unstagedNode.path))
+        }
+
+        val scrollPane = JScrollPane(tree).apply {
+            setBounds(0, 0, 200, 100)
+            preferredSize = Dimension(200, 100)
+            validate()
+            viewport.extentSize = Dimension(200, 100)
+            tree.setSize(tree.preferredSize)
+        }
+        val panel = JPanel(BorderLayout()).apply {
+            putClientProperty("ToolWindow.id", "Commit")
+            setBounds(0, 0, 200, 100)
+            add(scrollPane, BorderLayout.CENTER)
+            validate()
+        }
+        assertNotNull(panel)
+
+        // Rows: 0=Staged, 1=staged0, 2=Unstaged, 3=unstaged0, 4=unstaged1 (y=80..100, bottom of viewport)
+        tree.selectionPath = TreePath(unstagedFiles[1].path)
+        assertEquals(100, tree.visibleRect.height)
+        assertEquals(0, tree.visibleRect.y)
+
+        HelixCommitToolWindowActions.actionExecutor = { actionId, _ ->
+            if (actionId == "Git.Stage.Add") {
+                model.removeNodeFromParent(unstagedFiles[1])
+                model.insertNodeInto(unstagedFiles[1], stagedNode, stagedNode.childCount)
+                // Next unstaged file (unstaged2) is now at row 5 (y=100..120), outside visibleRect (0..100)
+                tree.selectionPath = TreePath(unstagedFiles[2].path)
+            }
+            true
+        }
+
+        val sKey = KeyEvent(tree, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_S, 's')
+        assertTrue(HelixToolWindowNavigator.dispatch(sKey))
+        UIUtil.dispatchAllInvocationEvents()
+
+        val selectedBounds = tree.getPathBounds(tree.selectionPath!!)
+        assertNotNull(selectedBounds)
+        assertTrue(
+            "Expected $selectedBounds to be inside visibleRect ${tree.visibleRect}",
+            tree.visibleRect.contains(selectedBounds!!),
+        )
+        assertEquals(0, tree.visibleRect.x)
+    }
+
+    fun testCommitUnstageScrollsNextSelectionIntoViewWhenAboveViewport() {
+        val root = DefaultMutableTreeNode("Root")
+        val stagedNode = DefaultMutableTreeNode("Staged")
+        val unstagedNode = DefaultMutableTreeNode("Unstaged")
+        val stagedFiles = (0..5).map { DefaultMutableTreeNode("staged$it.kt") }
+        stagedFiles.forEach { stagedNode.add(it) }
+        (0..5).forEach { unstagedNode.add(DefaultMutableTreeNode("unstaged$it.kt")) }
+        root.add(stagedNode)
+        root.add(unstagedNode)
+
+        val model = DefaultTreeModel(root)
+        val tree = createGitStageTree(model).apply {
+            expandPath(TreePath(stagedNode.path))
+            expandPath(TreePath(unstagedNode.path))
+        }
+
+        val scrollPane = JScrollPane(tree).apply {
+            setBounds(0, 0, 200, 100)
+            preferredSize = Dimension(200, 100)
+            validate()
+            viewport.extentSize = Dimension(200, 100)
+            tree.setSize(tree.preferredSize)
+            // Scroll down so rows 0..3 (y=0..80) are above the viewport (visible y=80..180)
+            viewport.viewPosition = Point(0, 80)
+        }
+        val panel = JPanel(BorderLayout()).apply {
+            putClientProperty("ToolWindow.id", "Commit")
+            setBounds(0, 0, 200, 100)
+            add(scrollPane, BorderLayout.CENTER)
+            validate()
+        }
+        assertNotNull(panel)
+
+        // Row 4 is staged3 (y=80..100, top of visible viewport)
+        tree.selectionPath = TreePath(stagedFiles[3].path)
+
+        HelixCommitToolWindowActions.actionExecutor = { actionId, _ ->
+            if (actionId == "Git.Stage.Reset") {
+                model.removeNodeFromParent(stagedFiles[3])
+                model.insertNodeInto(stagedFiles[3], unstagedNode, 0)
+                // Select previous staged file (staged2 at row 3, y=60..80), which is above visibleRect (80..180)
+                tree.selectionPath = TreePath(stagedFiles[2].path)
+            }
+            true
+        }
+
+        val sKey = KeyEvent(tree, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_S, 's')
+        assertTrue(HelixToolWindowNavigator.dispatch(sKey))
+        UIUtil.dispatchAllInvocationEvents()
+
+        val selectedBounds = tree.getPathBounds(tree.selectionPath!!)
+        assertNotNull(selectedBounds)
+        assertTrue(
+            "Expected $selectedBounds to be inside visibleRect ${tree.visibleRect}",
+            tree.visibleRect.contains(selectedBounds!!),
+        )
+        assertEquals(0, tree.visibleRect.x)
+    }
+
+    private fun createGitStageTree(model: DefaultTreeModel, showCheckboxes: Boolean = false): Tree =
+        object : Tree(model) {
+            @Suppress("unused")
+            fun isShowCheckboxes(): Boolean = showCheckboxes
+        }.apply {
+            isRootVisible = false
+            rowHeight = 20
+        }
 }
