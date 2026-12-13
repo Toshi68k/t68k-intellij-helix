@@ -34,6 +34,37 @@ object HelixSurroundActions {
         else -> ch.toString() to ch.toString()
     }
 
+    fun findEnclosingPair(document: Document, caret: Caret, delim: Char, count: Int): Pair<Int, Int>? {
+        var current = findEnclosingPair(document, caret, delim) ?: return null
+        val steps = count.coerceAtLeast(1)
+        if (steps == 1) return current
+
+        val text = document.charsSequence
+        repeat(steps - 1) {
+            current = findOuterEnclosingPair(text, current, delim) ?: return null
+        }
+        return current
+    }
+
+    private fun findOuterEnclosingPair(text: CharSequence, inner: Pair<Int, Int>, delim: Char): Pair<Int, Int>? {
+        val startScan = inner.first - 1
+        val requiredEnd = inner.second + 1
+        if (startScan < 0 || requiredEnd >= text.length) return null
+
+        if (delim == 'm') {
+            val candidates = listOf('(', '[', '{', '<')
+                .mapNotNull { ch ->
+                    val (open, close) = resolvePair(ch)
+                    findEnclosingBracketsByScanning(text, startScan, requiredEnd, open[0], close[0])
+                }
+            return candidates.minByOrNull { it.second - it.first }
+        }
+
+        val (open, close) = resolvePair(delim)
+        if (open == close) return null
+        return findEnclosingBracketsByScanning(text, startScan, requiredEnd, open[0], close[0])
+    }
+
     fun findEnclosingPair(document: Document, caret: Caret, delim: Char): Pair<Int, Int>? {
         if (delim == 'q') {
             val candidates = listOf('"', '\'', '`')

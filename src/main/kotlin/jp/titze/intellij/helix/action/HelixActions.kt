@@ -68,9 +68,10 @@ object HelixActions {
 
     fun yankDiagnostic(editor: Editor): Boolean = HelixDiagnosticActions.yankDiagnostic(editor)
 
-    fun paste(editor: Editor, after: Boolean = true, register: Char? = null) {
+    @JvmOverloads
+    fun paste(editor: Editor, after: Boolean = true, register: Char? = null, count: Int = 1) {
         val targetRegister = register ?: HelixStateManager.getOrCreate(editor).selectedRegister
-        HelixRegisterActions.paste(editor, after, targetRegister)
+        HelixRegisterActions.paste(editor, after, targetRegister, count = count)
     }
 
     fun pasteCycle(editor: Editor, after: Boolean = true, register: Char? = null) {

@@ -325,14 +325,14 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `c`                                 | Delete active selection, copy to clipboard, and enter `Insert` mode                                                                                                                           |
 | `Alt+c`                             | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)                                                                                     |
 | `y`                                 | Yank (copy) active selection to clipboard / register                                                                                                                                          |
-| `p`                                 | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                                                                                               |
-| `P`                                 | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                                                                                              |
+| `p`                                 | Paste clipboard / register after selection or caret (`[count]p` repeats, piece-wise when multi-caret count matches)                                                                           |
+| `P`                                 | Paste clipboard / register before selection or caret (`[count]P` repeats, piece-wise when multi-caret count matches)                                                                          |
 | `Ctrl+p` / `Ctrl+n` *(after paste)* | Cycle the just-pasted or replaced span through older / newer entries from the yank history ring (`paste_history_prev` / `paste_history_next`)                                                 |
 | `"` `<reg>`                         | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                                   |
 | `r<char>`                           | Replace each selected character (or character under cursor) with `<char>`                                                                                                                     |
 | `R`                                 | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                                |
 | `J`                                 | Join lines inside selection, or join current line with line below                                                                                                                             |
-| `.`                                 | Repeat last insert across all active carets, including net edits (`Backspace`, `Enter`, `Ctrl+w`, completions, live templates) and `o`/`O` new-line prefixes (`repeat_last_insert`)          |
+| `.`                                 | Repeat last insert across all active carets, including net edits (`Backspace`, `Enter`, `Ctrl+w`, completions, live templates) and `o`/`O` new-line prefixes (`repeat_last_insert`)           |
 | `i`                                 | Enter `Insert` mode at start of selection                                                                                                                                                     |
 | `a`                                 | Enter `Insert` mode after caret / selection                                                                                                                                                   |
 | `I`                                 | Enter `Insert` mode at line start (first non-blank)                                                                                                                                           |
@@ -435,8 +435,8 @@ and [Helix Textobjects](https://docs.helix-editor.com/textobjects.html):
 - **`p`** &rarr; Paragraph (`mip` selects paragraph lines; `map` includes blank lines)
 - **`i`** &rarr; Indentation block (`mii` / `mai` selects all lines indented at the same or deeper level)
 - **`e`** &rarr; Entire buffer (`mie` / `mae` selects the entire document)
-- **Delimiters**: `(`, `[`, `{`, `<`, `"`, `'`, `` ` `` (e.g. `mi(` selects inside parens; `ma(` includes parens)
-- **`m`** &rarr; Closest enclosing pair / quote (`mim` inside closest pair; `mam` around closest pair)
+- **Delimiters**: `(`, `[`, `{`, `<`, `"`, `'`, `` ` `` (e.g. `mi(` selects inside parens; `ma(` includes parens; prefix with a count such as `2ma(` / `2mi{` to expand to outer pairs)
+- **`m`** &rarr; Closest enclosing pair / quote (`mim` inside closest pair; `mam` around closest pair; supports `[count]` for nested brackets)
 - **`a`** &rarr; Argument / parameter (`mia` inside parameter; `maa` includes delimiter/comma)
 - **`f`** &rarr; Function / method (PSI-aware; falls back to enclosing `{...}`)
 - **`t`** &rarr; Type / class (PSI-aware; falls back to enclosing `{...}`)

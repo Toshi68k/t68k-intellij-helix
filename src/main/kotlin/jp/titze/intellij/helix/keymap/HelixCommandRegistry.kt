@@ -292,12 +292,12 @@ object HelixCommandRegistry {
             HelixActions.yankMainSelection(ed, register = '+')
             true
         }
-        register("paste_after", "Paste after", requiresWritable = true) { ed, _ ->
-            HelixActions.paste(ed, after = true)
+        register("paste_after", "Paste after", requiresWritable = true) { ed, cnt ->
+            HelixActions.paste(ed, after = true, count = cnt)
             true
         }
-        register("paste_before", "Paste before", requiresWritable = true) { ed, _ ->
-            HelixActions.paste(ed, after = false)
+        register("paste_before", "Paste before", requiresWritable = true) { ed, cnt ->
+            HelixActions.paste(ed, after = false, count = cnt)
             true
         }
         register("paste_clipboard_after", "Paste clipboard after", requiresWritable = true) { ed, _ ->

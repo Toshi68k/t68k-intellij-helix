@@ -116,6 +116,14 @@ class HelixEditorState(val editor: Editor) {
         notifyListeners()
     }
 
+    fun setCount(value: Int) {
+        countBuffer.clear()
+        if (value > 0) {
+            countBuffer.append(value)
+        }
+        notifyListeners()
+    }
+
     fun removeLastCountDigit() {
         if (countBuffer.isNotEmpty()) {
             countBuffer.deleteCharAt(countBuffer.length - 1)

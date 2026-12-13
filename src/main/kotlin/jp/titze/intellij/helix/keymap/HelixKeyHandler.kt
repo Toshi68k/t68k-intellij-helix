@@ -296,7 +296,7 @@ object HelixKeyHandler {
                 true
             }
 
-            else -> HelixMatchKeymap.handleSubmenu(prefix, ch, editor, state)
+            else -> HelixMatchKeymap.handleSubmenu(prefix, ch, editor, state, count ?: 1)
         }
     }
 
@@ -459,9 +459,9 @@ object HelixKeyHandler {
 
             'y' -> HelixActions.yankSelection(editor, count = count)
 
-            'p' -> HelixActions.paste(editor, after = true)
+            'p' -> HelixActions.paste(editor, after = true, count = count)
 
-            'P' -> HelixActions.paste(editor, after = false)
+            'P' -> HelixActions.paste(editor, after = false, count = count)
 
             'R' -> HelixActions.replaceWithClipboard(editor)
 

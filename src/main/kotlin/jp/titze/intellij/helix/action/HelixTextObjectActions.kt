@@ -30,14 +30,15 @@ object HelixTextObjectActions {
      * Main entry point: selects the textobject specified by [objectChar] for all carets.
      * [inside] = true for `mi<char>`, false for `ma<char>`.
      */
-    fun selectTextObject(editor: Editor, inside: Boolean, objectChar: Char): Boolean {
+    @JvmOverloads
+    fun selectTextObject(editor: Editor, inside: Boolean, objectChar: Char, count: Int = 1): Boolean {
         val document = editor.document
         val textLength = document.textLength
         if (textLength == 0) return false
 
         var anySelected = false
         editor.caretModel.runForEachCaret { caret ->
-            val range = findTextObjectRange(editor, caret, inside, objectChar)
+            val range = findTextObjectRange(editor, caret, inside, objectChar, count)
             if (range != null) {
                 val (start, end) = range
                 val clampedStart = start.coerceIn(0, textLength)
@@ -65,18 +66,25 @@ object HelixTextObjectActions {
         return clampedStart < document.textLength && document.charsSequence[clampedStart].isWhitespace()
     }
 
-    fun findTextObjectRange(editor: Editor, caret: Caret, inside: Boolean, objectChar: Char): Pair<Int, Int>? {
+    @JvmOverloads
+    fun findTextObjectRange(
+        editor: Editor,
+        caret: Caret,
+        inside: Boolean,
+        objectChar: Char,
+        count: Int = 1,
+    ): Pair<Int, Int>? {
         val doc = editor.document
         return when (objectChar) {
             'w' -> findWordRange(doc, caret, inside)
             'W' -> findBigWordRange(doc, caret, inside)
             'p' -> findParagraphRange(doc, caret, inside)
-            'm' -> findClosestPairRange(doc, caret, inside)
-            '(', ')', 'b' -> findDelimitedPairRange(doc, caret, inside, '(')
-            '[', ']', 'r' -> findDelimitedPairRange(doc, caret, inside, '[')
-            '{', '}', 'B' -> findDelimitedPairRange(doc, caret, inside, '{')
-            '<', '>' -> findDelimitedPairRange(doc, caret, inside, '<')
-            '"', '\'', '`' -> findDelimitedPairRange(doc, caret, inside, objectChar)
+            'm' -> findClosestPairRange(doc, caret, inside, count)
+            '(', ')', 'b' -> findDelimitedPairRange(doc, caret, inside, '(', count)
+            '[', ']', 'r' -> findDelimitedPairRange(doc, caret, inside, '[', count)
+            '{', '}', 'B' -> findDelimitedPairRange(doc, caret, inside, '{', count)
+            '<', '>' -> findDelimitedPairRange(doc, caret, inside, '<', count)
+            '"', '\'', '`' -> findDelimitedPairRange(doc, caret, inside, objectChar, count)
             'c' -> findCommentRange(editor, caret, inside)
             'f' -> findFunctionRange(editor, caret, inside)
             't' -> findTypeRange(editor, caret, inside)
@@ -86,7 +94,7 @@ object HelixTextObjectActions {
             'a' -> findArgumentRange(editor, caret, inside)
             'i' -> findIndentationRange(editor, caret)
             'e' -> findEntireBufferRange(doc)
-            else -> findDelimitedPairRange(doc, caret, inside, objectChar)
+            else -> findDelimitedPairRange(doc, caret, inside, objectChar, count)
         }
     }
 
@@ -290,8 +298,14 @@ object HelixTextObjectActions {
     /**
      * Pair delimiters: '(', '[', '{', '<', '"', '\'', '`'
      */
-    private fun findDelimitedPairRange(doc: Document, caret: Caret, inside: Boolean, delim: Char): Pair<Int, Int>? {
-        val pair = HelixSurroundActions.findEnclosingPair(doc, caret, delim) ?: return null
+    private fun findDelimitedPairRange(
+        doc: Document,
+        caret: Caret,
+        inside: Boolean,
+        delim: Char,
+        count: Int = 1,
+    ): Pair<Int, Int>? {
+        val pair = HelixSurroundActions.findEnclosingPair(doc, caret, delim, count) ?: return null
         val (openPos, closePos) = pair
 
         return if (inside) {
@@ -304,7 +318,15 @@ object HelixTextObjectActions {
     /**
      * m: Closest enclosing pair (brackets, braces, parens, quotes)
      */
-    private fun findClosestPairRange(doc: Document, caret: Caret, inside: Boolean): Pair<Int, Int>? {
+    private fun findClosestPairRange(doc: Document, caret: Caret, inside: Boolean, count: Int = 1): Pair<Int, Int>? {
+        if (count > 1) {
+            val nth = HelixSurroundActions.findEnclosingPair(doc, caret, 'm', count) ?: return null
+            return if (inside) {
+                Pair(nth.first + 1, nth.second)
+            } else {
+                Pair(nth.first, nth.second + 1)
+            }
+        }
         val candidates = listOf('(', '[', '{', '<', '"', '\'', '`')
             .mapNotNull { HelixSurroundActions.findEnclosingPair(doc, caret, it) }
 

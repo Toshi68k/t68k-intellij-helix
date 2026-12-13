@@ -2202,4 +2202,25 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('.', editor)
         editor.document.text shouldBe "one\nsub\nsub\ntwo\nsub\nsub"
     }
+
+    fun testPasteWithCount() {
+        myFixture.configureByText("test.txt", "ab")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        // Yank 'a'
+        HelixKeyHandler.handleKey('y', editor)
+
+        // 3p pastes "aaa" after 'a'
+        HelixKeyHandler.handleKey('3', editor)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "aaaab"
+
+        // 2P pastes "aa" before 'b'
+        val bOffset = editor.document.text.indexOf('b')
+        editor.caretModel.primaryCaret.moveToOffset(bOffset)
+        HelixKeyHandler.handleKey('2', editor)
+        HelixKeyHandler.handleKey('P', editor)
+        editor.document.text shouldBe "aaaaaab"
+    }
 }

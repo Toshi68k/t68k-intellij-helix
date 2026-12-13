@@ -139,11 +139,17 @@ object HelixRegisterActions {
     }
 
     @JvmOverloads
-    fun paste(editor: Editor, after: Boolean = true, register: Char? = null, cyclePieces: Boolean = false) {
+    fun paste(
+        editor: Editor,
+        after: Boolean = true,
+        register: Char? = null,
+        cyclePieces: Boolean = false,
+        count: Int = 1,
+    ) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
         val entry = HelixRegisterManager.get(register, editor) ?: return
         val ringIndex = HelixYankHistoryService.instanceOrNull()?.findIndex(entry) ?: -1
-        executePaste(editor, entry, after, cyclePieces, initialRingIndex = ringIndex)
+        executePaste(editor, entry, after, cyclePieces, initialRingIndex = ringIndex, count = count)
     }
 
     @JvmOverloads
@@ -227,12 +233,14 @@ object HelixRegisterActions {
         after: Boolean,
         cyclePieces: Boolean,
         initialRingIndex: Int,
+        count: Int = 1,
     ) {
         val project = editor.project
         val doc = editor.document
         val state = HelixStateManager.getOrCreate(editor)
         state.clearPasteSession()
 
+        val repeatCount = count.coerceAtLeast(1)
         var wasLinewise = false
         val createdSpansReversed = mutableListOf<HelixPasteSpan>()
         val undoGroupId = nextPasteUndoGroupId()
@@ -254,10 +262,11 @@ object HelixRegisterActions {
                         caretSortOffset(caret)
                     }
                     for ((caret, piece) in descendingPairs) {
+                        val repeatedPiece = repeatPastePiece(piece, isEntryLinewise, repeatCount)
                         val span = if (isEntryLinewise) {
-                            pasteLinewise(doc, caret, piece, after)
+                            pasteLinewise(doc, caret, repeatedPiece, after)
                         } else {
-                            pasteCharacterwise(doc, caret, piece, after)
+                            pasteCharacterwise(doc, caret, repeatedPiece, after)
                         }
                         createdSpansReversed.add(span)
                     }
@@ -597,6 +606,15 @@ object HelixRegisterActions {
             doc.getLineEndOffset(endLine)
         }
         return caret.selectionStart == doc.getLineStartOffset(startLine) && caret.selectionEnd == targetEndOffset
+    }
+
+    private fun repeatPastePiece(piece: String, isLinewise: Boolean, count: Int): String {
+        if (count <= 1) return piece
+        if (!isLinewise) return piece.repeat(count)
+        val hasTrailingNewline = piece.endsWith("\n")
+        val clean = piece.removeSuffix("\n")
+        val repeated = List(count) { clean }.joinToString("\n")
+        return if (hasTrailingNewline) "$repeated\n" else repeated
     }
 
     private fun pasteLinewise(doc: Document, caret: Caret, textToPaste: String, after: Boolean): HelixPasteSpan {
