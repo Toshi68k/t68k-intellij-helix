@@ -18,6 +18,7 @@ import jp.titze.intellij.helix.action.ScratchpadSplitDirection
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixEditorOptions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.history.HelixTimeUndoService
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
@@ -606,6 +607,14 @@ object HelixCommands {
         if (baseCmd == "clear-register" || baseCmd == "clear_register") {
             val regChar = arg.firstOrNull()
             HelixRegisterManager.clear(regChar)
+            return true
+        }
+        if (baseCmd in listOf("earlier", "undo-earlier") && arg.isNotEmpty()) {
+            HelixTimeUndoService.executeEarlier(editor, arg)
+            return true
+        }
+        if (baseCmd in listOf("later", "redo-later") && arg.isNotEmpty()) {
+            HelixTimeUndoService.executeLater(editor, arg)
             return true
         }
         if (baseCmd in listOf("set-option", "set") && arg.isNotEmpty()) {

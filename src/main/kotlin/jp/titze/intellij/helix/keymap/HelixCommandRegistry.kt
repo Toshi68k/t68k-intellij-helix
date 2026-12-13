@@ -30,6 +30,7 @@ import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixUndotreePopup
 import java.util.concurrent.ConcurrentHashMap
 
 data class HelixRegisteredCommand(
@@ -608,6 +609,9 @@ object HelixCommandRegistry {
             HelixSpaceKeymap.lastPickerChar = 'j'
             HelixJumplistPopup.show(ed)
             true
+        }
+        register("undotree", "Undo timeline & diff preview") { ed, _ ->
+            HelixUndotreePopup.show(ed)
         }
         register(
             "registers_picker",

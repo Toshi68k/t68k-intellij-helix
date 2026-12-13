@@ -143,6 +143,7 @@ object HelixDefaultKeymap {
         bind(trie, "space B", "recent_locations", "Recent locations picker")
         bind(trie, "space /", "global_search", "Global search")
         bind(trie, "space j", "jumplist_picker", "Jumplist picker")
+        bind(trie, "space U", "undotree", "Undo timeline & diff preview")
         bind(trie, "space s", "symbol_picker", "Symbol picker")
         bind(trie, "space S", "workspace_symbol_picker", "Workspace symbol picker")
         bind(trie, "space d", "diagnostics_picker", "Diagnostics picker")

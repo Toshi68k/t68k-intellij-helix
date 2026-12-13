@@ -71,6 +71,7 @@ object HelixWhichKeyMenus {
                 WhichKeyItem("d", dDesc, "diagnostics_picker", dAction),
                 WhichKeyItem("D", "Workspace diagnostics", "workspace_diagnostics", "ActivateProblemsViewToolWindow"),
                 WhichKeyItem("j", "Jumplist picker", "jumplist_picker"),
+                WhichKeyItem("U", "Undo timeline (undotree)", "undotree"),
                 WhichKeyItem("a", "Code action", "code_action", "ShowIntentionActions"),
                 WhichKeyItem("r", "Rename symbol", "rename_symbol", "RenameElement"),
                 WhichKeyItem("m", "Refactor menu", "refactor_menu", isSubmenu = true),
