@@ -69,9 +69,9 @@ class HelixEditorState(val editor: Editor) {
             val oldMode = mode
             mode = newMode
             if (newMode == HelixMode.INSERT) {
-                jp.titze.intellij.helix.editor.HelixInsertTracker.startInsert()
+                jp.titze.intellij.helix.editor.HelixInsertTracker.startInsert(editor)
             } else if (oldMode == HelixMode.INSERT) {
-                jp.titze.intellij.helix.editor.HelixInsertTracker.finishInsert()
+                jp.titze.intellij.helix.editor.HelixInsertTracker.finishInsert(editor)
             }
             clearPasteSession()
             clearPendingSequence()

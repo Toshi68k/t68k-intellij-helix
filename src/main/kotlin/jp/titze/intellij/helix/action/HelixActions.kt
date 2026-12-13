@@ -10,6 +10,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.util.TextRange
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.editor.HelixInsertEntryMode
+import jp.titze.intellij.helix.editor.HelixInsertTracker
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 
@@ -309,17 +311,21 @@ object HelixActions {
 
     fun openNewLineBelow(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
+        HelixInsertTracker.prepareEntryMode(HelixInsertEntryMode.OPEN_BELOW)
         collapseCaretsForInsert(editor, toSelectionEnd = true)
         HelixActionDelegate.executeAction("EditorStartNewLine", editor)
+        HelixInsertTracker.markBaseline(editor)
     }
 
     fun openNewLineAbove(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
+        HelixInsertTracker.prepareEntryMode(HelixInsertEntryMode.OPEN_ABOVE)
         collapseCaretsForInsert(editor, toSelectionEnd = false)
         HelixActionDelegate.executeAction("EditorStartNewLineBefore", editor)
+        HelixInsertTracker.markBaseline(editor)
     }
 
-    private fun collapseCaretsForInsert(editor: Editor, toSelectionEnd: Boolean) {
+    internal fun collapseCaretsForLineOpen(editor: Editor, toSelectionEnd: Boolean) {
         val doc = editor.document
         editor.caretModel.runForEachCaret { caret ->
             if (caret.hasSelection()) {
@@ -337,6 +343,10 @@ object HelixActions {
                 caret.removeSelection()
             }
         }
+    }
+
+    private fun collapseCaretsForInsert(editor: Editor, toSelectionEnd: Boolean) {
+        collapseCaretsForLineOpen(editor, toSelectionEnd)
         HelixStateManager.getOrCreate(editor).setMode(HelixMode.INSERT)
     }
 

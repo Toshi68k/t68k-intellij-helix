@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -2082,5 +2083,123 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         } finally {
             jp.titze.intellij.helix.settings.HelixEffectiveSettings.clearAllOverrides()
         }
+    }
+
+    fun testBufferAccurateInsertTrackingWithBackspaceAndReplacement() {
+        myFixture.configureByText("test.txt", "start end")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(5)
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("helx")
+        myFixture.performEditorAction("EditorBackSpace")
+        myFixture.type("lo")
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "hello"
+        editor.document.text shouldBe "starthello end"
+
+        // Simulate completion / live-template replacement within insert span
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("pri")
+        WriteCommandAction.runWriteCommandAction(project) {
+            val offset = editor.caretModel.primaryCaret.offset
+            editor.document.replaceString(offset - 3, offset, "println()")
+            editor.caretModel.primaryCaret.moveToOffset(offset - 3 + "println()".length)
+        }
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "println()"
+
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.textLength)
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text.endsWith("println()").shouldBeTrue()
+    }
+
+    fun testBufferAccurateInsertTrackingWithEnterAndWordDelete() {
+        myFixture.configureByText("test.txt", "")
+        val editor = myFixture.editor
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("foo")
+        myFixture.performEditorAction("EditorEnter")
+        myFixture.type("bar")
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "foo\nbar"
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("one two")
+        myFixture.performEditorAction("EditorDeleteToWordStart")
+        myFixture.type("three")
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "one three"
+    }
+
+    fun testBufferAccurateInsertTrackingMultiCaret() {
+        myFixture.configureByText("test.txt", "a\nb")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(1)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(3))
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("Xyz")
+        myFixture.performEditorAction("EditorBackSpace")
+        HelixEscapeHandler.handleEscape(editor)
+
+        editor.document.text shouldBe "aXy\nbXy"
+        HelixInsertTracker.lastInsertedText shouldBe "Xy"
+    }
+
+    fun testRepeatLastInsertOpenLineBelowAndAbove() {
+        myFixture.configureByText("test.txt", "line1\nline2\nline3")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('o', editor)
+        myFixture.type("added")
+        HelixEscapeHandler.handleEscape(editor)
+        editor.document.text shouldBe "line1\nadded\nline2\nline3"
+        HelixInsertTracker.lastInsertedText shouldBe "added"
+
+        // Repeat '.' on line3
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.text.indexOf("line3"))
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text shouldBe "line1\nadded\nline2\nline3\nadded"
+
+        // Single undo reverts both opened line and inserted text
+        HelixKeyHandler.handleKey('u', editor)
+        editor.document.text shouldBe "line1\nadded\nline2\nline3"
+
+        // Test 'O' (open above) + '.'
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('O', editor)
+        myFixture.type("top")
+        HelixEscapeHandler.handleEscape(editor)
+        editor.document.text shouldBe "top\nline1\nadded\nline2\nline3"
+
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.text.indexOf("line2"))
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text shouldBe "top\nline1\nadded\ntop\nline2\nline3"
+    }
+
+    fun testRepeatLastInsertOpenLineMultiCaret() {
+        myFixture.configureByText("test.txt", "one\ntwo")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(4))
+
+        HelixKeyHandler.handleKey('o', editor)
+        myFixture.type("sub")
+        HelixEscapeHandler.handleEscape(editor)
+        editor.document.text shouldBe "one\nsub\ntwo\nsub"
+
+        // Re-select "one" and "two" with 2 carets and repeat '.'
+        editor.caretModel.removeSecondaryCarets()
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(editor.document.text.indexOf("two")))
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text shouldBe "one\nsub\nsub\ntwo\nsub\nsub"
     }
 }

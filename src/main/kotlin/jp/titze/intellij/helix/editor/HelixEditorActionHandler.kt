@@ -20,7 +20,7 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
     EditorActionHandler(false) {
 
     override fun doExecute(editor: Editor, caret: Caret?, dataContext: DataContext?) {
-        if (!HelixEditorEligibility.isActive(editor)) {
+        if (!HelixEditorEligibility.isActive(editor) || bypassNonInsertableGuard) {
             originalHandler?.execute(editor, caret, dataContext)
             return
         }
@@ -120,6 +120,8 @@ class HelixEditorActionHandler(private val actionId: String, private val origina
     }
 
     companion object {
+        @Volatile
+        var bypassNonInsertableGuard: Boolean = false
         private var installed = false
         private val originalHandlers = mutableMapOf<String, EditorActionHandler?>()
 

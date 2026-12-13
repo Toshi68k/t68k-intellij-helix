@@ -33,6 +33,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Buffer-Accurate Insert Tracking & Dot-Repeat (`.`)**:
+  - `.` (`repeat_last_insert`) and the `".` register now capture net buffer changes during Insert mode—accurately reflecting `Backspace`, <kbd>Enter</kbd> (with indentation), `Ctrl+w` / `Ctrl+u`, `Ctrl+r <reg>`, live template expansions, and code-completion acceptances across single and multiple carets.
+  - Repeating an `o` or `O` insert session with `.` (or `[count].`) now opens a new line below or above each active caret before inserting the recorded text, grouped as a single undoable edit.
 - **Word Textobjects on Whitespace (`miw`, `maw`, `miW`, `maW`)**: Invoking word or `WORD` textobjects while on a whitespace character (even inside consecutive spaces) now selects only that single whitespace character under the cursor instead of spanning across adjacent whitespace or the following word, matching Helix.
 - **Commit Tool Window Staging Scroll**: Staging or unstaging files with `s` (or `Space` in Git Staging mode) at the edge of the visible Commit list now automatically scrolls the view so the next selected file stays visible.
 
