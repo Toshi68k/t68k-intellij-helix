@@ -6,6 +6,7 @@ package jp.titze.intellij.helix.vcs
 import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorCustomElementRenderer
@@ -48,6 +49,7 @@ object HelixGitBlameService {
     private const val SECONDS_PER_DAY = 86_400L
     private const val SECONDS_PER_MONTH = 2_592_000L
     private const val SECONDS_PER_YEAR = 31_536_000L
+    private val LOG = Logger.getInstance(HelixGitBlameService::class.java)
 
     private data class CommitMeta(val author: String, val authorTimeSeconds: Long, val summary: String)
 
@@ -156,7 +158,7 @@ object HelixGitBlameService {
             val map = if (cached != null && cached.modificationStamp == stamp) {
                 cached.lines
             } else {
-                loadBlameForFile(gitRoot, file.path).also {
+                loadBlameForFile(gitRoot, file.path, editor.project).also {
                     fileCache[file.path] = CachedFileBlame(stamp, it)
                 }
             }
@@ -337,7 +339,10 @@ object HelixGitBlameService {
             project = project,
             readOnly = true,
         )
-        if (res.exitCode != 0 || res.stdout.isBlank()) return emptyMap()
+        if (res.exitCode != 0 || res.stdout.isBlank()) {
+            LOG.warn("git blame failed (exit=${res.exitCode}) for '$filePath' in '$gitRoot': ${res.stderr.take(200)}")
+            return emptyMap()
+        }
         return parsePorcelainBlame(res.stdout)
     }
 
