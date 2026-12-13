@@ -4,6 +4,7 @@
 package jp.titze.intellij.helix.vcs
 
 import com.intellij.codeInsight.hint.HintManager
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors
 import com.intellij.openapi.editor.Editor
@@ -96,8 +97,13 @@ object HelixGitBlameService {
 
         val holder = EditorBlameHolder(caretListener, documentListener)
         attachedEditors[editor] = holder
-        editor.caretModel.addCaretListener(caretListener)
-        editor.document.addDocumentListener(documentListener)
+        val disposable: Disposable? = (editor as? Disposable)
+            ?: editor.project
+            ?: ApplicationManager.getApplication()
+        if (disposable != null) {
+            editor.caretModel.addCaretListener(caretListener, disposable)
+            editor.document.addDocumentListener(documentListener, disposable)
+        }
 
         if (isEnabled(editor)) {
             scheduleUpdate(editor)

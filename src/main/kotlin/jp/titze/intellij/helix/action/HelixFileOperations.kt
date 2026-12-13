@@ -7,7 +7,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.ui.Messages
@@ -107,7 +107,7 @@ object HelixFileOperations {
             return false
         }
 
-        FileEditorManager.getInstance(project).openFile(writtenVFile, true)
+        OpenFileDescriptor(project, writtenVFile).navigate(true)
         HelixDirectoryManager.setStatus(editor, HelixBundle.message("status.file.wrote", writtenVFile.name))
         return true
     }
