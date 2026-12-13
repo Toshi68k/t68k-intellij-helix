@@ -4258,4 +4258,49 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             }
         }
     }
+
+    fun testNativeHelixColonCommands() {
+        myFixture.configureByText("chars.txt", "A😀\n")
+        val editor = myFixture.editor
+
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        HelixCommands.formatCharacterInfo(editor) shouldBe "'A' U+0041 (dec 65, UTF-8: 41)"
+
+        editor.caretModel.primaryCaret.moveToOffset(1)
+        HelixCommands.formatCharacterInfo(editor) shouldBe "'😀' U+1F600 (dec 128512, UTF-8: F0 9F 98 80)"
+
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.textLength)
+        HelixCommands.formatCharacterInfo(editor) shouldBe "EOF"
+
+        HelixEffectiveSettings.setSessionOption("scrolloff", 7)
+        try {
+            HelixCommands.formatOptionInfo("scrolloff", editor) shouldBe "scrolloff = 7 (:set-option)"
+            HelixCommands.formatOptionInfo("nonexistent-opt", editor) shouldBe "Unknown option: nonexistent-opt"
+        } finally {
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+
+        // :rsort sorts lines/selections in reverse order
+        myFixture.configureByText("sort.txt", "apple\ncherry\nbanana")
+        val sortEditor = myFixture.editor
+        HelixCommands.execute("rsort", sortEditor)
+        sortEditor.document.text shouldBe "cherry\nbanana\napple"
+
+        // :wqa, :q!, :qa!, :rla delegate to expected IDE actions
+        val executed = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executed.add(actionId)
+            true
+        }
+        try {
+            HelixCommands.execute("q!", sortEditor)
+            HelixCommands.execute("qa!", sortEditor)
+            HelixCommands.execute("rla", sortEditor)
+            HelixCommands.execute("wqa", sortEditor)
+            com.intellij.util.ui.UIUtil.dispatchAllInvocationEvents()
+            executed shouldBe listOf("CloseContent", "CloseAllEditors", "Synchronize", "SaveAll", "CloseAllEditors")
+        } finally {
+            HelixActionDelegate.actionExecutor = null
+        }
+    }
 }

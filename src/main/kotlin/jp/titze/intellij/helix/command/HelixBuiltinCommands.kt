@@ -76,34 +76,12 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher.startFromEditor(editor)
         },
-        HelixCommandItem("write", listOf("w"), "Save all modified files (or :w <path> to save as)") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-        },
-        HelixCommandItem("quit", listOf("q"), "Close active editor tab") { editor ->
-            HelixActionDelegate.executeAction("CloseContent", editor)
-        },
-        HelixCommandItem("write-quit", listOf("wq", "x", "exit", "xit"), "Save all and close tab") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-            HelixActionDelegate.executeAction("CloseContent", editor)
-        },
-        HelixCommandItem("update", listOf("u"), "Save all modified files") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-        },
         HelixCommandItem(
             "yank-join",
             listOf("yank_join"),
             "Join and yank selections to clipboard",
         ) { editor ->
             HelixActions.yankJoined(editor)
-        },
-        HelixCommandItem("write-all", listOf("wa"), "Save all modified files") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-        },
-        HelixCommandItem("quit-all", listOf("qa"), "Close all editor tabs") { editor ->
-            HelixActionDelegate.executeAction("CloseAllEditors", editor)
-        },
-        HelixCommandItem("cquit", listOf("cq"), "Close active editor tab") { editor ->
-            HelixActionDelegate.executeAction("CloseContent", editor)
         },
         HelixCommandItem("vsplit", listOf("vsp"), "Split editor vertically") { editor ->
             HelixActionDelegate.executeAction("SplitVertically", editor)
@@ -268,9 +246,6 @@ internal object HelixBuiltinCommands {
             if (HelixEditorEligibility.ensureWritable(editor)) {
                 repeat(count) { HelixActionDelegate.executeAction("MoveLineDown", editor) }
             }
-        },
-        HelixCommandItem("reload", emptyList(), "Synchronize / reload buffer from disk") { editor ->
-            HelixActionDelegate.executeAction("Synchronize", editor)
         },
         HelixCommandItem("jumps", emptyList(), "Open jumplist picker") { editor ->
             HelixJumplistPopup.show(editor)
@@ -1308,6 +1283,7 @@ internal object HelixBuiltinCommands {
 
     val LIST = buildList {
         addAll(this@HelixBuiltinCommands.BASE_LIST)
+        addAll(HelixBuiltinBufferCommands.LIST)
         addAll(HelixBuiltinToggleCommands.LIST)
         addAll(HelixTransformCommands.LIST)
         addAll(HelixScratchpadCommands.LIST)
