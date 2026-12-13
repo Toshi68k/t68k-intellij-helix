@@ -115,6 +115,15 @@ object HelixDefaultKeymap {
         bind(trie, "$", "shell_keep_pipe", "Filter through shell")
         bind(trie, "A-d", "delete_selection_noyank", "Delete selection without yanking")
         bind(trie, "A-c", "change_selection_noyank", "Change selection without yanking")
+        bind(trie, "A-`", "switch_to_uppercase", "Switch to uppercase")
+        bind(trie, "A-u", "earlier", "Move backward in history")
+        bind(trie, "A-U", "later", "Move forward in history")
+        bind(trie, "A-J", "join_selections_space", "Join lines and select space")
+        bind(trie, "A-*", "search_selection_no_word_boundaries", "Search selection (no word boundaries)")
+        bind(trie, "A-(", "rotate_selection_contents_backward", "Rotate selection contents backward")
+        bind(trie, "A-)", "rotate_selection_contents_forward", "Rotate selection contents forward")
+        bind(trie, "A-!", "shell_append_output", "Append output from shell")
+        bind(trie, "A-|", "shell_pipe_to", "Pipe selections to shell")
         bind(trie, "A-.", "repeat_last_motion", "Repeat last motion")
         bind(trie, "A-;", "flip_selections", "Flip selection cursor and anchor")
         bind(trie, "A-:", "ensure_selections_forward", "Ensure selections are forward")
@@ -232,6 +241,8 @@ object HelixDefaultKeymap {
         bind(trie, "g |", "goto_column", "Goto column")
         bind(trie, "g w", "goto_word", "Jump to word")
         bind(trie, "g W", "add_caret_to_word", "Add caret to word")
+        bind(trie, "g j", "move_line_down", "Move down")
+        bind(trie, "g k", "move_line_up", "Move up")
     }
 
     private fun populateViewChords(trie: HelixKeymapTrie) {

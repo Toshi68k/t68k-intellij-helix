@@ -273,8 +273,8 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `Alt+_`      | Merge contiguous (touching) or overlapping selections into single spans (`merge_consecutive_selections`)                  |
 | `Alt+-`      | Merge all active selections from earliest to latest into a single selection (`merge_all_selections`)                      |
 | `Alt+J`      | Join lines inside selection and select the joined space (`join_selections_space`)                                         |
-| `Alt+)`      | Rotate text contents forward between multi-carets without moving caret positions (`rotate_selections_contents_forward`)   |
-| `Alt+(`      | Rotate text contents backward between multi-carets without moving caret positions (`rotate_selections_contents_backward`) |
+| `Alt+)`      | Rotate text contents forward between multi-carets without moving caret positions (`rotate_selection_contents_forward`)    |
+| `Alt+(`      | Rotate text contents backward between multi-carets without moving caret positions (`rotate_selection_contents_backward`)  |
 | `C`          | Copy selection to next fitting line, skipping blank or too-short lines (duplicate selection and add caret below)          |
 | `Alt+C`      | Copy selection to previous fitting line, skipping blank or too-short lines (duplicate selection and add caret above)      |
 | `gW`         | Sticky multi-caret mode: drop/toggle carets on visible words via jump badges (`add_caret_to_word`, until `Esc`)           |

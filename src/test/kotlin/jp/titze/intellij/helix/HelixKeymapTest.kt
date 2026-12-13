@@ -1507,4 +1507,35 @@ class HelixKeymapTest : BasePlatformTestCase() {
             HelixConfigLoader.unloadProjectConfig(project)
         }
     }
+
+    fun testDefaultKeymapIncludesAltAndGotoLineChords() {
+        val expectedBindings = mapOf(
+            "A-`" to "switch_to_uppercase",
+            "A-u" to "earlier",
+            "A-U" to "later",
+            "A-J" to "join_selections_space",
+            "A-*" to "search_selection_no_word_boundaries",
+            "A-(" to "rotate_selection_contents_backward",
+            "A-)" to "rotate_selection_contents_forward",
+            "A-!" to "shell_append_output",
+            "A-|" to "shell_pipe_to",
+        )
+        for ((seq, command) in expectedBindings) {
+            val result = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(HelixKeyStroke.fromString(seq)))
+            (result as? HelixKeymapResult.Leaf)?.command shouldBe command
+            (HelixCommandRegistry.get(command) != null).shouldBeTrue()
+        }
+
+        val gj = HelixKeymapManager.resolve(
+            HelixMode.NORMAL,
+            listOf(HelixKeyStroke.fromString("g"), HelixKeyStroke.fromString("j")),
+        )
+        (gj as? HelixKeymapResult.Leaf)?.command shouldBe "move_line_down"
+
+        val gk = HelixKeymapManager.resolve(
+            HelixMode.NORMAL,
+            listOf(HelixKeyStroke.fromString("g"), HelixKeyStroke.fromString("k")),
+        )
+        (gk as? HelixKeymapResult.Leaf)?.command shouldBe "move_line_up"
+    }
 }

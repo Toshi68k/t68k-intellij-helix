@@ -659,17 +659,13 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
 
             !e.isShiftDown && (e.keyCode == KeyEvent.VK_U || e.keyChar == 'u') -> {
                 val count = state.takeCount() ?: 1
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    repeat(count) { HelixActionDelegate.executeAction($$"$Undo", editor) }
-                }
+                HelixCommandRegistry.execute("earlier", editor, count)
                 true
             }
 
             (e.isShiftDown && e.keyCode == KeyEvent.VK_U) || e.keyChar == 'U' -> {
                 val count = state.takeCount() ?: 1
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    repeat(count) { HelixActionDelegate.executeAction($$"$Redo", editor) }
-                }
+                HelixCommandRegistry.execute("later", editor, count)
                 true
             }
 
