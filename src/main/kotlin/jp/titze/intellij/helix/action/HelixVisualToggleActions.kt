@@ -139,6 +139,14 @@ object HelixVisualToggleActions {
                 true
             }
 
+            "git-blame-line", "git-blame", "blame-line" -> {
+                if (booleanVal == null) return false
+                jp.titze.intellij.helix.settings.HelixEffectiveSettings.setSessionOption("git-blame-line", booleanVal)
+                HelixSettings.instance.gitBlameLine = booleanVal
+                jp.titze.intellij.helix.vcs.HelixGitBlameService.refreshAllEditors()
+                true
+            }
+
             else -> false
         }
     }
@@ -174,6 +182,14 @@ object HelixVisualToggleActions {
                 HelixSettings.instance.cursorTint = newVal
                 jp.titze.intellij.helix.settings.HelixEffectiveSettings.setSessionOption("cursor-tint", newVal)
                 HelixEditorEligibility.refreshAllEditors()
+                true
+            }
+
+            "git-blame-line", "git-blame", "blame-line" -> {
+                val newVal = !jp.titze.intellij.helix.settings.HelixEffectiveSettings.gitBlameLine
+                HelixSettings.instance.gitBlameLine = newVal
+                jp.titze.intellij.helix.settings.HelixEffectiveSettings.setSessionOption("git-blame-line", newVal)
+                jp.titze.intellij.helix.vcs.HelixGitBlameService.refreshAllEditors()
                 true
             }
 

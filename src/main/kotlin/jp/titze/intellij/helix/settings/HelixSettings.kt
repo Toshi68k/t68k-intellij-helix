@@ -126,6 +126,7 @@ class HelixSettingsState {
     var colorTheme: String = HelixColorTheme.SYNC.name
     var colorModes: Boolean = true
     var cursorTint: Boolean = true
+    var gitBlameLine: Boolean = false
     var cursorShapeNormal: String = HelixCursorShape.BLOCK.name
     var cursorShapeInsert: String = HelixCursorShape.BAR.name
     var cursorShapeSelect: String = HelixCursorShape.BLOCK.name
@@ -323,6 +324,12 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         get() = myState.cursorTint
         set(value) {
             myState.cursorTint = value
+        }
+
+    var gitBlameLine: Boolean
+        get() = myState.gitBlameLine
+        set(value) {
+            myState.gitBlameLine = value
         }
 
     var cursorShapeNormal: HelixCursorShape

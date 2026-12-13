@@ -192,6 +192,12 @@ object HelixEffectiveSettings {
         return HelixSettings.instance.cursorTint
     }
 
+    fun getGitBlameLine(project: Project? = null): Boolean {
+        sessionOverrides["git-blame-line"]?.let { if (it is Boolean) return it }
+        getOverride("git-blame-line", project)?.value?.let { if (it is Boolean) return it }
+        return HelixSettings.instance.gitBlameLine
+    }
+
     fun getEffectiveCursorShapeNormal(project: Project? = null): HelixCursorShape {
         sessionOverrides["cursor-shape.normal"]?.let { if (it is HelixCursorShape) return it }
         getOverride("cursor-shape.normal", project)?.value?.let { if (it is HelixCursorShape) return it }
@@ -306,6 +312,7 @@ object HelixEffectiveSettings {
     val lineNumberMode: HelixLineNumberMode get() = getEffectiveLineNumberMode(null)
     val colorModes: Boolean get() = getEffectiveColorModes(null)
     val cursorTint: Boolean get() = getEffectiveCursorTint(null)
+    val gitBlameLine: Boolean get() = getGitBlameLine(null)
     val cursorShapeNormal: HelixCursorShape get() = getEffectiveCursorShapeNormal(null)
     val cursorShapeInsert: HelixCursorShape get() = getEffectiveCursorShapeInsert(null)
     val cursorShapeSelect: HelixCursorShape get() = getEffectiveCursorShapeSelect(null)

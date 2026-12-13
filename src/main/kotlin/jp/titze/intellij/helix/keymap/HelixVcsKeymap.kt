@@ -6,6 +6,8 @@ package jp.titze.intellij.helix.keymap
 import com.intellij.openapi.editor.Editor
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.ui.HelixVcsHunkPopup
+import jp.titze.intellij.helix.vcs.HelixVcsHunkService
 
 internal object HelixVcsKeymap {
 
@@ -48,6 +50,10 @@ internal object HelixVcsKeymap {
         }
 
         '?', ' ' -> HelixActionDelegate.executeAction("Vcs.QuickListPopupAction", editor)
+
+        'v' -> HelixVcsHunkPopup.show(editor)
+
+        'a' -> HelixVcsHunkService.stageOrUnstageHunk(editor)
 
         else -> false
     }

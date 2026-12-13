@@ -693,4 +693,31 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
             ui.editorTabPlacement = originalPlacement
         }
     }
+
+    fun testGitBlameLineOptionAndAliases() {
+        val original = HelixSettings.instance.gitBlameLine
+        try {
+            HelixSettings.instance.gitBlameLine = false
+            HelixEffectiveSettings.gitBlameLine.shouldBeFalse()
+
+            val parsed = HelixTomlParser.parse(
+                """
+                [editor]
+                git-blame-line = true
+                """.trimIndent(),
+            )
+            val evaluated = HelixEditorOptions.evaluateTomlOptions(parsed.editorOptions, null)
+            evaluated["git-blame-line"]?.value shouldBe true
+            HelixEffectiveSettings.setTomlOverrides(evaluated)
+            HelixEffectiveSettings.gitBlameLine.shouldBeTrue()
+
+            HelixEditorOptions.findDefinition("git-blame")?.key shouldBe "git-blame-line"
+            HelixEditorOptions.findDefinition("blame-line")?.key shouldBe "git-blame-line"
+            HelixEditorOptions.setOption("git-blame-line", "false", myFixture.editor).shouldBeTrue()
+            HelixEffectiveSettings.gitBlameLine.shouldBeFalse()
+        } finally {
+            HelixEffectiveSettings.clearAllOverrides()
+            HelixSettings.instance.gitBlameLine = original
+        }
+    }
 }

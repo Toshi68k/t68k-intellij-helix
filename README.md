@@ -657,7 +657,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 #### Version Control & Git (`space + v`)
 
 | Key Stroke    | Helix Command       | Target Action                      | Description                                            |
-|:--------------|:--------------------|:-----------------------------------|:-------------------------------------------------------|
+|---------------|---------------------|------------------------------------|--------------------------------------------------------|
 | `space + v r` | `vcs_rollback_hunk` | `Vcs.RollbackChangedLines`         | Rollback / revert VCS change hunk under caret          |
 | `space + v d` | `vcs_diff`          | `Compare.SameVersion`              | Show diff for active file / selection                  |
 | `space + v h` | `vcs_file_history`  | `Vcs.ShowTabbedFileHistory`        | Show Git/VCS file history                              |
@@ -669,6 +669,8 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + v P` | `vcs_pull`          | `Vcs.UpdateProject`                | Pull / update project from remote                      |
 | `space + v l` | `vcs_log`           | `Vcs.Show.Log`                     | Open VCS / Git log window                              |
 | `space + v B` | `vcs_branches`      | `Git.Branches`                     | Open Git branches popup                                |
+| `space + v v` | `vcs_preview_hunk`  | —                                  | Preview VCS change hunk in a floating diff card        |
+| `space + v a` | `vcs_stage_hunk`    | —                                  | Stage or unstage VCS change hunk in the Git index      |
 | `space + v ?` | `vcs_menu`          | `Vcs.QuickListPopupAction`         | Open IntelliJ VCS operations quick popup               |
 
 #### Unimpaired Navigation (`[` / `]`)
@@ -842,6 +844,10 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:select-semantic-in-function` / `:select-semantic-in-class` &rarr; Place multi-carets on semantic references restricted to the enclosing function (`select_semantic_occurrences_in_function`) or class (`select_semantic_occurrences_in_class`)
 - `:yank-diagnostic` / `:yank-diag` &rarr; Copy error/warning under cursor to clipboard and active register
 - `:reset-diff-change` / `:diffget` / `:diffg` / `:rollback-hunk` / `:revert-hunk` &rarr; Revert VCS hunk under cursor (`Vcs.RollbackChangedLines`, `space + v r`)
+- `:hunk-preview` / `:vcs-preview-hunk` / `:preview-hunk` &rarr; Preview VCS hunk under cursor in a floating diff card (`space + v v`)
+- `:stage-hunk` / `:vcs-stage-hunk` / `:unstage-hunk` &rarr; Stage or unstage VCS hunk under cursor in the Git index (`space + v a`)
+- `:toggle-git-blame-line` / `:git-blame-line` &rarr; Toggle end-of-line ghost Git blame lens on the active line
+- `:yank-blame-commit` / `:blame-yank` &rarr; Yank commit SHA and summary for the current line's Git blame
 - `:reflow [width]` / `:reflow-paragraph [width]` &rarr; Hard-wrap selected lines or enclosing paragraph (preserving comment prefixes) to `text-width` or explicit `[width]`, or delegate to IDE `FillParagraph` when unset
 - `:clear-register [reg]` &rarr; Clear specific named register or all registers (`HelixRegisterManager.clear`)
 - `:copy-path` / `:copy-absolute-path` &rarr; Copy absolute file path to clipboard (`CopyAbsolutePath`)
@@ -1177,6 +1183,7 @@ render = true
 | `trim-trailing-whitespace` | Save hook (`HelixSaveListener`)       | Strip trailing spaces and tabs from every line on save without changing IDE settings                     |
 | `color-modes`              | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |
 | `cursor-tint`              | Dynamic caret color                   | Editor caret color matches current mode                                                                  |
+| `git-blame-line`           | End-of-line ghost blame inlay         | Opt-in (`false` default) subtle `Author • 3d ago • msg` lens on active line                              |
 | `cursor-shape.normal`      | `CaretVisualAttributes.Shape`         | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`)                                       |
 | `cursor-shape.insert`      | `CaretVisualAttributes.Shape`         | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`)                                       |
 | `cursor-shape.select`      | `CaretVisualAttributes.Shape`         | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`)                                       |

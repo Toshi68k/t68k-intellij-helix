@@ -479,6 +479,8 @@ object HelixWhichKeyMenus {
         WhichKeyItem("P", "Pull / update project", "vcs_pull", "Vcs.UpdateProject"),
         WhichKeyItem("l", "VCS / Git log", "vcs_log", "Vcs.Show.Log"),
         WhichKeyItem("B", "Git branches", "vcs_branches", "Git.Branches"),
+        WhichKeyItem("v", "Preview VCS hunk", "vcs_preview_hunk"),
+        WhichKeyItem("a", "Stage / unstage hunk", "vcs_stage_hunk"),
         WhichKeyItem("?", "VCS operations popup", "vcs_menu", "Vcs.QuickListPopupAction"),
     )
 
