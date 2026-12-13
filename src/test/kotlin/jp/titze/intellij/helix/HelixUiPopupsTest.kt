@@ -60,6 +60,7 @@ import jp.titze.intellij.helix.ui.HelixSearchPopup
 import jp.titze.intellij.helix.ui.HelixSelectRegexPopup
 import jp.titze.intellij.helix.ui.HelixStatusBarWidget
 import jp.titze.intellij.helix.ui.HelixStatusBarWidgetFactory
+import jp.titze.intellij.helix.ui.HelixUndotreePopup
 import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
 import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
@@ -1927,6 +1928,10 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
             HelixCommandPopup.executeCommand("redo-later", editor)
             executedActions.last() shouldBe $$"$Redo"
+
+            HelixCommandPopup.executeCommand("undotree", editor)
+            HelixUndotreePopup.isShowing().shouldBeTrue()
+            HelixUndotreePopup.cancelActive()
         } finally {
             HelixActionDelegate.actionExecutor = originalExecutor
         }

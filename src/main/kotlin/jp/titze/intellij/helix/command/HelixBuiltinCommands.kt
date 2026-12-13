@@ -269,25 +269,6 @@ internal object HelixBuiltinCommands {
                 repeat(count) { HelixActionDelegate.executeAction("MoveLineDown", editor) }
             }
         },
-        HelixCommandItem("earlier", listOf("undo-earlier"), "Undo earlier changes (Alt+u)") { editor ->
-            val count = HelixStateManager.getOrCreate(editor).takeCount() ?: 1
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                repeat(count) { HelixActionDelegate.executeAction($$"$Undo", editor) }
-            }
-        },
-        HelixCommandItem("later", listOf("redo-later"), "Redo later changes (Alt+U)") { editor ->
-            val count = HelixStateManager.getOrCreate(editor).takeCount() ?: 1
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                repeat(count) { HelixActionDelegate.executeAction($$"$Redo", editor) }
-            }
-        },
-        HelixCommandItem(
-            "commit-undo-checkpoint",
-            listOf("checkpoint", "commit_undo_checkpoint"),
-            "Commit an undo checkpoint",
-        ) { editor ->
-            HelixActions.commitUndoCheckpoint(editor)
-        },
         HelixCommandItem("reload", emptyList(), "Synchronize / reload buffer from disk") { editor ->
             HelixActionDelegate.executeAction("Synchronize", editor)
         },
@@ -1330,5 +1311,6 @@ internal object HelixBuiltinCommands {
         addAll(HelixBuiltinToggleCommands.LIST)
         addAll(HelixTransformCommands.LIST)
         addAll(HelixScratchpadCommands.LIST)
+        addAll(HelixHistoryCommands.LIST)
     }
 }

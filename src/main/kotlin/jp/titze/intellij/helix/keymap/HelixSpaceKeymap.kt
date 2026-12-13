@@ -18,6 +18,7 @@ import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
+import jp.titze.intellij.helix.ui.HelixUndotreePopup
 import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
 
 internal object HelixSpaceKeymap {
@@ -58,6 +59,11 @@ internal object HelixSpaceKeymap {
 
             'j' -> {
                 HelixJumplistPopup.show(editor)
+                true
+            }
+
+            'U' -> {
+                HelixUndotreePopup.show(editor)
                 true
             }
 

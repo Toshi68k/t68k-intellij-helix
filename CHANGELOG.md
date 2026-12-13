@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Undotree / Local History Timeline & Time-Based Undo (`space U`, `:undotree`, `:earlier`, `:later`)**:
+  - Added a keyboard-driven Undo Timeline popup via `space + U` or `:undotree` (`:undo-tree`, `:undo-timeline`) backed by IntelliJ Local History and undo history, allowing you to walk file revisions with `j`/`k` (and `Ctrl+d`/`Ctrl+u`, `g`/`G`) while viewing an instant inline diff preview.
+  - Supports scrolling diffs with `J`/`K`, toggling between **vs Current** and **vs Previous** diff modes with `d`, and restoring any revision with <kbd>Enter</kbd> (as a single undoable edit).
+  - Extended `:earlier` / `:later` (and aliases `:undo-earlier` / `:redo-later`) to accept time durations (e.g. `:earlier 5m`, `:later 30s`, `:earlier 1h30m`) or step counts (e.g. `:earlier 3`) in addition to argument-free undo/redo.
 - **Inline Hunk Preview, Stage & Blame Lens (`space v v`, `space v a`, `[editor] git-blame-line`)**:
   - Added a lightweight floating diff card with line numbers via `space + v v` (`:hunk-preview`) to inspect the current change hunk (or jump to the nearest next hunk when off a hunk) without opening a full diff tab, with inline navigation (`j`/`k`), staging (`s`), yanking (`y`), rollback (`r`), and full diff (`d`) shortcuts.
   - Added single-hunk staging and unstaging in the Git index via `space + v a` (`:stage-hunk`), with automatic staging support for untracked files.

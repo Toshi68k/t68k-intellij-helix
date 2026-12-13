@@ -259,6 +259,7 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `Ctrl+i`    | `HelixJumpForward`   | Jump forward in the jump list (supports count)                        |
 | `Ctrl+s`    | `HelixSaveJump`      | Save current selection to the jump list manually (Normal/Select mode) |
 | `space + j` | `HelixJumplistPopup` | Open interactive jumplist picker popup                                |
+| `space + U` | `HelixUndotreePopup` | Open interactive undo timeline & inline diff preview                  |
 
 ### Selection Manipulation
 
@@ -555,6 +556,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + B`               | `recent_locations`                         | `RecentLocations`                            | Open recent visited and edited locations picker        |
 | `space + /`               | `global_search`                            | `FindInPath`                                 | Live project-wide text search (live grep) with preview |
 | `space + j`               | `jumplist_picker`                          | —                                            | Open interactive jumplist picker popup                 |
+| `space + U`               | `undotree`                                 | —                                            | Open keyboard undo timeline & inline diff preview (`LocalHistory` + `UndoManager`) |
 | `space + e`               | `file_explorer`                            | `ActivateProjectToolWindow`                  | Open / toggle project file explorer tool window        |
 | `space + E` / `space + .` | `file_explorer_buffer`                     | `SelectInProjectView`                        | Reveal active buffer file in project explorer tree     |
 | `space + g`               | `changed_file_picker`                      | `ActivateVersionControlToolWindow`           | Open / toggle Git version control changes window       |
@@ -766,8 +768,9 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:goto-next-entry` / `:next-entry` &rarr; Jump to next entry in list/table/array/map (`]e`)
 - `:move-line-up` &rarr; Move active line or selection up (`MoveLineUp`)
 - `:move-line-down` &rarr; Move active line or selection down (`MoveLineDown`)
-- `:earlier` / `:undo-earlier` &rarr; Move backward in history (`Alt+u`)
-- `:later` / `:redo-later` &rarr; Move forward in history (`Alt+U`)
+- `:earlier [time|count]` / `:undo-earlier [time|count]` &rarr; Move backward in history (`Alt+u`, or e.g. `:earlier 5m`, `:earlier 3`)
+- `:later [time|count]` / `:redo-later [time|count]` &rarr; Move forward in history (`Alt+U`, or e.g. `:later 5m`, `:later 3`)
+- `:undotree` / `:undo-tree` / `:undo-timeline` &rarr; Open keyboard undo timeline & inline diff preview (`space + U`)
 - `:reload` / `:e!` &rarr; Reload file from disk (`SynchronizeCurrentFile`)
 - `:open` / `:edit` / `:e [file]` / `:file-picker` &rarr; Open fuzzy file picker (`GotoFile`) or open file by path
 - `:file-picker-in-current-directory` &rarr; Open fuzzy file picker in current buffer's directory
