@@ -35,8 +35,10 @@ class HelixAppearancePanel {
     private var lightThemeRadio: JBRadioButton? = null
     private var colorModesCheckBox: JBCheckBox? = null
     private var cursorTintCheckBox: JBCheckBox? = null
+    private var gitBlameLineCheckBox: JBCheckBox? = null
     private var colorModesNotice: HelixOverrideNoticePanel? = null
     private var cursorTintNotice: HelixOverrideNoticePanel? = null
+    private var gitBlameLineNotice: HelixOverrideNoticePanel? = null
 
     private var cursorShapeNormalComboBox: ComboBox<HelixCursorShape>? = null
     private var cursorShapeInsertComboBox: ComboBox<HelixCursorShape>? = null
@@ -103,13 +105,17 @@ class HelixAppearancePanel {
 
         val colorModesCb = JBCheckBox(HelixBundle.message("settings.theme.colorModes"))
         val cursorTintCb = JBCheckBox(HelixBundle.message("settings.theme.cursorTint"))
+        val gitBlameLineCb = JBCheckBox(HelixBundle.message("settings.theme.gitBlameLine"))
         colorModesCheckBox = colorModesCb
         cursorTintCheckBox = cursorTintCb
+        gitBlameLineCheckBox = gitBlameLineCb
 
         val cmNotice = HelixOverrideNoticePanel("color-modes")
         val ctNotice = HelixOverrideNoticePanel("cursor-tint")
+        val gbNotice = HelixOverrideNoticePanel("git-blame-line")
         colorModesNotice = cmNotice
         cursorTintNotice = ctNotice
+        gitBlameLineNotice = gbNotice
 
         val controlsPanel = JPanel(GridBagLayout()).apply {
             isOpaque = false
@@ -141,6 +147,12 @@ class HelixAppearancePanel {
             gbc.gridy = 7
             gbc.insets = JBUI.insetsBottom(2)
             add(ctNotice, gbc)
+            gbc.gridy = 8
+            gbc.insets = JBUI.insets(4, 0, 2, 0)
+            add(gitBlameLineCb, gbc)
+            gbc.gridy = 9
+            gbc.insets = JBUI.insetsBottom(2)
+            add(gbNotice, gbc)
         }
 
         val helpLabel = JBLabel(HelixBundle.message("settings.theme.help"))
@@ -442,6 +454,10 @@ class HelixAppearancePanel {
             (
                 !HelixEffectiveSettings.isOverridden("cursor-tint") &&
                     cursorTintCheckBox?.isSelected != settings.cursorTint
+                ) ||
+            (
+                !HelixEffectiveSettings.isOverridden("git-blame-line") &&
+                    gitBlameLineCheckBox?.isSelected != settings.gitBlameLine
                 )
         val lineNumModified = !HelixEffectiveSettings.isOverridden("line-number") &&
             (lineNumberModeComboBox?.selectedItem as? HelixLineNumberMode) != settings.lineNumberMode
@@ -472,6 +488,9 @@ class HelixAppearancePanel {
         if (!HelixEffectiveSettings.isOverridden("cursor-tint")) {
             cursorTintCheckBox?.let { settings.cursorTint = it.isSelected }
         }
+        if (!HelixEffectiveSettings.isOverridden("git-blame-line")) {
+            gitBlameLineCheckBox?.let { settings.gitBlameLine = it.isSelected }
+        }
         if (!HelixEffectiveSettings.isOverridden("line-number")) {
             (lineNumberModeComboBox?.selectedItem as? HelixLineNumberMode)?.let { settings.lineNumberMode = it }
         }
@@ -490,6 +509,7 @@ class HelixAppearancePanel {
         settings.whichKeyMaxRows = getSelectedWhichKeyMaxRows()
 
         HelixEditorEligibility.refreshAllEditors()
+        jp.titze.intellij.helix.vcs.HelixGitBlameService.refreshAllEditors()
     }
 
     fun reset(settings: HelixSettings = HelixSettings.instance) {
@@ -505,6 +525,10 @@ class HelixAppearancePanel {
         val ctOverridden = cursorTintNotice?.update() == true
         cursorTintCheckBox?.isEnabled = !ctOverridden
         cursorTintCheckBox?.isSelected = HelixEffectiveSettings.cursorTint
+
+        val gbOverridden = gitBlameLineNotice?.update() == true
+        gitBlameLineCheckBox?.isEnabled = !gbOverridden
+        gitBlameLineCheckBox?.isSelected = HelixEffectiveSettings.gitBlameLine
 
         val lnOverridden = lineNumberNotice?.update() == true
         lineNumberModeComboBox?.isEnabled = !lnOverridden
@@ -536,8 +560,10 @@ class HelixAppearancePanel {
         lightThemeRadio = null
         colorModesCheckBox = null
         cursorTintCheckBox = null
+        gitBlameLineCheckBox = null
         colorModesNotice = null
         cursorTintNotice = null
+        gitBlameLineNotice = null
         cursorShapeNormalComboBox = null
         cursorShapeInsertComboBox = null
         cursorShapeSelectComboBox = null

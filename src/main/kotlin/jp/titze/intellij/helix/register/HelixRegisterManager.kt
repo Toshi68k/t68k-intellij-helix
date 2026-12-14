@@ -14,6 +14,8 @@ import java.awt.datatransfer.StringSelection
 object HelixRegisterManager {
 
     private const val DELETE_REGISTER_COUNT = 9
+    private val YANK_TRACKED_CHARS = setOf('0', '+', '*')
+    private val DELETE_TRACKED_CHARS = setOf('+', '*')
 
     var defaultRegister: HelixRegisterEntry? = null
     var yankRegister0: HelixRegisterEntry? = null
@@ -131,13 +133,18 @@ object HelixRegisterManager {
                 )
             }
 
-            '/' -> HelixSearchActions.lastSearchPattern = entry.text
-
             else -> { /* Ignore unknown registers */ }
         }
     }
 
-    fun recordYank(text: String, isLinewise: Boolean, pieces: List<String>, register: Char? = null) {
+    @JvmOverloads
+    fun recordYank(
+        text: String,
+        isLinewise: Boolean,
+        pieces: List<String>,
+        register: Char? = null,
+        fileName: String? = null,
+    ) {
         if (register == '#') return
         val entry = HelixRegisterEntry(text, isLinewise, pieces)
         if (register == null || register == '"') {
@@ -149,9 +156,30 @@ object HelixRegisterManager {
         } else {
             set(register, entry)
         }
+        if (shouldTrackYankRegister(register)) {
+            val sourceKind = if (register == '+' || register == '*') {
+                HelixYankSourceKind.CLIPBOARD
+            } else {
+                HelixYankSourceKind.YANK
+            }
+            HelixYankHistoryService.instanceOrNull()?.record(
+                text = text,
+                isLinewise = isLinewise,
+                pieces = pieces,
+                sourceKind = sourceKind,
+                sourceFileName = fileName,
+            )
+        }
     }
 
-    fun recordDelete(text: String, isLinewise: Boolean, pieces: List<String>, register: Char? = null) {
+    @JvmOverloads
+    fun recordDelete(
+        text: String,
+        isLinewise: Boolean,
+        pieces: List<String>,
+        register: Char? = null,
+        fileName: String? = null,
+    ) {
         if (register == '_' || register == '#') {
             // Black hole and selection index registers: NEVER write to clipboard or registers
             return
@@ -166,7 +194,22 @@ object HelixRegisterManager {
         } else {
             set(register, entry)
         }
+        if (HelixSettings.instance.yankHistoryIncludeDeletes && shouldTrackDeleteRegister(register)) {
+            HelixYankHistoryService.instanceOrNull()?.record(
+                text = text,
+                isLinewise = isLinewise,
+                pieces = pieces,
+                sourceKind = HelixYankSourceKind.DELETE,
+                sourceFileName = fileName,
+            )
+        }
     }
+
+    private fun shouldTrackYankRegister(register: Char?): Boolean =
+        register == null || register == '"' || register in YANK_TRACKED_CHARS
+
+    private fun shouldTrackDeleteRegister(register: Char?): Boolean =
+        register == null || register == '"' || register in DELETE_TRACKED_CHARS
 
     private fun shiftDeleteRegisters(entry: HelixRegisterEntry) {
         for (i in (DELETE_REGISTER_COUNT - 1) downTo 1) {
@@ -184,7 +227,7 @@ object HelixRegisterManager {
             } else {
                 null
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -251,6 +294,7 @@ object HelixRegisterManager {
                 deleteRegisters[i] = null
             }
             namedRegisters.clear()
+            HelixYankHistoryService.instanceOrNull()?.clear()
             return
         }
         when (register) {

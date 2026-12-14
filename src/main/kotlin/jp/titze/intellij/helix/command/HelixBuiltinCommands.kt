@@ -5,7 +5,9 @@ package jp.titze.intellij.helix.command
 
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixReflowActions
 import jp.titze.intellij.helix.action.HelixSplitActions
+import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixConfigWatcher
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
@@ -14,6 +16,7 @@ import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -24,6 +27,10 @@ import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixVcsHunkPopup
+import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
+import jp.titze.intellij.helix.vcs.HelixGitBlameService
+import jp.titze.intellij.helix.vcs.HelixVcsHunkService
 
 internal object HelixBuiltinCommands {
 
@@ -69,34 +76,12 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher.startFromEditor(editor)
         },
-        HelixCommandItem("write", listOf("w"), "Save all modified files") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-        },
-        HelixCommandItem("quit", listOf("q"), "Close active editor tab") { editor ->
-            HelixActionDelegate.executeAction("CloseContent", editor)
-        },
-        HelixCommandItem("write-quit", listOf("wq", "x", "exit", "xit"), "Save all and close tab") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-            HelixActionDelegate.executeAction("CloseContent", editor)
-        },
-        HelixCommandItem("update", listOf("u"), "Save all modified files") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-        },
         HelixCommandItem(
             "yank-join",
             listOf("yank_join"),
             "Join and yank selections to clipboard",
         ) { editor ->
             HelixActions.yankJoined(editor)
-        },
-        HelixCommandItem("write-all", listOf("wa"), "Save all modified files") { editor ->
-            HelixActionDelegate.executeAction("SaveAll", editor)
-        },
-        HelixCommandItem("quit-all", listOf("qa"), "Close all editor tabs") { editor ->
-            HelixActionDelegate.executeAction("CloseAllEditors", editor)
-        },
-        HelixCommandItem("cquit", listOf("cq"), "Close active editor tab") { editor ->
-            HelixActionDelegate.executeAction("CloseContent", editor)
         },
         HelixCommandItem("vsplit", listOf("vsp"), "Split editor vertically") { editor ->
             HelixActionDelegate.executeAction("SplitVertically", editor)
@@ -262,33 +247,25 @@ internal object HelixBuiltinCommands {
                 repeat(count) { HelixActionDelegate.executeAction("MoveLineDown", editor) }
             }
         },
-        HelixCommandItem("earlier", listOf("undo-earlier"), "Undo earlier changes (Alt+u)") { editor ->
-            val count = HelixStateManager.getOrCreate(editor).takeCount() ?: 1
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                repeat(count) { HelixActionDelegate.executeAction($$"$Undo", editor) }
-            }
-        },
-        HelixCommandItem("later", listOf("redo-later"), "Redo later changes (Alt+U)") { editor ->
-            val count = HelixStateManager.getOrCreate(editor).takeCount() ?: 1
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                repeat(count) { HelixActionDelegate.executeAction($$"$Redo", editor) }
-            }
-        },
-        HelixCommandItem(
-            "commit-undo-checkpoint",
-            listOf("checkpoint", "commit_undo_checkpoint"),
-            "Commit an undo checkpoint",
-        ) { editor ->
-            HelixActions.commitUndoCheckpoint(editor)
-        },
-        HelixCommandItem("reload", emptyList(), "Synchronize / reload buffer from disk") { editor ->
-            HelixActionDelegate.executeAction("Synchronize", editor)
-        },
         HelixCommandItem("jumps", emptyList(), "Open jumplist picker") { editor ->
             HelixJumplistPopup.show(editor)
         },
         HelixCommandItem("registers", listOf("reg"), "Open registers picker popup") { editor ->
             HelixRegistersPopup.show(editor)
+        },
+        HelixCommandItem(
+            "yank-history",
+            listOf("yank_history", "yanks", "yh", "paste-history", "paste_history"),
+            "Open persistent yank history ring picker",
+        ) { editor ->
+            HelixYankHistoryPopup.show(editor)
+        },
+        HelixCommandItem(
+            "clear-yank-history",
+            listOf("clear_yank_history"),
+            "Clear all entries from the persistent yank history ring",
+        ) { _ ->
+            HelixYankHistoryService.instanceOrNull()?.clear()
         },
         HelixCommandItem("macros", listOf("macro", "macro-picker"), "Open macros picker popup") { editor ->
             HelixMacrosPopup.show(editor)
@@ -531,13 +508,40 @@ internal object HelixBuiltinCommands {
             }
         },
         HelixCommandItem(
+            "hunk-preview",
+            listOf("vcs-preview-hunk", "vcs_preview_hunk", "preview-hunk"),
+            "Preview VCS git hunk under cursor in a floating diff card (space v v)",
+        ) { editor ->
+            HelixVcsHunkPopup.show(editor)
+        },
+        HelixCommandItem(
+            "stage-hunk",
+            listOf("vcs-stage-hunk", "vcs_stage_hunk", "unstage-hunk"),
+            "Stage or unstage VCS git hunk under cursor in the Git index (space v a)",
+        ) { editor ->
+            HelixVcsHunkService.stageOrUnstageHunk(editor)
+        },
+        HelixCommandItem(
+            "toggle-git-blame-line",
+            listOf("git-blame-line", "blame-line"),
+            "Toggle end-of-line ghost Git blame lens on active line",
+        ) { editor ->
+            HelixVisualToggleActions.handleToggleOption("git-blame-line", editor)
+            HelixGitBlameService.refreshAllEditors()
+        },
+        HelixCommandItem(
+            "yank-blame-commit",
+            listOf("blame-yank", "yank-blame"),
+            "Yank commit SHA and summary for the current line's Git blame",
+        ) { editor ->
+            HelixGitBlameService.yankBlameCommit(editor)
+        },
+        HelixCommandItem(
             "reflow",
             listOf("reflow-paragraph", "fill-paragraph"),
-            "Hard-wrap selected lines or comments to editor column margin (FillParagraph)",
+            "Hard-wrap selected lines or paragraph to text-width / [width] (or FillParagraph)",
         ) { editor ->
-            if (HelixEditorEligibility.ensureWritable(editor)) {
-                HelixActionDelegate.executeAction("FillParagraph", editor)
-            }
+            HelixReflowActions.reflow(editor)
         },
         HelixCommandItem(
             "clear-register",
@@ -639,6 +643,15 @@ internal object HelixBuiltinCommands {
         },
         HelixCommandItem("cd", emptyList(), "Change working directory") { editor ->
             HelixDirectoryManager.changeDirectory("", editor)
+        },
+        HelixCommandItem("mv", emptyList(), "Move or rename current file (:mv <newNameOrPath>)") { editor ->
+            jp.titze.intellij.helix.action.HelixFileOperations.moveOrRename(editor, "")
+        },
+        HelixCommandItem("rm", emptyList(), "Delete current file or path (:rm [path])") { editor ->
+            jp.titze.intellij.helix.action.HelixFileOperations.removeFile(editor)
+        },
+        HelixCommandItem("mkdir", emptyList(), "Create directory (:mkdir <dir>)") { editor ->
+            jp.titze.intellij.helix.action.HelixFileOperations.makeDirectory(editor, "")
         },
         HelixCommandItem(
             "goto-line-start",
@@ -1270,8 +1283,10 @@ internal object HelixBuiltinCommands {
 
     val LIST = buildList {
         addAll(this@HelixBuiltinCommands.BASE_LIST)
+        addAll(HelixBuiltinBufferCommands.LIST)
         addAll(HelixBuiltinToggleCommands.LIST)
         addAll(HelixTransformCommands.LIST)
         addAll(HelixScratchpadCommands.LIST)
+        addAll(HelixHistoryCommands.LIST)
     }
 }

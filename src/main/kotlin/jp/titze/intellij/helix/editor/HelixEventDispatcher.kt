@@ -27,7 +27,9 @@ import jp.titze.intellij.helix.macro.HelixMacroManager
 import jp.titze.intellij.helix.macro.HelixMacroRecorder
 import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.motion.HelixMotions
+import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixEditorState
+import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.toolwindow.HelixToolWindowGuard
 import jp.titze.intellij.helix.toolwindow.HelixToolWindowNavigator
@@ -226,6 +228,9 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 val count = state.takeCount() ?: 1
                 state.clearPendingSequence()
                 HelixWhichKeyPopup.hide()
+                if (!isPasteCycleCommand(step.command)) {
+                    state.clearPasteSession()
+                }
                 HelixCommandRegistry.execute(step.command, editor, count)
             }
 
@@ -235,6 +240,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 } else {
                     "${state.pendingSequence} ${stroke.toDisplayString()}"
                 }
+                state.clearPasteSession()
                 state.setPendingSequence(nextPrefix)
                 HelixWhichKeyPopup.show(editor, nextPrefix)
                 true
@@ -271,8 +277,15 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         isNoModifiers: Boolean,
     ): Boolean = when {
         isCtrl -> handleCtrlShortcut(e, editor, state)
-        isNoModifiers -> handleNoModifiersShortcut(e, editor, state)
-        isAlt -> handleAltShortcut(e, editor, state)
+
+        isNoModifiers -> handleNoModifiersShortcut(e, editor, state).also { handled ->
+            if (handled) state.clearPasteSession()
+        }
+
+        isAlt -> handleAltShortcut(e, editor, state).also { handled ->
+            if (handled) state.clearPasteSession()
+        }
+
         else -> false
     }
 
@@ -405,12 +418,37 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
     private fun isAltD(e: KeyEvent): Boolean = !e.isShiftDown && (e.keyCode == KeyEvent.VK_D || e.keyChar == 'd')
 
     private fun handleCtrlShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
+        if (tryHandlePasteCycleShortcut(e, editor, state)) {
+            return true
+        }
         val windowHandled = handlePendingWindowCtrlChord(e, editor, state)
         if (windowHandled != null) {
+            state.clearPasteSession()
             return windowHandled
         }
         return dispatchCtrlTrieShortcut(e, editor, state, HelixKeyContext.NORMAL)
     }
+
+    private fun tryHandlePasteCycleShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
+        if (!isPasteCycleKeyEvent(e) || !canCyclePasteSession(state)) return false
+        if (HelixShortcutPolicy.isExplicitlyIdeOwned(e.keyCode, HelixKeyContext.NORMAL)) return false
+        val stroke = HelixKeyStroke.fromKeyEvent(e)
+        if (HelixKeymapManager.isCustomStep(HelixMode.NORMAL, "", stroke, editor.project)) {
+            return false
+        }
+        return HelixActions.cyclePaste(editor, older = (e.keyCode == KeyEvent.VK_P))
+    }
+
+    private fun isPasteCycleKeyEvent(e: KeyEvent): Boolean =
+        !e.isShiftDown && (e.keyCode == KeyEvent.VK_P || e.keyCode == KeyEvent.VK_N)
+
+    private fun canCyclePasteSession(state: HelixEditorState): Boolean {
+        val isNormalIdle = state.mode == HelixMode.NORMAL && state.pendingSequence.isEmpty()
+        return isNormalIdle && state.pasteSession != null && HelixSettings.instance.pasteCycleEnabled
+    }
+
+    private fun isPasteCycleCommand(command: String): Boolean =
+        command == "paste_history_prev" || command == "paste_history_next"
 
     private fun handlePendingWindowCtrlChord(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean? {
         if (state.pendingSequence == "C-w n") {
@@ -512,6 +550,9 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 state.clearPendingSequence()
                 HelixWhichKeyPopup.hide()
             }
+            if (!isPasteCycleCommand(step.command)) {
+                state.clearPasteSession()
+            }
             HelixCommandRegistry.execute(step.command, editor, count)
             true
         }
@@ -523,6 +564,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 " " -> " $strokeStr"
                 else -> "$pending $strokeStr"
             }
+            state.clearPasteSession()
             state.setPendingSequence(nextPrefix)
             HelixWhichKeyPopup.show(editor, nextPrefix)
             true
@@ -595,7 +637,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
 
     private fun handleVerticalArrow(editor: Editor, count: Int, isUp: Boolean) {
         val isHelixStandard =
-            jp.titze.intellij.helix.settings.HelixSettings.instance.lineNavigationMode ==
+            HelixSettings.instance.lineNavigationMode ==
                 jp.titze.intellij.helix.settings.HelixLineNavigationMode.HELIX_STANDARD
         if (isUp) {
             if (isHelixStandard) HelixMotions.moveVisualUp(editor, count) else HelixMotions.moveUp(editor, count)
@@ -617,17 +659,13 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
 
             !e.isShiftDown && (e.keyCode == KeyEvent.VK_U || e.keyChar == 'u') -> {
                 val count = state.takeCount() ?: 1
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    repeat(count) { HelixActionDelegate.executeAction($$"$Undo", editor) }
-                }
+                HelixCommandRegistry.execute("earlier", editor, count)
                 true
             }
 
             (e.isShiftDown && e.keyCode == KeyEvent.VK_U) || e.keyChar == 'U' -> {
                 val count = state.takeCount() ?: 1
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    repeat(count) { HelixActionDelegate.executeAction($$"$Redo", editor) }
-                }
+                HelixCommandRegistry.execute("later", editor, count)
                 true
             }
 

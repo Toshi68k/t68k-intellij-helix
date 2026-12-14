@@ -13,6 +13,7 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
+import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.ui.HelixPromptHistory
 import java.awt.BorderLayout
 import java.awt.FlowLayout
@@ -22,6 +23,7 @@ import java.awt.GridLayout
 import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.ButtonGroup
+import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -43,6 +45,7 @@ class HelixBehaviorPanel {
 
     internal var helixBufferPickerRadio: JBRadioButton? = null
     internal var ideRecentFilesPickerRadio: JBRadioButton? = null
+
     internal var helixDiagnosticsPickerRadio: JBRadioButton? = null
     internal var ideErrorDescriptionPickerRadio: JBRadioButton? = null
 
@@ -58,6 +61,14 @@ class HelixBehaviorPanel {
     private var scratchBufferRadio: JBRadioButton? = null
 
     private var jumpListSpinner: JBIntSpinner? = null
+
+    internal var yankHistorySpinner: JBIntSpinner? = null
+    internal var yankHistoryIncludeDeletesCheckBox: JBCheckBox? = null
+    internal var yankHistorySkipSecretsCheckBox: JBCheckBox? = null
+    internal var yankHistoryPersistToDiskCheckBox: JBCheckBox? = null
+    internal var pasteCycleEnabledCheckBox: JBCheckBox? = null
+    internal var clearYankHistoryButton: JButton? = null
+    internal var yankHistoryStatusLabel: JBLabel? = null
 
     private val overridesChangeListener: () -> Unit = {
         reset()
@@ -89,6 +100,8 @@ class HelixBehaviorPanel {
         contentBox.add(createScratchSplitGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createJumpListGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createYankHistoryGroup())
 
         val wrapper = JPanel(BorderLayout())
         wrapper.add(contentBox, BorderLayout.NORTH)
@@ -415,6 +428,93 @@ class HelixBehaviorPanel {
         return group
     }
 
+    private fun createYankHistoryGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.yankHistory.title")), BorderLayout.NORTH)
+
+        val spinner = JBIntSpinner(
+            HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES,
+            HelixSettings.MIN_YANK_HISTORY_ENTRIES,
+            HelixSettings.MAX_YANK_HISTORY_ENTRIES,
+        )
+        yankHistorySpinner = spinner
+
+        val spinnerPanel = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            add(JBLabel(HelixBundle.message("settings.yankHistory.history.label")))
+            add(Box.createHorizontalStrut(JBUI.scale(8)))
+            add(spinner)
+        }
+
+        val includeDeletesCb = JBCheckBox(HelixBundle.message("settings.yankHistory.includeDeletes"))
+        val skipSecretsCb = JBCheckBox(HelixBundle.message("settings.yankHistory.skipSecrets"))
+        val persistToDiskCb = JBCheckBox(HelixBundle.message("settings.yankHistory.persistToDisk"))
+        val pasteCycleCb = JBCheckBox(HelixBundle.message("settings.yankHistory.pasteCycleEnabled"))
+        yankHistoryIncludeDeletesCheckBox = includeDeletesCb
+        yankHistorySkipSecretsCheckBox = skipSecretsCb
+        yankHistoryPersistToDiskCheckBox = persistToDiskCb
+        pasteCycleEnabledCheckBox = pasteCycleCb
+
+        val statusLabel = JBLabel("").apply {
+            font = JBUI.Fonts.smallFont()
+            foreground = UIUtil.getContextHelpForeground()
+        }
+        val clearButton = JButton(HelixBundle.message("settings.yankHistory.clearBtn")).apply {
+            addActionListener {
+                HelixYankHistoryService.instanceOrNull()?.clear()
+                updateYankHistoryStatus(cleared = true)
+            }
+        }
+        clearYankHistoryButton = clearButton
+        yankHistoryStatusLabel = statusLabel
+
+        val clearPanel = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            add(clearButton)
+            add(Box.createHorizontalStrut(JBUI.scale(8)))
+            add(statusLabel)
+        }
+
+        val controlsPanel = JPanel(GridBagLayout()).apply {
+            isOpaque = false
+            border = JBUI.Borders.emptyLeft(12)
+            val gbc = GridBagConstraints().apply {
+                gridx = 0
+                gridy = 0
+                anchor = GridBagConstraints.WEST
+                fill = GridBagConstraints.NONE
+                weightx = 1.0
+                insets = JBUI.insets(4, 0)
+            }
+            add(spinnerPanel, gbc)
+            gbc.gridy = 1
+            gbc.insets = JBUI.insets(2, 0)
+            add(includeDeletesCb, gbc)
+            gbc.gridy = 2
+            add(skipSecretsCb, gbc)
+            gbc.gridy = 3
+            add(persistToDiskCb, gbc)
+            gbc.gridy = 4
+            add(pasteCycleCb, gbc)
+            gbc.gridy = 5
+            gbc.insets = JBUI.insets(6, 0, 2, 0)
+            add(clearPanel, gbc)
+        }
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.yankHistory.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 6))
+        inner.border = JBUI.Borders.emptyLeft(8)
+        inner.add(controlsPanel, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
     private fun getSelectedScratchSplitMode(): HelixScratchSplitMode = if (scratchBufferRadio?.isSelected == true) {
         HelixScratchSplitMode.EMPTY_BUFFER
     } else {
@@ -470,6 +570,7 @@ class HelixBehaviorPanel {
         val searchModified = isSearchModified(settings)
         val scratchOrJumpModified = getSelectedScratchSplitMode() != settings.scratchSplitMode ||
             jumpListSpinner?.number != settings.jumpListMaxEntries
+        val yankHistoryModified = isYankHistoryModified(settings)
         return listOf(
             lineNavModified,
             escapeModeModified,
@@ -477,8 +578,17 @@ class HelixBehaviorPanel {
             pickerModesModified,
             searchModified,
             scratchOrJumpModified,
+            yankHistoryModified,
         ).any { it }
     }
+
+    private fun isYankHistoryModified(settings: HelixSettings): Boolean = listOf(
+        yankHistorySpinner?.number != settings.yankHistoryMaxEntries,
+        yankHistoryIncludeDeletesCheckBox?.isSelected != settings.yankHistoryIncludeDeletes,
+        yankHistorySkipSecretsCheckBox?.isSelected != settings.yankHistorySkipSecrets,
+        yankHistoryPersistToDiskCheckBox?.isSelected != settings.yankHistoryPersistToDisk,
+        pasteCycleEnabledCheckBox?.isSelected != settings.pasteCycleEnabled,
+    ).any { it }
 
     private fun isSearchModified(settings: HelixSettings): Boolean {
         val smartCaseChanged = !HelixEffectiveSettings.isOverridden("search.smart-case") &&
@@ -512,6 +622,18 @@ class HelixBehaviorPanel {
         }
         settings.scratchSplitMode = getSelectedScratchSplitMode()
         jumpListSpinner?.let { settings.jumpListMaxEntries = it.number }
+        yankHistorySpinner?.let { settings.yankHistoryMaxEntries = it.number }
+        yankHistoryIncludeDeletesCheckBox?.let { settings.yankHistoryIncludeDeletes = it.isSelected }
+        yankHistorySkipSecretsCheckBox?.let { settings.yankHistorySkipSecrets = it.isSelected }
+        yankHistoryPersistToDiskCheckBox?.let { settings.yankHistoryPersistToDisk = it.isSelected }
+        pasteCycleEnabledCheckBox?.let { settings.pasteCycleEnabled = it.isSelected }
+        HelixYankHistoryService.instanceOrNull()?.apply {
+            if (settings.yankHistorySkipSecrets) {
+                purgeSkippedEntries()
+            }
+            trimToCapacity()
+        }
+        updateYankHistoryStatus()
 
         ProjectManager.getInstance().openProjects.forEach { project ->
             project.getService(HelixJumpListService::class.java)?.trimToCapacity()
@@ -557,6 +679,22 @@ class HelixBehaviorPanel {
         scratchInteractiveRadio?.isSelected = (settings.scratchSplitMode == HelixScratchSplitMode.INTERACTIVE)
         scratchBufferRadio?.isSelected = (settings.scratchSplitMode == HelixScratchSplitMode.EMPTY_BUFFER)
         jumpListSpinner?.value = settings.jumpListMaxEntries
+        yankHistorySpinner?.value = settings.yankHistoryMaxEntries
+        yankHistoryIncludeDeletesCheckBox?.isSelected = settings.yankHistoryIncludeDeletes
+        yankHistorySkipSecretsCheckBox?.isSelected = settings.yankHistorySkipSecrets
+        yankHistoryPersistToDiskCheckBox?.isSelected = settings.yankHistoryPersistToDisk
+        pasteCycleEnabledCheckBox?.isSelected = settings.pasteCycleEnabled
+        updateYankHistoryStatus()
+    }
+
+    private fun updateYankHistoryStatus(cleared: Boolean = false) {
+        val count = HelixYankHistoryService.instanceOrNull()?.size() ?: 0
+        clearYankHistoryButton?.isEnabled = count > 0
+        yankHistoryStatusLabel?.text = if (cleared && count == 0) {
+            HelixBundle.message("settings.yankHistory.clearedStatus")
+        } else {
+            HelixBundle.message("settings.yankHistory.countStatus", count)
+        }
     }
 
     fun disposeUIResources() {
@@ -582,6 +720,13 @@ class HelixBehaviorPanel {
         scratchInteractiveRadio = null
         scratchBufferRadio = null
         jumpListSpinner = null
+        yankHistorySpinner = null
+        yankHistoryIncludeDeletesCheckBox = null
+        yankHistorySkipSecretsCheckBox = null
+        yankHistoryPersistToDiskCheckBox = null
+        pasteCycleEnabledCheckBox = null
+        clearYankHistoryButton = null
+        yankHistoryStatusLabel = null
         HelixEffectiveSettings.removeChangeListener(overridesChangeListener)
     }
 }

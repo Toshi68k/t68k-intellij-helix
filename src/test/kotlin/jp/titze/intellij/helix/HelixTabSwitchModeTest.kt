@@ -93,4 +93,30 @@ class HelixTabSwitchModeTest : BasePlatformTestCase() {
         state.mode shouldBe HelixMode.NORMAL
         editor.settings.isBlockCursor.shouldBeTrue()
     }
+
+    fun testBufferlineMultipleSyncsOnOpenAndClose() {
+        val ui = com.intellij.ide.ui.UISettings.getInstance()
+        val originalPlacement = ui.editorTabPlacement
+        try {
+            ui.editorTabPlacement = javax.swing.SwingConstants.TOP
+            val fem = FileEditorManager.getInstance(project)
+            val file1 = myFixture.configureByText("tab1.txt", "first")
+            jp.titze.intellij.helix.settings.HelixEffectiveSettings.setSessionOption("bufferline", "multiple")
+
+            val listener = HelixFileEditorListener()
+            listener.fileOpened(fem, file1.virtualFile)
+            ui.editorTabPlacement shouldBe com.intellij.ide.ui.UISettings.TABS_NONE
+
+            val file2 = myFixture.configureByText("tab2.txt", "second")
+            listener.fileOpened(fem, file2.virtualFile)
+            ui.editorTabPlacement shouldBe javax.swing.SwingConstants.TOP
+
+            fem.closeFile(file2.virtualFile)
+            listener.fileClosed(fem, file2.virtualFile)
+            ui.editorTabPlacement shouldBe com.intellij.ide.ui.UISettings.TABS_NONE
+        } finally {
+            jp.titze.intellij.helix.settings.HelixEffectiveSettings.clearAllOverrides()
+            ui.editorTabPlacement = originalPlacement
+        }
+    }
 }

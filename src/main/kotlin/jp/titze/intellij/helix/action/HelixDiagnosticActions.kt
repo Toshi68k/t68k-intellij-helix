@@ -48,6 +48,7 @@ object HelixDiagnosticActions {
             isLinewise = false,
             pieces = listOf(combinedText),
             register = targetRegister,
+            fileName = editor.virtualFile?.name,
         )
 
         val flashRanges = sorted.map { it.range }

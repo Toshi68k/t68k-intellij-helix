@@ -149,6 +149,8 @@
     <applicationListeners>
         <listener class="jp.titze.intellij.helix.config.HelixConfigWatcher"
                   topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+        <listener class="jp.titze.intellij.helix.editor.HelixSaveListener"
+                  topic="com.intellij.openapi.fileEditor.FileDocumentManagerListener"/>
     </applicationListeners>
 
     <projectListeners>
@@ -324,6 +326,10 @@
 
         <action id="jp.titze.intellij.helix.registersPicker"
                 class="jp.titze.intellij.helix.editor.HelixRegistersPickerAction">
+        </action>
+
+        <action id="jp.titze.intellij.helix.yankHistoryPicker"
+                class="jp.titze.intellij.helix.editor.HelixYankHistoryPickerAction">
         </action>
 
         <action id="jp.titze.intellij.helix.macrosPicker"

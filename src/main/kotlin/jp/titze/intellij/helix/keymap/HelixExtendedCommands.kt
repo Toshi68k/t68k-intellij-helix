@@ -20,7 +20,9 @@ import jp.titze.intellij.helix.motion.HelixViewMotions
 import jp.titze.intellij.helix.motion.JumpTargetKind
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixVcsHunkPopup
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
+import jp.titze.intellij.helix.vcs.HelixVcsHunkService
 
 internal object HelixExtendedCommands {
 
@@ -214,11 +216,11 @@ internal object HelixExtendedCommands {
         HelixCommandRegistry.register("surround_replace", "Surround replace", requiresWritable = true) { ed, _ ->
             armSubmode(ed, 'r')
         }
-        HelixCommandRegistry.register("select_textobject_around", "Select textobject around") { ed, _ ->
-            armSubmode(ed, 'a')
+        HelixCommandRegistry.register("select_textobject_around", "Select textobject around") { ed, cnt ->
+            armSubmode(ed, 'a', cnt)
         }
-        HelixCommandRegistry.register("select_textobject_inner", "Select textobject inner") { ed, _ ->
-            armSubmode(ed, 'i')
+        HelixCommandRegistry.register("select_textobject_inner", "Select textobject inner") { ed, cnt ->
+            armSubmode(ed, 'i', cnt)
         }
         HelixCommandRegistry.register(
             "cycle_quotes",
@@ -236,9 +238,12 @@ internal object HelixExtendedCommands {
         }
     }
 
-    private fun armSubmode(editor: Editor, submodeChar: Char): Boolean {
+    private fun armSubmode(editor: Editor, submodeChar: Char, count: Int = 1): Boolean {
         val state = HelixStateManager.getOrCreate(editor)
         state.clearPendingSequence()
+        if (count > 1) {
+            state.setCount(count)
+        }
         state.appendKey('m')
         state.appendKey(submodeChar)
         return true
@@ -856,6 +861,14 @@ internal object HelixExtendedCommands {
             "VCS operations popup",
             "Vcs.QuickListPopupAction",
         ) { ed, _ -> HelixActionDelegate.executeAction("Vcs.QuickListPopupAction", ed) }
+        HelixCommandRegistry.register(
+            "vcs_preview_hunk",
+            "Preview VCS change hunk under cursor",
+        ) { ed, _ -> HelixVcsHunkPopup.show(ed) }
+        HelixCommandRegistry.register(
+            "vcs_stage_hunk",
+            "Stage or unstage VCS change hunk under cursor",
+        ) { ed, _ -> HelixVcsHunkService.stageOrUnstageHunk(ed) }
     }
 
     private fun registerTransformCommands() {

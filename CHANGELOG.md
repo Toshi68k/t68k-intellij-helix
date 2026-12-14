@@ -5,6 +5,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Undotree / Local History Timeline & Time-Based Undo (`space U`, `:undotree`, `:earlier`, `:later`)**:
+  - Added a keyboard-driven Undo Timeline popup via `space + U` or `:undotree` (`:undo-tree`, `:undo-timeline`) backed by IntelliJ Local History and undo history, allowing you to walk file revisions with `j`/`k` (and `Ctrl+d`/`Ctrl+u`, `g`/`G`) while viewing an instant inline diff preview.
+  - Supports scrolling diffs with `J`/`K`, toggling between **vs Current** and **vs Previous** diff modes with `d`, and restoring any revision with <kbd>Enter</kbd> (as a single undoable edit).
+  - Extended `:earlier` / `:later` (and aliases `:undo-earlier` / `:redo-later`) to accept time durations (e.g. `:earlier 5m`, `:later 30s`, `:earlier 1h30m`) or step counts (e.g. `:earlier 3`) in addition to argument-free undo/redo.
+- **Inline Hunk Preview, Stage & Blame Lens (`space v v`, `space v a`, `[editor] git-blame-line`)**:
+  - Added a lightweight floating diff card with line numbers via `space + v v` (`:hunk-preview`) to inspect the current change hunk (or jump to the nearest next hunk when off a hunk) without opening a full diff tab, with inline navigation (`j`/`k`), staging (`s`), yanking (`y`), rollback (`r`), and full diff (`d`) shortcuts.
+  - Added single-hunk staging and unstaging in the Git index via `space + v a` (`:stage-hunk`), with automatic staging support for untracked files.
+  - Added an opt-in end-of-line ghost Git blame lens (`Author • 3d ago • message`) for the active line via `[editor] git-blame-line = true` in `intellij.toml`, `:set-option git-blame-line true`, `:toggle-git-blame-line`, or **Settings → Tools → Helix Keymap → Appearance**, plus `:yank-blame-commit` to copy the active line's commit SHA and summary.
+- **Yank History Ring & Post-Paste Cycling (`Space+"`, `:yank-history`, `Ctrl+p` / `Ctrl+n`)**:
+  - Added an in-memory yank history ring (default `50` entries across open projects, with opt-in local disk persistence across IDE restarts and Settings Sync roaming disabled) that deduplicates repeats, skips oversized entries (`> 64 KB`), and excludes sensitive files (`.env`, private keys, credential files) and common secret/token patterns while keeping `"` / `"0` registers working normally.
+  - Added a floating Yank History picker via `Space+"` or `:yank-history` (`:yh`, `:yanks`, `:paste-history`) with fuzzy text/file filtering, a live multi-line preview pane (displaying numbered `[0]`, `[1]`… pieces for multi-caret yanks), and direct actions (<kbd>Enter</kbd> paste after, <kbd>Alt+P</kbd> paste before, <kbd>Alt+R</kbd> replace, <kbd>Ctrl+y</kbd> copy to clipboard, <kbd>Ctrl+d</kbd> delete entry), plus `:clear-yank-history`.
+  - Added post-paste cycling: immediately after pasting or replacing (`p`, `P`, `R`, `Space+p`/`P`/`R`, or picking from `:yank-history`), press <kbd>Ctrl+p</kbd> (older) or <kbd>Ctrl+n</kbd> (newer) to swap the inserted span in place across single or multiple carets; moving the cursor, editing, switching modes, or invoking any other command ends the cycle session.
+  - Added **Yank History & Paste Cycling** controls under **Settings → Tools → Helix Keymap → Behavior & Navigation** to configure ring capacity (`10–200`), optionally record non-black-hole deletes/changes (`d` / `c`, `[del]`), toggle sensitive-content exclusion and opt-in local disk persistence across restarts, and toggle post-paste cycling.
+- **Command-Line File Operations (`:w <path>`, `:mv`, `:rm`, `:mkdir`)**:
+  - `:w <path>` (and `:w!`) saves the current buffer to a target path, creating missing parent directories and prompting before overwriting unless `:w!` is used (`:w` without arguments continues saving all open files).
+  - `:mv <newNameOrPath>` (and `:mv!`) renames or moves the current file—using IDE refactoring rename/move for project files so imports and references stay up to date.
+  - `:rm [path]` (and `:rm!`) deletes the active file or target path with confirmation / IDE Safe Delete (`:rm!` deletes without prompting).
+  - `:mkdir <dir>` creates directories (including parents) relative to your `:cd` working directory.
+- **Additional Native Helix Commands (`:wqa`, `:get-option`, `:rsort`, `:reload-all`, `:character-info`)**:
+  - Added `:write-quit-all` (`:wqa`, `:xa`) and `!` aliases (`:q!`, `:qa!`, `:wq!`, `:wqa!`), `:reload-all` (`:rla`), `:rsort`, `:get-option` (`:get <key>`) to inspect effective option values and where they come from, and `:character-info` (`:char`) to display the Unicode codepoint and UTF-8 bytes under the caret.
+- **Expanded `[editor]` Options & Non-Destructive Save Hooks**:
+  - Added `insert-final-newline` and `trim-trailing-whitespace` in `[editor]` (and `:set-option`) to strip trailing whitespace and ensure non-empty files end with a newline on save per project without altering global IDE settings.
+  - Added `text-width` to set the editor right margin column and serve as the target wrap width for `:reflow [width]` (preserving comment prefixes and multi-paragraph boundaries, while delegating to IDE `FillParagraph` when unset).
+  - Added `cursorcolumn` to render a subtle vertical highlight tracking the active caret's column.
+  - Updated `bufferline = "multiple"` to dynamically hide editor tabs when 1 or fewer files are open and restore your tab bar as soon as multiple tabs are open.
+
+### Fixed
+
+- **Buffer-Accurate Insert Tracking & Dot-Repeat (`.`)**:
+  - `.` (`repeat_last_insert`) and the `".` register now capture net buffer changes during Insert mode—accurately reflecting `Backspace`, <kbd>Enter</kbd> (with indentation), `Ctrl+w` / `Ctrl+u`, `Ctrl+r <reg>`, live template expansions, and code-completion acceptances across single and multiple carets.
+  - Repeating an `o` or `O` insert session with `.` (or `[count].`) now opens a new line below or above each active caret before inserting the recorded text, grouped as a single undoable edit.
+- **Word Textobjects on Whitespace (`miw`, `maw`, `miW`, `maW`)**: Invoking word or `WORD` textobjects while on a whitespace character (even inside consecutive spaces) now selects only that single whitespace character under the cursor instead of spanning across adjacent whitespace or the following word, matching Helix.
+- **Commit Tool Window Staging Scroll**: Staging or unstaging files with `s` (or `Space` in Git Staging mode) at the edge of the visible Commit list now automatically scrolls the view so the next selected file stays visible.
+- **Count Prefix Support for Paste & Nested Textobjects (`[count]p`, `[count]P`, `[count]ma`, `[count]mi`)**: Prefixing `p` or `P` with a count (e.g. `3p`, `2P`) now pastes that many copies in a single undoable edit, and prefixing `ma` or `mi` delimited pair textobjects with a count (e.g. `2ma(`, `2mi{`, `2mim`) now expands outward to the Nth enclosing pair.
+- **Keymap Browser & TOML Customization for Built-in `Alt` & `gj`/`gk` Chords**: Default `Alt` bindings (`Alt+``, `Alt+u`, `Alt+U`, `Alt+J`, `Alt+*`, `Alt+(`, `Alt+)`, `Alt+!`, `Alt+|`) and `g j` / `g k` now appear in the Keymap Browser and can be rebound or unbound in `intellij.toml`, and `Alt+u` / `Alt+U` now step through history consistently with `:earlier` / `:later`.
+
 ## [0.12.1] - 2026-12-15
 
 ### Fixed

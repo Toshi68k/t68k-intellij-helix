@@ -71,6 +71,7 @@ object HelixWhichKeyMenus {
                 WhichKeyItem("d", dDesc, "diagnostics_picker", dAction),
                 WhichKeyItem("D", "Workspace diagnostics", "workspace_diagnostics", "ActivateProblemsViewToolWindow"),
                 WhichKeyItem("j", "Jumplist picker", "jumplist_picker"),
+                WhichKeyItem("U", "Undo timeline (undotree)", "undotree"),
                 WhichKeyItem("a", "Code action", "code_action", "ShowIntentionActions"),
                 WhichKeyItem("r", "Rename symbol", "rename_symbol", "RenameElement"),
                 WhichKeyItem("m", "Refactor menu", "refactor_menu", isSubmenu = true),
@@ -80,6 +81,12 @@ object HelixWhichKeyMenus {
                 WhichKeyItem("C", "Toggle block comment", "toggle_block_comments", "CommentByBlockComment"),
                 WhichKeyItem("h", "Select references", "select_references", "FindUsages"),
                 WhichKeyItem("'", "Last picker", "last_picker"),
+                WhichKeyItem(
+                    "\"",
+                    "Yank history picker",
+                    "yank_history",
+                    "jp.titze.intellij.helix.yankHistoryPicker",
+                ),
                 WhichKeyItem("w", "Window mode", "window_mode", isSubmenu = true),
                 WhichKeyItem(
                     "W",
@@ -473,6 +480,8 @@ object HelixWhichKeyMenus {
         WhichKeyItem("P", "Pull / update project", "vcs_pull", "Vcs.UpdateProject"),
         WhichKeyItem("l", "VCS / Git log", "vcs_log", "Vcs.Show.Log"),
         WhichKeyItem("B", "Git branches", "vcs_branches", "Git.Branches"),
+        WhichKeyItem("v", "Preview VCS hunk", "vcs_preview_hunk"),
+        WhichKeyItem("a", "Stage / unstage hunk", "vcs_stage_hunk"),
         WhichKeyItem("?", "VCS operations popup", "vcs_menu", "Vcs.QuickListPopupAction"),
     )
 

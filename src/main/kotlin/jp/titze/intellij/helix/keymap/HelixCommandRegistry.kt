@@ -10,6 +10,7 @@ import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.command.HelixCommands
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.editor.HelixInsertTracker
+import jp.titze.intellij.helix.history.HelixTimeUndoService
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.macro.HelixMacroExecutor
 import jp.titze.intellij.helix.macro.HelixMacroManager
@@ -30,6 +31,7 @@ import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixUndotreePopup
 import java.util.concurrent.ConcurrentHashMap
 
 data class HelixRegisteredCommand(
@@ -146,6 +148,7 @@ object HelixCommandRegistry {
         registerInsertTransitions()
         registerFormattingAndIndents()
         registerSelectAndHistory()
+        registerSearchAndShell()
         registerPickersAndLeader()
         registerViewAndWindow()
         registerHarpoonAndBookmarks()
@@ -291,12 +294,12 @@ object HelixCommandRegistry {
             HelixActions.yankMainSelection(ed, register = '+')
             true
         }
-        register("paste_after", "Paste after", requiresWritable = true) { ed, _ ->
-            HelixActions.paste(ed, after = true)
+        register("paste_after", "Paste after", requiresWritable = true) { ed, cnt ->
+            HelixActions.paste(ed, after = true, count = cnt)
             true
         }
-        register("paste_before", "Paste before", requiresWritable = true) { ed, _ ->
-            HelixActions.paste(ed, after = false)
+        register("paste_before", "Paste before", requiresWritable = true) { ed, cnt ->
+            HelixActions.paste(ed, after = false, count = cnt)
             true
         }
         register("paste_clipboard_after", "Paste clipboard after", requiresWritable = true) { ed, _ ->
@@ -331,8 +334,26 @@ object HelixCommandRegistry {
             HelixActions.replaceWithClipboardCycle(ed)
             true
         }
+        register(
+            "paste_history_prev",
+            "Cycle pasted text to older yank history entry",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.cyclePaste(ed, older = true)
+        }
+        register(
+            "paste_history_next",
+            "Cycle pasted text to newer yank history entry",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.cyclePaste(ed, older = false)
+        }
         register("join_lines", "Join lines", requiresWritable = true) { ed, cnt ->
             HelixActions.joinLines(ed, cnt)
+            true
+        }
+        register("join_selections_space", "Join lines and select space", requiresWritable = true) { ed, cnt ->
+            HelixActions.joinLines(ed, cnt, selectSpace = true)
             true
         }
     }
@@ -487,6 +508,22 @@ object HelixCommandRegistry {
             HelixMotions.rotateSelections(ed, forward = true)
             true
         }
+        register(
+            "rotate_selection_contents_backward",
+            "Rotate selection contents backward",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.rotateSelectionsContents(ed, forward = false)
+            true
+        }
+        register(
+            "rotate_selection_contents_forward",
+            "Rotate selection contents forward",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.rotateSelectionsContents(ed, forward = true)
+            true
+        }
         register("copy_selection_on_next_line", "Copy selection on next line") { ed, cnt ->
             HelixMotions.copySelectionOnNextLine(ed, cnt)
             true
@@ -497,6 +534,14 @@ object HelixCommandRegistry {
         }
         register("redo", "Redo", $$"$Redo", requiresWritable = true) { ed, cnt ->
             repeat(cnt) { HelixActionDelegate.executeAction($$"$Redo", ed) }
+            true
+        }
+        register("earlier", "Move backward in history", requiresWritable = true) { ed, cnt ->
+            HelixTimeUndoService.executeEarlier(ed, cnt.toString())
+            true
+        }
+        register("later", "Move forward in history", requiresWritable = true) { ed, cnt ->
+            HelixTimeUndoService.executeLater(ed, cnt.toString())
             true
         }
         register("jump_backward", "Jump backward in jumplist") { ed, cnt ->
@@ -511,6 +556,9 @@ object HelixCommandRegistry {
             ed.project?.let { HelixJumpListService.getInstance(it).recordCurrent(ed, force = true) }
             true
         }
+    }
+
+    private fun registerSearchAndShell() {
         register("keep_selections", "Keep selections matching regex") { ed, _ ->
             HelixSearchManager.startKeepSelections(ed)
             true
@@ -548,12 +596,25 @@ object HelixCommandRegistry {
             HelixActions.searchSelection(ed)
             true
         }
+        register("search_selection_no_word_boundaries", "Search selection (no word boundaries)") { ed, _ ->
+            HelixKeyHandler.recordJump(ed)
+            HelixActions.searchSelection(ed, detectWordBoundaries = false)
+            true
+        }
         register("shell_pipe", "Pipe selections through shell", requiresWritable = true) { ed, _ ->
             HelixSearchManager.startShellPipe(ed)
             true
         }
+        register("shell_pipe_to", "Pipe selections to shell (ignore output)") { ed, _ ->
+            HelixSearchManager.startShellPipeTo(ed)
+            true
+        }
         register("shell_insert", "Insert output of shell command", requiresWritable = true) { ed, _ ->
             HelixSearchManager.startShellInsert(ed)
+            true
+        }
+        register("shell_append_output", "Append output of shell command", requiresWritable = true) { ed, _ ->
+            HelixSearchManager.startShellAppend(ed)
             true
         }
         register("shell_keep_pipe", "Filter selections through shell") { ed, _ ->
@@ -595,12 +656,24 @@ object HelixCommandRegistry {
             HelixJumplistPopup.show(ed)
             true
         }
+        register("undotree", "Undo timeline & diff preview") { ed, _ ->
+            HelixUndotreePopup.show(ed)
+        }
         register(
             "registers_picker",
             "Open registers picker popup",
             "jp.titze.intellij.helix.registersPicker",
         ) { ed, _ ->
             HelixActions.showRegistersPicker(ed)
+            true
+        }
+        register(
+            "yank_history",
+            "Open yank history picker",
+            "jp.titze.intellij.helix.yankHistoryPicker",
+        ) { ed, _ ->
+            HelixSpaceKeymap.lastPickerChar = '"'
+            HelixActions.showYankHistoryPicker(ed)
             true
         }
         register("macro_picker", "Open macros picker popup", "jp.titze.intellij.helix.macrosPicker") { ed, _ ->

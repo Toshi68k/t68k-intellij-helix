@@ -11,6 +11,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixJumpToWord
+import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -31,17 +32,24 @@ class HelixFileEditorListener : FileEditorManagerListener {
             }
         }
 
+        HelixEffectiveSettings.applyBufferline(event.manager.project)
+
         val newEditor = (event.newEditor as? TextEditor)?.editor ?: return
         handleEditorActivated(newEditor)
     }
 
     override fun fileOpened(source: FileEditorManager, file: VirtualFile) {
         HelixFileNavigation.recordFileAccess(source.project, null, file)
+        HelixEffectiveSettings.applyBufferline(source.project)
 
         val editor = (source.getSelectedEditor(file) as? TextEditor)?.editor
             ?: source.getEditors(file).filterIsInstance<TextEditor>().firstOrNull()?.editor
             ?: return
         handleEditorActivated(editor)
+    }
+
+    override fun fileClosed(source: FileEditorManager, file: VirtualFile) {
+        HelixEffectiveSettings.applyBufferline(source.project)
     }
 
     private fun handleEditorActivated(editor: com.intellij.openapi.editor.Editor) {
@@ -55,6 +63,6 @@ class HelixFileEditorListener : FileEditorManagerListener {
         }
 
         HelixStateManager.updateCursor(editor, state.mode)
-        jp.titze.intellij.helix.settings.HelixEffectiveSettings.applyAllToEditor(editor)
+        HelixEffectiveSettings.applyAllToEditor(editor)
     }
 }

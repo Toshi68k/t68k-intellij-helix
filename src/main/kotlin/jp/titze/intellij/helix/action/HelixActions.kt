@@ -10,6 +10,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.util.TextRange
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.editor.HelixInsertEntryMode
+import jp.titze.intellij.helix.editor.HelixInsertTracker
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 
@@ -66,9 +68,10 @@ object HelixActions {
 
     fun yankDiagnostic(editor: Editor): Boolean = HelixDiagnosticActions.yankDiagnostic(editor)
 
-    fun paste(editor: Editor, after: Boolean = true, register: Char? = null) {
+    @JvmOverloads
+    fun paste(editor: Editor, after: Boolean = true, register: Char? = null, count: Int = 1) {
         val targetRegister = register ?: HelixStateManager.getOrCreate(editor).selectedRegister
-        HelixRegisterActions.paste(editor, after, targetRegister)
+        HelixRegisterActions.paste(editor, after, targetRegister, count = count)
     }
 
     fun pasteCycle(editor: Editor, after: Boolean = true, register: Char? = null) {
@@ -85,6 +88,16 @@ object HelixActions {
         val targetRegister = register ?: HelixStateManager.getOrCreate(editor).selectedRegister
         HelixRegisterActions.replaceWithRegister(editor, targetRegister, cyclePieces = true)
     }
+
+    @JvmOverloads
+    fun pasteFromHistory(
+        editor: Editor,
+        historyIndex: Int,
+        after: Boolean = true,
+        isReplace: Boolean = false,
+    ): Boolean = HelixRegisterActions.pasteFromHistory(editor, historyIndex, after, isReplace)
+
+    fun cyclePaste(editor: Editor, older: Boolean): Boolean = HelixRegisterActions.cyclePaste(editor, older)
 
     fun replaceChar(editor: Editor, replacement: Char, count: Int = 1) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
@@ -299,17 +312,21 @@ object HelixActions {
 
     fun openNewLineBelow(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
+        HelixInsertTracker.prepareEntryMode(HelixInsertEntryMode.OPEN_BELOW)
         collapseCaretsForInsert(editor, toSelectionEnd = true)
         HelixActionDelegate.executeAction("EditorStartNewLine", editor)
+        HelixInsertTracker.markBaseline(editor)
     }
 
     fun openNewLineAbove(editor: Editor) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
+        HelixInsertTracker.prepareEntryMode(HelixInsertEntryMode.OPEN_ABOVE)
         collapseCaretsForInsert(editor, toSelectionEnd = false)
         HelixActionDelegate.executeAction("EditorStartNewLineBefore", editor)
+        HelixInsertTracker.markBaseline(editor)
     }
 
-    private fun collapseCaretsForInsert(editor: Editor, toSelectionEnd: Boolean) {
+    internal fun collapseCaretsForLineOpen(editor: Editor, toSelectionEnd: Boolean) {
         val doc = editor.document
         editor.caretModel.runForEachCaret { caret ->
             if (caret.hasSelection()) {
@@ -327,6 +344,10 @@ object HelixActions {
                 caret.removeSelection()
             }
         }
+    }
+
+    private fun collapseCaretsForInsert(editor: Editor, toSelectionEnd: Boolean) {
+        collapseCaretsForLineOpen(editor, toSelectionEnd)
         HelixStateManager.getOrCreate(editor).setMode(HelixMode.INSERT)
     }
 
@@ -581,4 +602,6 @@ object HelixActions {
     fun showRegistersPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixRegistersPopup.show(editor)
 
     fun showMacrosPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixMacrosPopup.show(editor)
+
+    fun showYankHistoryPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixYankHistoryPopup.show(editor)
 }

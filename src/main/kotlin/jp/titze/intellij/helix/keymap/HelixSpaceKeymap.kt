@@ -18,13 +18,15 @@ import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
+import jp.titze.intellij.helix.ui.HelixUndotreePopup
+import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
 
 internal object HelixSpaceKeymap {
 
     var lastPickerChar: Char? = null
 
     fun handle(ch: Char, editor: Editor): Boolean {
-        if (ch in listOf('f', 'F', 'b', '/', 'j', 's', 'S', 'd', 'D', 'g', '?')) {
+        if (ch in listOf('f', 'F', 'b', '/', 'j', 's', 'S', 'd', 'D', 'g', '?', '"')) {
             lastPickerChar = ch
         }
 
@@ -57,6 +59,11 @@ internal object HelixSpaceKeymap {
 
             'j' -> {
                 HelixJumplistPopup.show(editor)
+                true
+            }
+
+            'U' -> {
+                HelixUndotreePopup.show(editor)
                 true
             }
 
@@ -107,6 +114,11 @@ internal object HelixSpaceKeymap {
             '\'' -> {
                 val picker = lastPickerChar ?: 'b'
                 handle(picker, editor)
+            }
+
+            '"' -> {
+                HelixYankHistoryPopup.show(editor)
+                true
             }
 
             'a' -> HelixActionDelegate.executeAction("ShowIntentionActions", editor)

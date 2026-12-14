@@ -14,10 +14,19 @@ import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.openapi.wm.ToolWindowManager
 import java.awt.Component
 import java.awt.Container
+import java.awt.Rectangle
 import java.awt.event.KeyEvent
+import java.util.Collections
+import java.util.WeakHashMap
 import javax.swing.JComponent
+import javax.swing.JScrollPane
 import javax.swing.JTree
 import javax.swing.KeyStroke
+import javax.swing.SwingUtilities
+import javax.swing.Timer
+import javax.swing.event.TreeModelEvent
+import javax.swing.event.TreeModelListener
+import javax.swing.event.TreeSelectionListener
 import javax.swing.text.JTextComponent
 import javax.swing.tree.DefaultMutableTreeNode
 
@@ -26,8 +35,13 @@ import javax.swing.tree.DefaultMutableTreeNode
  */
 object HelixCommitToolWindowActions {
 
+    private const val SCROLL_TRACKER_TIMEOUT_MS = 1500
+
     @Volatile
     internal var actionExecutor: ((actionId: String, component: JComponent) -> Boolean)? = null
+
+    private val pendingScrollTrackers: MutableMap<JTree, PendingScrollTracker> =
+        Collections.synchronizedMap(WeakHashMap())
 
     fun isCommitToolWindow(toolWindowId: String): Boolean = toolWindowId == "Commit"
 
@@ -42,10 +56,13 @@ object HelixCommitToolWindowActions {
         if (!isCommitToolWindow(toolWindowId)) return false
 
         if (isGitStageTree(component)) {
-            val actionId = if (isSelectionStaged(component as JTree)) "Git.Stage.Reset" else "Git.Stage.Add"
+            val tree = component as JTree
+            val actionId = if (isSelectionStaged(tree)) "Git.Stage.Reset" else "Git.Stage.Add"
+            scheduleEnsureSelectionVisible(tree)
             if (executeToolWindowAction(actionId, component)) {
                 return true
             }
+            clearPendingScrollTracker(tree)
         }
 
         // Changelist mode uses ChangesTree$MyToggleSelectionAction via IdeKeyEventDispatcher
@@ -53,11 +70,17 @@ object HelixCommitToolWindowActions {
             if (allowNativePassthrough) {
                 return false
             }
+            val tree = component as JTree
+            scheduleEnsureSelectionVisible(tree)
             if (executeComponentSpaceToggleAction(component)) {
                 return true
             }
+            clearPendingScrollTracker(tree)
         }
 
+        if (component is JTree) {
+            scheduleEnsureSelectionVisible(component)
+        }
         HelixToolWindowNavigator.dispatchSyntheticKey(component, KeyEvent.VK_SPACE, ' ')
         return true
     }
@@ -316,6 +339,94 @@ object HelixCommitToolWindowActions {
         true
     } catch (_: Throwable) {
         false
+    }
+
+    internal fun scheduleEnsureSelectionVisible(tree: JTree) {
+        val existing = pendingScrollTrackers[tree]
+        if (existing != null) {
+            existing.resetTimeout()
+            return
+        }
+        val tracker = PendingScrollTracker(tree) { clearPendingScrollTracker(tree) }
+        pendingScrollTrackers[tree] = tracker
+        tracker.attach()
+    }
+
+    internal fun clearPendingScrollTracker(component: JComponent) {
+        if (component is JTree) {
+            pendingScrollTrackers.remove(component)?.detach()
+        }
+    }
+
+    internal fun clearPendingScrollTrackers() {
+        val trackers = synchronized(pendingScrollTrackers) {
+            val list = pendingScrollTrackers.values.toList()
+            pendingScrollTrackers.clear()
+            list
+        }
+        trackers.forEach { it.detach() }
+    }
+
+    private fun ensureSelectionVisible(tree: JTree) {
+        val path = tree.selectionPath ?: tree.leadSelectionPath ?: return
+        (SwingUtilities.getAncestorOfClass(JScrollPane::class.java, tree) as? JScrollPane)?.validate()
+        val bounds = tree.getPathBounds(path) ?: return
+        val visible = tree.visibleRect
+        if (visible.isEmpty) {
+            tree.scrollRectToVisible(bounds)
+            return
+        }
+        val targetRect = Rectangle(visible.x, bounds.y, visible.width.coerceAtLeast(1), bounds.height)
+        tree.scrollRectToVisible(targetRect)
+    }
+
+    private class PendingScrollTracker(private val tree: JTree, private val onExpired: () -> Unit) {
+        private var attached = false
+        private var scrollQueued = false
+
+        private val selectionListener = TreeSelectionListener { scheduleScroll() }
+        private val modelListener = object : TreeModelListener {
+            override fun treeNodesChanged(e: TreeModelEvent?) = scheduleScroll()
+            override fun treeNodesInserted(e: TreeModelEvent?) = scheduleScroll()
+            override fun treeNodesRemoved(e: TreeModelEvent?) = scheduleScroll()
+            override fun treeStructureChanged(e: TreeModelEvent?) = scheduleScroll()
+        }
+        private val expiryTimer = Timer(SCROLL_TRACKER_TIMEOUT_MS) { onExpired() }.apply {
+            isRepeats = false
+        }
+
+        fun attach() {
+            if (attached) return
+            attached = true
+            tree.addTreeSelectionListener(selectionListener)
+            tree.model?.addTreeModelListener(modelListener)
+            expiryTimer.start()
+        }
+
+        fun detach() {
+            if (!attached) return
+            attached = false
+            expiryTimer.stop()
+            tree.removeTreeSelectionListener(selectionListener)
+            tree.model?.removeTreeModelListener(modelListener)
+        }
+
+        fun resetTimeout() {
+            if (attached) {
+                expiryTimer.restart()
+            }
+        }
+
+        private fun scheduleScroll() {
+            if (!attached || scrollQueued) return
+            scrollQueued = true
+            SwingUtilities.invokeLater {
+                scrollQueued = false
+                if (attached) {
+                    ensureSelectionVisible(tree)
+                }
+            }
+        }
     }
 
     private fun focusTargetComponent(target: JComponent) {

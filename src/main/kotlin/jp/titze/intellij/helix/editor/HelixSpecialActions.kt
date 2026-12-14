@@ -28,6 +28,7 @@ import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
+import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
 import java.awt.KeyboardFocusManager
 import javax.swing.JComponent
 
@@ -286,6 +287,13 @@ class HelixRegistersPickerAction : HelixEditorAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
         HelixRegistersPopup.show(editor)
+    }
+}
+
+class HelixYankHistoryPickerAction : HelixEditorAction(requireInsertable = false) {
+    override fun actionPerformed(e: AnActionEvent) {
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
+        HelixYankHistoryPopup.show(editor)
     }
 }
 

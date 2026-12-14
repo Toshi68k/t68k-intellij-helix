@@ -28,9 +28,12 @@ import jp.titze.intellij.helix.keymap.HelixCommandRegistry
 import jp.titze.intellij.helix.keymap.HelixDebugKeymap
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
+import jp.titze.intellij.helix.keymap.HelixSpaceKeymap
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
 import jp.titze.intellij.helix.motion.HelixMotionHistory
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.register.HelixYankHistoryService
+import jp.titze.intellij.helix.register.HelixYankSourceKind
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
@@ -57,8 +60,10 @@ import jp.titze.intellij.helix.ui.HelixSearchPopup
 import jp.titze.intellij.helix.ui.HelixSelectRegexPopup
 import jp.titze.intellij.helix.ui.HelixStatusBarWidget
 import jp.titze.intellij.helix.ui.HelixStatusBarWidgetFactory
+import jp.titze.intellij.helix.ui.HelixUndotreePopup
 import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 import jp.titze.intellij.helix.ui.HelixWhichKeyPopup
+import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
@@ -73,11 +78,16 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixKeymapManager.resetToDefaults()
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+        HelixSettings.instance.yankHistoryIncludeDeletes = false
+        HelixSettings.instance.pasteCycleEnabled = true
         HelixBufferPickerPopup.isShowing = false
         HelixBufferPickerPopup.fileOpener = null
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixYankHistoryPopup.isShowing = false
+        HelixSpaceKeymap.lastPickerChar = null
         HelixWhichKeyPopup.hide()
         HelixSearchPopup.cancelActive()
         HelixSelectRegexPopup.cancelActive()
@@ -92,8 +102,13 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixYankHistoryPopup.isShowing = false
+        HelixSpaceKeymap.lastPickerChar = null
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
+        HelixSettings.instance.yankHistoryIncludeDeletes = false
+        HelixSettings.instance.pasteCycleEnabled = true
         if (myFixture.editor != null && !myFixture.editor.isDisposed) {
             HelixRegexPreviewHighlighter.clear(myFixture.editor)
         }
@@ -422,45 +437,45 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
         try {
             // Space + 'c' (toggle comment)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('c', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('c', editor).shouldBeTrue()
             executedActions.contains("CommentByLineComment").shouldBeTrue()
 
             // Space + 'C' (toggle block comment)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('C', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('C', editor).shouldBeTrue()
             executedActions.contains("CommentByBlockComment").shouldBeTrue()
 
             // Space + 'h' (usages)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('h', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('h', editor).shouldBeTrue()
 
             // Space + 'k' (hover documentation)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('k', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('k', editor).shouldBeTrue()
             executedActions.contains("QuickJavaDoc").shouldBeTrue()
 
             // Space + 'e' (project tree)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('e', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('e', editor).shouldBeTrue()
             executedActions.contains("ActivateProjectToolWindow").shouldBeTrue()
 
             // Space + '.' (select in project)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('.', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('.', editor).shouldBeTrue()
             executedActions.contains("SelectInProjectView").shouldBeTrue()
 
             // Space + 'g' (git changes)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('g', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('g', editor).shouldBeTrue()
 
             // Space + 'f' (file picker)
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('f', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('f', editor).shouldBeTrue()
             executedActions.contains("GotoFile").shouldBeTrue()
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.lastPickerChar shouldBe 'f'
+            HelixSpaceKeymap.lastPickerChar shouldBe 'f'
 
             // Space + 'F' (file picker in current directory)
             HelixDirectoryFilePickerPopup.isShowing = false
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('F', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('F', editor).shouldBeTrue()
             HelixDirectoryFilePickerPopup.isShowing.shouldBeTrue()
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.lastPickerChar shouldBe 'F'
+            HelixSpaceKeymap.lastPickerChar shouldBe 'F'
 
             // Space + ''' (last picker - repeats 'F')
             HelixDirectoryFilePickerPopup.isShowing = false
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('\'', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('\'', editor).shouldBeTrue()
             HelixDirectoryFilePickerPopup.isShowing.shouldBeTrue()
 
             // Hover command palette execution
@@ -1913,6 +1928,10 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
             HelixCommandPopup.executeCommand("redo-later", editor)
             executedActions.last() shouldBe $$"$Redo"
+
+            HelixCommandPopup.executeCommand("undotree", editor)
+            HelixUndotreePopup.isShowing().shouldBeTrue()
+            HelixUndotreePopup.cancelActive()
         } finally {
             HelixActionDelegate.actionExecutor = originalExecutor
         }
@@ -2120,7 +2139,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
             // Space + 'E' chord
             executedActions.clear()
-            jp.titze.intellij.helix.keymap.HelixSpaceKeymap.handle('E', editor).shouldBeTrue()
+            HelixSpaceKeymap.handle('E', editor).shouldBeTrue()
             executedActions shouldBe listOf("SelectInProjectView")
         } finally {
             HelixActionDelegate.actionExecutor = null
@@ -3905,12 +3924,399 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         macroList.scrollableTracksViewportWidth.shouldBeTrue()
     }
 
+    fun testFileOperationsCommands() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("helix-file-ops-test").toFile()
+        try {
+            val fileA = myFixture.addFileToProject("dirA/Alpha.txt", "alpha content")
+            val fileB = myFixture.addFileToProject("dirB/Ref.txt", "ref")
+            fileB.shouldNotBeNull()
+            myFixture.openFileInEditor(fileA.virtualFile)
+            val editor = myFixture.editor
+
+            // 1. :mkdir creates nested directories relative to :cd working directory
+            jp.titze.intellij.helix.command.HelixDirectoryManager.changeDirectory(tempRoot.absolutePath, editor)
+            HelixCommands.execute("mkdir sub/nested", editor)
+            val nestedDir = java.io.File(tempRoot, "sub/nested")
+            nestedDir.exists().shouldBeTrue()
+            nestedDir.isDirectory.shouldBeTrue()
+
+            // 2. :w <path> writes buffer content to a new file and handles overwrite confirmation
+            HelixCommands.execute("w sub/nested/saved.txt", editor)
+            val savedIo = java.io.File(nestedDir, "saved.txt")
+            savedIo.exists().shouldBeTrue()
+            savedIo.readText() shouldBe "alpha content"
+
+            // Overwrite declined cancels write; :w! forces overwrite
+            val currentDoc = myFixture.getDocument(fileA)
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                currentDoc.setText("updated alpha")
+            }
+            myFixture.openFileInEditor(fileA.virtualFile)
+            jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = { _, _, _ -> false }
+            try {
+                HelixCommands.execute("w sub/nested/saved.txt", myFixture.editor)
+                savedIo.readText() shouldBe "alpha content"
+
+                HelixCommands.execute("w! sub/nested/saved.txt", myFixture.editor)
+                savedIo.readText() shouldBe "updated alpha"
+            } finally {
+                jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = null
+            }
+
+            // 3. :mv renames in same directory (PSI rename) and moves to another project directory
+            myFixture.openFileInEditor(fileA.virtualFile)
+            HelixCommands.execute("mv Beta.txt", myFixture.editor)
+            myFixture.findFileInTempDir("dirA/Alpha.txt").shouldBeNull()
+            val renamedVFile = myFixture.findFileInTempDir("dirA/Beta.txt")
+            renamedVFile.shouldNotBeNull()
+
+            // Switch CWD to project base so relative project paths resolve cleanly for cross-dir :mv
+            val projectBase = project.basePath ?: error("Project basePath missing")
+            jp.titze.intellij.helix.command.HelixDirectoryManager.changeDirectory(projectBase, myFixture.editor)
+            myFixture.openFileInEditor(renamedVFile)
+            HelixCommands.execute("mv dirB/Gamma.txt", myFixture.editor)
+            myFixture.findFileInTempDir("dirA/Beta.txt").shouldBeNull()
+            val movedVFile = myFixture.findFileInTempDir("dirB/Gamma.txt")
+            movedVFile.shouldNotBeNull()
+
+            // 4. :rm respects confirmation and :rm! deletes without confirmation
+            myFixture.openFileInEditor(movedVFile)
+            jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = { _, _, _ -> false }
+            try {
+                HelixCommands.execute("rm", myFixture.editor)
+                myFixture.findFileInTempDir("dirB/Gamma.txt").shouldNotBeNull()
+            } finally {
+                jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = null
+            }
+
+            HelixCommands.execute("rm!", myFixture.editor)
+            myFixture.findFileInTempDir("dirB/Gamma.txt").shouldBeNull()
+
+            // :rm with explicit path in tempRoot (external VFS fallback)
+            jp.titze.intellij.helix.command.HelixDirectoryManager.changeDirectory(
+                tempRoot.absolutePath,
+                myFixture.editor,
+            )
+            HelixCommands.execute("rm! sub/nested/saved.txt", myFixture.editor)
+            savedIo.exists().shouldBeFalse()
+        } finally {
+            jp.titze.intellij.helix.action.HelixFileOperations.confirmHandler = null
+            jp.titze.intellij.helix.command.HelixDirectoryManager.reset()
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    fun testYankHistoryPickerSpaceChordCommandAndFiltering() {
+        myFixture.configureByText("YankPicker.kt", "hello world\nsecond")
+        val editor = myFixture.editor
+        val service = HelixYankHistoryService.instance
+
+        // 1. Space Which-Key menu registers `"` -> yank_history
+        val yankItem = HelixWhichKeyMenus.spaceItems.firstOrNull { it.key == "\"" }
+        yankItem.shouldNotBeNull()
+        yankItem.helixCommand shouldBe "yank_history"
+        yankItem.intelliJAction shouldBe "jp.titze.intellij.helix.yankHistoryPicker"
+
+        // 2. Command Palette includes yank-history and clear-yank-history
+        val cmdItem = HelixCommandPopup.COMMANDS.first { it.name == "yank-history" }
+        cmdItem.matches("yh").shouldBeTrue()
+        cmdItem.matches("yanks").shouldBeTrue()
+
+        // 3. Populate history with single, linewise, deleted, and multi-caret entries
+        service.record(
+            text = "alpha\nbeta",
+            isLinewise = false,
+            pieces = listOf("alpha", "beta"),
+            sourceFileName = "AlphaFile.kt",
+            timestamp = 1_000L,
+        )
+        service.record(
+            text = "removedLine\n",
+            isLinewise = true,
+            sourceKind = HelixYankSourceKind.DELETE,
+            sourceFileName = "DeleteFile.kt",
+            timestamp = 2_000L,
+        )
+
+        // 4. Filter, multi-caret preview formatting, metadata badges, delete, and copy
+        val allItems = HelixYankHistoryPopup.collectItems()
+        allItems.size shouldBe 2
+        allItems[0].indexLabel shouldBe "#1"
+        allItems[0].entry.tagText shouldBe "[L] [del]"
+        allItems[0].formatMetaText(nowMs = 12_000L) shouldBe "[L] [del] • DeleteFile.kt • 10s ago"
+        allItems[1].entry.tagText shouldBe "[2 sel]"
+        allItems[1].formatPreview() shouldBe "[0] alpha\n[1] beta"
+
+        HelixYankHistoryPopup.collectItems("alpha").single().entry.text shouldBe "alpha\nbeta"
+        HelixYankHistoryPopup.collectItems("DeleteFile").single().entry.text shouldBe "removedLine\n"
+        HelixYankHistoryPopup.collectItems("ab").single().entry.text shouldBe "alpha\nbeta" // fuzzy match
+
+        val historyList = HelixYankHistoryPopup.createHistoryList(CollectionListModel(allItems))
+        historyList.expandableItemsHandler.isEnabled.shouldBeFalse()
+        historyList.scrollableTracksViewportWidth.shouldBeTrue()
+
+        HelixYankHistoryPopup.copyItemToClipboard(allItems[1])
+        HelixRegisterManager.get('+')?.text shouldBe "alpha\nbeta"
+
+        HelixYankHistoryPopup.deleteItem(allItems[0]).shouldBeTrue()
+        service.size() shouldBe 1
+
+        // 5. Space + " opens popup and updates last_picker; Space + ' re-opens it; :yank-history & :clear work
+        HelixKeyHandler.handleKey(' ', editor)
+        HelixKeyHandler.handleKey('"', editor)
+        HelixYankHistoryPopup.isShowing.shouldBeTrue()
+        HelixSpaceKeymap.lastPickerChar shouldBe '"'
+
+        HelixYankHistoryPopup.isShowing = false
+        HelixKeyHandler.handleKey(' ', editor)
+        HelixKeyHandler.handleKey('\'', editor)
+        HelixYankHistoryPopup.isShowing.shouldBeTrue()
+
+        HelixYankHistoryPopup.isShowing = false
+        HelixCommands.execute("yh", editor)
+        HelixYankHistoryPopup.isShowing.shouldBeTrue()
+
+        HelixCommands.execute("clear-yank-history", editor)
+        service.isEmpty().shouldBeTrue()
+    }
+
+    fun testVcsHunkPreviewAndStageHunk() {
+        myFixture.configureByText("sample.txt", "line0\nline1_new\nline2\n")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.getLineStartOffset(1))
+
+        val hunk = jp.titze.intellij.helix.vcs.HelixVcsHunk(
+            index = 0,
+            totalCount = 2,
+            line1 = 1,
+            line2 = 2,
+            vcsLine1 = 1,
+            vcsLine2 = 2,
+            type = jp.titze.intellij.helix.vcs.HunkChangeType.MODIFIED,
+            removedLines = listOf("line1_old"),
+            addedLines = listOf("line1_new"),
+        )
+        val hunk2 = hunk.copy(index = 1, line1 = 2, line2 = 3, vcsLine1 = 2, vcsLine2 = 3)
+
+        val gitCalls = mutableListOf<List<String>>()
+        try {
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.hunkProvider = { listOf(hunk, hunk2) }
+
+            // Unified patch generation
+            val patch = jp.titze.intellij.helix.vcs.HelixVcsHunkService.buildUnifiedPatch("src/sample.txt", hunk)
+            patch.shouldContain("@@ -2,1 +2,1 @@")
+            patch.shouldContain("-line1_old")
+            patch.shouldContain("+line1_new")
+
+            // space + v + v opens floating hunk preview card
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.isShowing().shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.currentHunkInTest?.index shouldBe 0
+
+            // Step to next hunk
+            val next = jp.titze.intellij.helix.ui.HelixVcsHunkPopup.stepHunk(editor, hunk, 1)
+            next?.index shouldBe 1
+            editor.caretModel.primaryCaret.logicalPosition.line shouldBe 2
+
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.cancelActive().shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.isShowing().shouldBeFalse()
+
+            // Invoking space v v from an unchanged line jumps to nearest next hunk (line 1)
+            editor.caretModel.primaryCaret.moveToOffset(editor.document.getLineStartOffset(0))
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            HelixKeyHandler.handleKey('v', editor)
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.isShowing().shouldBeTrue()
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.currentHunkInTest?.index shouldBe 0
+            editor.caretModel.primaryCaret.logicalPosition.line shouldBe 1
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.cancelActive().shouldBeTrue()
+
+            // Stage & unstage fallback toggle via applyPatchToIndex
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = { _, cmd, _ ->
+                gitCalls.add(cmd)
+                if ("--reverse" in cmd) {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(0, "", "")
+                } else if (gitCalls.size == 1) {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(0, "", "")
+                } else {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(1, "", "already staged")
+                }
+            }
+
+            val tmpDir = java.io.File(System.getProperty("java.io.tmpdir"))
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.applyPatchToIndex(tmpDir, patch) shouldBe
+                "Staged hunk to Git index"
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.applyPatchToIndex(tmpDir, patch) shouldBe
+                "Unstaged hunk from Git index"
+            gitCalls.any { "--cached" in it && "--reverse" !in it }.shouldBeTrue()
+            gitCalls.any { "--reverse" in it && "--cached" in it }.shouldBeTrue()
+
+            // Hunk yank stores diff in default register
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.yankHunk(editor, hunk)
+            HelixRegisterManager.get('"')?.text.shouldContain("-line1_old")
+            HelixRegisterManager.get('"')?.text.shouldContain("+line1_new")
+
+            // Untracked file staging fallback
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = { _, cmd, _ ->
+                if ("ls-files" in cmd) {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(1, "", "")
+                } else {
+                    jp.titze.intellij.helix.vcs.GitCommandResult(0, "", "")
+                }
+            }
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.stageUntrackedFileIfApplicable(tmpDir, "new.txt") shouldBe
+                "Staged new file to Git index"
+
+            // Security hardening: safe git flags, no bare PATH fallback, and control-char path rejection
+            val safeCmd = jp.titze.intellij.helix.vcs.HelixVcsHunkService.buildSafeGitCommand(
+                listOf("git", "status"),
+                "/usr/bin/git",
+            )
+            safeCmd.first() shouldBe "/usr/bin/git"
+            safeCmd.contains("-c").shouldBeTrue()
+            safeCmd.contains("core.fsmonitor=false").shouldBeTrue()
+
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = null
+            val missingExec = jp.titze.intellij.helix.vcs.HelixVcsHunkService.runGit(
+                tmpDir,
+                listOf("git", "status"),
+                project = null,
+            )
+            missingExec.exitCode shouldBe -1
+            missingExec.stderr.shouldContain("Git executable not configured")
+
+            io.kotest.assertions.throwables.shouldThrow<IllegalArgumentException> {
+                jp.titze.intellij.helix.vcs.HelixVcsHunkService.buildUnifiedPatch("bad\npath.txt", hunk)
+            }
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.computeRelativePath(
+                java.io.File("/repo"),
+                "/outside/file.txt",
+            ) shouldBe null
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.computeRelativePath(
+                java.io.File("/repo"),
+                "/repo/src/file.txt",
+            ) shouldBe "src/file.txt"
+        } finally {
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.hunkProvider = null
+            jp.titze.intellij.helix.vcs.HelixVcsHunkService.gitCommandRunner = null
+            jp.titze.intellij.helix.ui.HelixVcsHunkPopup.cancelActive()
+        }
+    }
+
+    fun testGitBlameServiceParsingFormattingAndInlay() {
+        val samplePorcelain = """
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1 1 1
+            author Ada Lovelace
+            author-time 1700000000
+            summary Initial commit for analytical engine
+            ${"\t"}val x = 1
+            0000000000000000000000000000000000000000 2 2 1
+            author Not Committed Yet
+            author-time 1700000100
+            summary Version of sample.kt from index
+            ${"\t"}val y = 2
+        """.trimIndent()
+
+        val parsed = jp.titze.intellij.helix.vcs.HelixGitBlameService.parsePorcelainBlame(samplePorcelain)
+        parsed.size shouldBe 2
+        parsed[0]?.author shouldBe "Ada Lovelace"
+        parsed[0]?.summary shouldBe "Initial commit for analytical engine"
+        parsed[0]?.isUncommitted shouldBe false
+        parsed[1]?.isUncommitted shouldBe true
+
+        val formatted = jp.titze.intellij.helix.vcs.HelixGitBlameService.formatBlameText(
+            parsed[0]!!,
+            nowSeconds = 1700000000L + 3L * 86_400L,
+        )
+        formatted shouldBe "   Ada Lovelace • 3d ago • Initial commit for analytical engine"
+
+        val uncommittedFormatted = jp.titze.intellij.helix.vcs.HelixGitBlameService.formatBlameText(parsed[1]!!)
+        uncommittedFormatted shouldBe "   You • Uncommitted changes"
+
+        myFixture.configureByText("blame.kt", "val x = 1\nval y = 2\n")
+        val editor = myFixture.editor
+        try {
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.attach(editor)
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.renderInlayForLine(editor, 0, parsed[0])
+            editor.inlayModel.getAfterLineEndElementsInRange(0, editor.document.textLength).size shouldBe 1
+
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.renderInlayForLine(editor, 0, null)
+            editor.inlayModel.getAfterLineEndElementsInRange(0, editor.document.textLength).size shouldBe 0
+        } finally {
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.detach(editor)
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.clearCache()
+        }
+    }
+
+    fun testGitBlameServiceDetachIsIdempotentOnEditorRelease() {
+        myFixture.configureByText("blame_dispose.kt", "val a = 1\n")
+        val factory = com.intellij.openapi.editor.EditorFactory.getInstance()
+        val tempEditor = factory.createEditor(myFixture.editor.document, project)
+        try {
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.attach(tempEditor)
+            factory.releaseEditor(tempEditor)
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.detach(tempEditor)
+        } finally {
+            if (!tempEditor.isDisposed) {
+                factory.releaseEditor(tempEditor)
+            }
+            jp.titze.intellij.helix.vcs.HelixGitBlameService.clearCache()
+        }
+    }
+
     private fun layoutRecursively(container: java.awt.Container) {
         container.doLayout()
         for (child in container.components) {
             if (child is java.awt.Container) {
                 layoutRecursively(child)
             }
+        }
+    }
+
+    fun testNativeHelixColonCommands() {
+        myFixture.configureByText("chars.txt", "A😀\n")
+        val editor = myFixture.editor
+
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        HelixCommands.formatCharacterInfo(editor) shouldBe "'A' U+0041 (dec 65, UTF-8: 41)"
+
+        editor.caretModel.primaryCaret.moveToOffset(1)
+        HelixCommands.formatCharacterInfo(editor) shouldBe "'😀' U+1F600 (dec 128512, UTF-8: F0 9F 98 80)"
+
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.textLength)
+        HelixCommands.formatCharacterInfo(editor) shouldBe "EOF"
+
+        HelixEffectiveSettings.setSessionOption("scrolloff", 7)
+        try {
+            HelixCommands.formatOptionInfo("scrolloff", editor) shouldBe "scrolloff = 7 (:set-option)"
+            HelixCommands.formatOptionInfo("nonexistent-opt", editor) shouldBe "Unknown option: nonexistent-opt"
+        } finally {
+            HelixEffectiveSettings.clearAllOverrides()
+        }
+
+        // :rsort sorts lines/selections in reverse order
+        myFixture.configureByText("sort.txt", "apple\ncherry\nbanana")
+        val sortEditor = myFixture.editor
+        HelixCommands.execute("rsort", sortEditor)
+        sortEditor.document.text shouldBe "cherry\nbanana\napple"
+
+        // :wqa, :q!, :qa!, :rla delegate to expected IDE actions
+        val executed = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executed.add(actionId)
+            true
+        }
+        try {
+            HelixCommands.execute("q!", sortEditor)
+            HelixCommands.execute("qa!", sortEditor)
+            HelixCommands.execute("rla", sortEditor)
+            HelixCommands.execute("wqa", sortEditor)
+            com.intellij.util.ui.UIUtil.dispatchAllInvocationEvents()
+            executed shouldBe listOf("CloseContent", "CloseAllEditors", "Synchronize", "SaveAll", "CloseAllEditors")
+        } finally {
+            HelixActionDelegate.actionExecutor = null
         }
     }
 }

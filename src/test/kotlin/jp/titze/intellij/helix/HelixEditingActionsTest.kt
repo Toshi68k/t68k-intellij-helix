@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -2024,5 +2025,202 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         primaryAfterUuid.offset shouldBe 0
         primaryAfterUuid.leadSelectionOffset shouldBe 32
         primaryAfterUuid.leadSelectionPosition shouldBe editor.offsetToVisualPosition(32)
+    }
+
+    fun testReflowWithTextWidthAndPrefixPreservation() {
+        myFixture.configureByText(
+            "reflow.txt",
+            "alpha beta gamma delta epsilon zeta\n\n// comment one two three four five six",
+        )
+        val editor = myFixture.editor
+
+        // 1. Without text-width configured, :reflow delegates to FillParagraph
+        val delegated = mutableListOf<String>()
+        jp.titze.intellij.helix.action.HelixActionDelegate.actionExecutor = { id, _ ->
+            delegated.add(id)
+            true
+        }
+        try {
+            HelixCommands.execute("reflow", editor)
+            delegated shouldBe listOf("FillParagraph")
+        } finally {
+            jp.titze.intellij.helix.action.HelixActionDelegate.actionExecutor = null
+        }
+
+        // 2. With text-width = 20 configured, :reflow wraps current paragraph and preserves comment prefixes
+        jp.titze.intellij.helix.config.HelixEditorOptions.setOption("text-width", "20", editor).shouldBeTrue()
+        try {
+            editor.caretModel.primaryCaret.moveToOffset(0)
+            HelixCommands.execute("reflow", editor)
+            val lines = editor.document.text.split("\n")
+            // First paragraph wrapped to <= 20 chars
+            lines[0].length.let { it <= 20 }.shouldBeTrue()
+            lines[1].length.let { it <= 20 }.shouldBeTrue()
+            lines[0] shouldBe "alpha beta gamma"
+            lines[1] shouldBe "delta epsilon zeta"
+
+            // Comment paragraph preserves leading "// " prefix
+            val commentStart = editor.document.text.indexOf("// comment")
+            editor.caretModel.primaryCaret.moveToOffset(commentStart)
+            HelixCommands.execute("reflow", editor)
+            val updatedText = editor.document.text
+            val commentLines = updatedText.substring(updatedText.indexOf("//")).split("\n")
+            commentLines shouldBe listOf(
+                "// comment one two",
+                "// three four five",
+                "// six",
+            )
+
+            // 3. Explicit :reflow <width> overrides text-width on selected range
+            val pStart = updatedText.indexOf("//")
+            editor.caretModel.primaryCaret.setSelection(pStart, updatedText.length)
+            HelixCommands.execute("reflow 30", editor)
+            val rewrapped = editor.document.text.substring(editor.document.text.indexOf("//")).split("\n")
+            rewrapped shouldBe listOf(
+                "// comment one two three four",
+                "// five six",
+            )
+        } finally {
+            jp.titze.intellij.helix.settings.HelixEffectiveSettings.clearAllOverrides()
+        }
+    }
+
+    fun testBufferAccurateInsertTrackingWithBackspaceAndReplacement() {
+        myFixture.configureByText("test.txt", "start end")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(5)
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("helx")
+        myFixture.performEditorAction("EditorBackSpace")
+        myFixture.type("lo")
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "hello"
+        editor.document.text shouldBe "starthello end"
+
+        // Simulate completion / live-template replacement within insert span
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("pri")
+        WriteCommandAction.runWriteCommandAction(project) {
+            val offset = editor.caretModel.primaryCaret.offset
+            editor.document.replaceString(offset - 3, offset, "println()")
+            editor.caretModel.primaryCaret.moveToOffset(offset - 3 + "println()".length)
+        }
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "println()"
+
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.textLength)
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text.endsWith("println()").shouldBeTrue()
+    }
+
+    fun testBufferAccurateInsertTrackingWithEnterAndWordDelete() {
+        myFixture.configureByText("test.txt", "")
+        val editor = myFixture.editor
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("foo")
+        myFixture.performEditorAction("EditorEnter")
+        myFixture.type("bar")
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "foo\nbar"
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("one two")
+        myFixture.performEditorAction("EditorDeleteToWordStart")
+        myFixture.type("three")
+        HelixEscapeHandler.handleEscape(editor)
+
+        HelixInsertTracker.lastInsertedText shouldBe "one three"
+    }
+
+    fun testBufferAccurateInsertTrackingMultiCaret() {
+        myFixture.configureByText("test.txt", "a\nb")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(1)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(3))
+
+        HelixKeyHandler.handleKey('i', editor)
+        myFixture.type("Xyz")
+        myFixture.performEditorAction("EditorBackSpace")
+        HelixEscapeHandler.handleEscape(editor)
+
+        editor.document.text shouldBe "aXy\nbXy"
+        HelixInsertTracker.lastInsertedText shouldBe "Xy"
+    }
+
+    fun testRepeatLastInsertOpenLineBelowAndAbove() {
+        myFixture.configureByText("test.txt", "line1\nline2\nline3")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('o', editor)
+        myFixture.type("added")
+        HelixEscapeHandler.handleEscape(editor)
+        editor.document.text shouldBe "line1\nadded\nline2\nline3"
+        HelixInsertTracker.lastInsertedText shouldBe "added"
+
+        // Repeat '.' on line3
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.text.indexOf("line3"))
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text shouldBe "line1\nadded\nline2\nline3\nadded"
+
+        // Single undo reverts both opened line and inserted text
+        HelixKeyHandler.handleKey('u', editor)
+        editor.document.text shouldBe "line1\nadded\nline2\nline3"
+
+        // Test 'O' (open above) + '.'
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('O', editor)
+        myFixture.type("top")
+        HelixEscapeHandler.handleEscape(editor)
+        editor.document.text shouldBe "top\nline1\nadded\nline2\nline3"
+
+        editor.caretModel.primaryCaret.moveToOffset(editor.document.text.indexOf("line2"))
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text shouldBe "top\nline1\nadded\ntop\nline2\nline3"
+    }
+
+    fun testRepeatLastInsertOpenLineMultiCaret() {
+        myFixture.configureByText("test.txt", "one\ntwo")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(4))
+
+        HelixKeyHandler.handleKey('o', editor)
+        myFixture.type("sub")
+        HelixEscapeHandler.handleEscape(editor)
+        editor.document.text shouldBe "one\nsub\ntwo\nsub"
+
+        // Re-select "one" and "two" with 2 carets and repeat '.'
+        editor.caretModel.removeSecondaryCarets()
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        editor.caretModel.addCaret(editor.offsetToVisualPosition(editor.document.text.indexOf("two")))
+        HelixKeyHandler.handleKey('.', editor)
+        editor.document.text shouldBe "one\nsub\nsub\ntwo\nsub\nsub"
+    }
+
+    fun testPasteWithCount() {
+        myFixture.configureByText("test.txt", "ab")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(0)
+
+        // Yank 'a'
+        HelixKeyHandler.handleKey('y', editor)
+
+        // 3p pastes "aaa" after 'a'
+        HelixKeyHandler.handleKey('3', editor)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "aaaab"
+
+        // 2P pastes "aa" before 'b'
+        val bOffset = editor.document.text.indexOf('b')
+        editor.caretModel.primaryCaret.moveToOffset(bOffset)
+        HelixKeyHandler.handleKey('2', editor)
+        HelixKeyHandler.handleKey('P', editor)
+        editor.document.text shouldBe "aaaaaab"
     }
 }

@@ -12,6 +12,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.colors.EditorColors
 import com.intellij.openapi.editor.event.CaretEvent
 import com.intellij.openapi.editor.event.CaretListener
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.event.SelectionEvent
 import com.intellij.openapi.editor.event.SelectionListener
 import com.intellij.openapi.util.Key
@@ -68,17 +70,28 @@ object HelixStateManager {
             override fun caretAdded(event: CaretEvent) {
                 if (hostEditor.isDisposed) return
                 val s = get(hostEditor) ?: return
+                clearPasteSessionIfExternal(s)
                 updateCursor(hostEditor, s.mode)
             }
 
             override fun caretRemoved(event: CaretEvent) {
                 if (hostEditor.isDisposed) return
                 val s = get(hostEditor) ?: return
+                clearPasteSessionIfExternal(s)
                 updateCursor(hostEditor, s.mode)
             }
 
             override fun caretPositionChanged(event: CaretEvent) {
+                if (hostEditor.isDisposed) return
+                get(hostEditor)?.let { clearPasteSessionIfExternal(it) }
                 refreshPrimaryHighlightIfNeeded(hostEditor)
+                refreshCursorColumnIfNeeded(hostEditor)
+            }
+        }
+        val documentListener = object : DocumentListener {
+            override fun documentChanged(event: DocumentEvent) {
+                if (hostEditor.isDisposed) return
+                get(hostEditor)?.let { clearPasteSessionIfExternal(it) }
             }
         }
         val selectionListener = object : SelectionListener {
@@ -86,13 +99,19 @@ object HelixStateManager {
                 refreshPrimaryHighlightIfNeeded(hostEditor)
             }
         }
-        val disposable = hostEditor as? Disposable
+        val disposable: Disposable? = (hostEditor as? Disposable)
+            ?: hostEditor.project
+            ?: ApplicationManager.getApplication()
         if (disposable != null) {
             hostEditor.caretModel.addCaretListener(caretListener, disposable)
+            hostEditor.document.addDocumentListener(documentListener, disposable)
             hostEditor.selectionModel.addSelectionListener(selectionListener, disposable)
-        } else {
-            hostEditor.caretModel.addCaretListener(caretListener)
-            hostEditor.selectionModel.addSelectionListener(selectionListener)
+        }
+    }
+
+    private fun clearPasteSessionIfExternal(state: HelixEditorState) {
+        if (!state.isApplyingPasteMutation) {
+            state.clearPasteSession()
         }
     }
 
@@ -103,6 +122,15 @@ object HelixStateManager {
             HelixPrimarySelectionHighlighter.hasActiveHighlight(hostEditor)
         ) {
             HelixPrimarySelectionHighlighter.update(hostEditor, s.mode)
+        }
+    }
+
+    private fun refreshCursorColumnIfNeeded(hostEditor: Editor) {
+        if (hostEditor.isDisposed) return
+        if (HelixEffectiveSettings.getEffectiveCursorcolumn(hostEditor.project) == true ||
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.hasActiveHighlight(hostEditor)
+        ) {
+            jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(hostEditor)
         }
     }
 
@@ -153,6 +181,7 @@ object HelixStateManager {
         applyCaretVisualAttributes(hostEditor, tintColor, visualShape, thickness)
         updateCursorColor(hostEditor, mode)
         HelixPrimarySelectionHighlighter.update(hostEditor, mode)
+        jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(hostEditor)
         HelixLineNumberManager.applyLineNumbers(hostEditor, mode)
         if (!hostEditor.isDisposed) {
             hostEditor.contentComponent.repaint()

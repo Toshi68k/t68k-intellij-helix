@@ -110,6 +110,7 @@ object HelixEffectiveSettings {
         clearSessionOverrides()
         clearTomlOverrides()
         clearAllProjectOverrides()
+        HelixEditorOptions.BufferlineOptionDef.syncForProject(null)
     }
 
     fun isOverridden(key: String, project: Project? = null): Boolean = getOverride(key, project) != null
@@ -162,8 +163,24 @@ object HelixEffectiveSettings {
             "whitespace.render" -> getEffectiveWhitespaceRender(project)
             "indent-guides.render" -> getEffectiveIndentGuides(project)
             "escape-mode" -> getEffectiveEscapeMode(project)
+            "insert-final-newline" -> getEffectiveInsertFinalNewline(project)
+            "trim-trailing-whitespace" -> getEffectiveTrimTrailingWhitespace(project)
+            "text-width" -> getEffectiveTextWidth(project)
+            "cursorcolumn" -> getEffectiveCursorcolumn(project)
+            "bufferline" -> getEffectiveBufferline(project)
             else -> null
         }
+    }
+
+    fun getEffectiveSourceLabel(key: String, project: Project? = null): String {
+        val norm = HelixEditorOptions.normalizeKey(key)
+        val canonicalKey = HelixEditorOptions.findDefinition(norm)?.key ?: norm
+        if (sessionOverrides.containsKey(canonicalKey)) return ":set-option"
+        if (project != null && projectTomlOverrides[getProjectKey(project)]?.containsKey(canonicalKey) == true) {
+            return "Project .helix/intellij.toml"
+        }
+        if (tomlOverrides.containsKey(canonicalKey)) return "Global intellij.toml"
+        return "Settings UI / Default"
     }
 
     // Effective settings accessors with optional project scope
@@ -184,6 +201,12 @@ object HelixEffectiveSettings {
         sessionOverrides["cursor-tint"]?.let { if (it is Boolean) return it }
         getOverride("cursor-tint", project)?.value?.let { if (it is Boolean) return it }
         return HelixSettings.instance.cursorTint
+    }
+
+    fun getGitBlameLine(project: Project? = null): Boolean {
+        sessionOverrides["git-blame-line"]?.let { if (it is Boolean) return it }
+        getOverride("git-blame-line", project)?.value?.let { if (it is Boolean) return it }
+        return HelixSettings.instance.gitBlameLine
     }
 
     fun getEffectiveCursorShapeNormal(project: Project? = null): HelixCursorShape {
@@ -265,11 +288,42 @@ object HelixEffectiveSettings {
         return HelixSettings.instance.escapeMode
     }
 
+    fun getEffectiveInsertFinalNewline(project: Project? = null): Boolean? {
+        sessionOverrides["insert-final-newline"]?.let { if (it is Boolean) return it }
+        getOverride("insert-final-newline", project)?.value?.let { if (it is Boolean) return it }
+        return null
+    }
+
+    fun getEffectiveTrimTrailingWhitespace(project: Project? = null): Boolean? {
+        sessionOverrides["trim-trailing-whitespace"]?.let { if (it is Boolean) return it }
+        getOverride("trim-trailing-whitespace", project)?.value?.let { if (it is Boolean) return it }
+        return null
+    }
+
+    fun getEffectiveTextWidth(project: Project? = null): Int? {
+        sessionOverrides["text-width"]?.let { if (it is Int) return it }
+        getOverride("text-width", project)?.value?.let { if (it is Int) return it }
+        return null
+    }
+
+    fun getEffectiveCursorcolumn(project: Project? = null): Boolean? {
+        sessionOverrides["cursorcolumn"]?.let { if (it is Boolean) return it }
+        getOverride("cursorcolumn", project)?.value?.let { if (it is Boolean) return it }
+        return null
+    }
+
+    fun getEffectiveBufferline(project: Project? = null): String? {
+        sessionOverrides["bufferline"]?.let { if (it is String) return it }
+        getOverride("bufferline", project)?.value?.let { if (it is String) return it }
+        return null
+    }
+
     // Properties for global/default queries
 
     val lineNumberMode: HelixLineNumberMode get() = getEffectiveLineNumberMode(null)
     val colorModes: Boolean get() = getEffectiveColorModes(null)
     val cursorTint: Boolean get() = getEffectiveCursorTint(null)
+    val gitBlameLine: Boolean get() = getGitBlameLine(null)
     val cursorShapeNormal: HelixCursorShape get() = getEffectiveCursorShapeNormal(null)
     val cursorShapeInsert: HelixCursorShape get() = getEffectiveCursorShapeInsert(null)
     val cursorShapeSelect: HelixCursorShape get() = getEffectiveCursorShapeSelect(null)
@@ -278,6 +332,10 @@ object HelixEffectiveSettings {
     val jumpLabelAlphabet: String get() = getEffectiveJumpLabelAlphabet(null)
     val scrolloff: Int? get() = getEffectiveScrolloff(null)
     val escapeMode: HelixEscapeMode get() = getEffectiveEscapeMode(null)
+
+    fun applyBufferline(project: Project? = null) {
+        HelixEditorOptions.BufferlineOptionDef.syncForProject(project)
+    }
 
     fun applyAllToEditor(editor: Editor) {
         if (editor.isDisposed) return
@@ -288,9 +346,12 @@ object HelixEffectiveSettings {
         if (activeRulers.isNotEmpty()) {
             editor.settings.setSoftMargins(activeRulers)
         }
+        getEffectiveTextWidth(project)?.let { editor.settings.setRightMargin(it) }
         getEffectiveIndentGuides(project)?.let { editor.settings.isIndentGuidesShown = it }
         getEffectiveSoftWrap(project)?.let { editor.settings.isUseSoftWraps = it }
         getEffectiveWhitespaceRender(project)?.let { editor.settings.isWhitespacesShown = it }
+        jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(editor)
+        applyBufferline(project)
         val state = HelixStateManager.get(editor)
         if (state != null) {
             HelixStateManager.updateCursor(editor, state.mode)
@@ -299,6 +360,7 @@ object HelixEffectiveSettings {
 
     fun applyAllToProjectEditors(project: Project) {
         if (project.isDisposed) return
+        applyBufferline(project)
         EditorFactory.getInstance().allEditors.forEach { editor ->
             if (editor.project == project && HelixEditorEligibility.isActive(editor)) {
                 applyAllToEditor(editor)

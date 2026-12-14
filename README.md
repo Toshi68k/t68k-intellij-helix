@@ -259,6 +259,7 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `Ctrl+i`    | `HelixJumpForward`   | Jump forward in the jump list (supports count)                        |
 | `Ctrl+s`    | `HelixSaveJump`      | Save current selection to the jump list manually (Normal/Select mode) |
 | `space + j` | `HelixJumplistPopup` | Open interactive jumplist picker popup                                |
+| `space + U` | `HelixUndotreePopup` | Open interactive undo timeline & inline diff preview                  |
 
 ### Selection Manipulation
 
@@ -272,8 +273,8 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 | `Alt+_`      | Merge contiguous (touching) or overlapping selections into single spans (`merge_consecutive_selections`)                  |
 | `Alt+-`      | Merge all active selections from earliest to latest into a single selection (`merge_all_selections`)                      |
 | `Alt+J`      | Join lines inside selection and select the joined space (`join_selections_space`)                                         |
-| `Alt+)`      | Rotate text contents forward between multi-carets without moving caret positions (`rotate_selections_contents_forward`)   |
-| `Alt+(`      | Rotate text contents backward between multi-carets without moving caret positions (`rotate_selections_contents_backward`) |
+| `Alt+)`      | Rotate text contents forward between multi-carets without moving caret positions (`rotate_selection_contents_forward`)    |
+| `Alt+(`      | Rotate text contents backward between multi-carets without moving caret positions (`rotate_selection_contents_backward`)  |
 | `C`          | Copy selection to next fitting line, skipping blank or too-short lines (duplicate selection and add caret below)          |
 | `Alt+C`      | Copy selection to previous fitting line, skipping blank or too-short lines (duplicate selection and add caret above)      |
 | `gW`         | Sticky multi-caret mode: drop/toggle carets on visible words via jump badges (`add_caret_to_word`, until `Esc`)           |
@@ -317,41 +318,42 @@ them $N$ times. Active pending counts are shown in the status bar widget (e.g. `
 
 ### Actions on Selection
 
-| Key                           | Description                                                                                                                                                                                   |
-|-------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `d`                           | Delete active selection & copy to clipboard                                                                                                                                                   |
-| `Alt+d`                       | Delete active selection without copying to clipboard (`delete_selection_noyank`)                                                                                                              |
-| `c`                           | Delete active selection, copy to clipboard, and enter `Insert` mode                                                                                                                           |
-| `Alt+c`                       | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)                                                                                     |
-| `y`                           | Yank (copy) active selection to clipboard / register                                                                                                                                          |
-| `p`                           | Paste clipboard / register after selection or caret (piece-wise when multi-caret count matches)                                                                                               |
-| `P`                           | Paste clipboard / register before selection or caret (piece-wise when multi-caret count matches)                                                                                              |
-| `"` `<reg>`                   | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                                   |
-| `r<char>`                     | Replace each selected character (or character under cursor) with `<char>`                                                                                                                     |
-| `R`                           | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                                |
-| `J`                           | Join lines inside selection, or join current line with line below                                                                                                                             |
-| `.`                           | Repeat last insert sequence across all active carets (`repeat_last_insert`)                                                                                                                   |
-| `i`                           | Enter `Insert` mode at start of selection                                                                                                                                                     |
-| `a`                           | Enter `Insert` mode after caret / selection                                                                                                                                                   |
-| `I`                           | Enter `Insert` mode at line start (first non-blank)                                                                                                                                           |
-| `A`                           | Enter `Insert` mode at line end                                                                                                                                                               |
-| `o`                           | Insert new line below (`EditorStartNewLine`) and enter `Insert` mode                                                                                                                          |
-| `O`                           | Insert new line above (`EditorStartNewLineBefore`) and enter `Insert` mode                                                                                                                    |
-| `u`                           | Undo (`$Undo`)                                                                                                                                                                                |
-| `U`                           | Redo (`$Redo`)                                                                                                                                                                                |
-| `Alt+u`                       | Move backward in history (`earlier`, `$Undo`)                                                                                                                                                 |
-| `Alt+U`                       | Move forward in history (`later`, `$Redo`)                                                                                                                                                    |
-| `Q`                           | Start / stop recording modal Helix keystrokes into `@` (or `"<reg>Q` for `"a`–`"z`, `"A`–`"Z` to append); reverts to IntelliJ `StartStopMacroRecording` in **IDE ActionMacros (Legacy)** mode |
-| `q`                           | Replay recorded Helix macro from `@` (or `"<reg>q`, supports `[count]`); falls back to IntelliJ `PlaybackLastMacro` when the target register has no Helix macro                               |
-| `Ctrl+s` *(in `Insert` mode)* | Commit undo checkpoint (`commit-undo-checkpoint`)                                                                                                                                             |
-| `=`                           | Reformat code (`ReformatCode`)                                                                                                                                                                |
-| `>` / `<`                     | Indent / Unindent selection                                                                                                                                                                   |
-| `~`                           | Switch case of selection (`switch_case`)                                                                                                                                                      |
-| `` ` ``                       | Switch selection to lowercase (`switch_to_lowercase`)                                                                                                                                         |
-| `Alt+` ``                     | Switch selection to uppercase (`switch_to_uppercase`)                                                                                                                                         |
-| `Ctrl+a`                      | Increment integer under cursor or within selection (`increment`, supports `[count]`)                                                                                                          |
-| `Ctrl+x`                      | Decrement integer under cursor or within selection (`decrement`, supports `[count]`)                                                                                                          |
-| `Escape`                      | Return to `Normal` mode / clear prompts & pending chords (preserves selections & carets by default like stock Helix; `;` / `,` clear them, or configure **Escape Key Behavior**)              |
+| Key                                 | Description                                                                                                                                                                                   |
+|-------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `d`                                 | Delete active selection & copy to clipboard                                                                                                                                                   |
+| `Alt+d`                             | Delete active selection without copying to clipboard (`delete_selection_noyank`)                                                                                                              |
+| `c`                                 | Delete active selection, copy to clipboard, and enter `Insert` mode                                                                                                                           |
+| `Alt+c`                             | Delete active selection without copying to clipboard, and enter `Insert` mode (`change_selection_noyank`)                                                                                     |
+| `y`                                 | Yank (copy) active selection to clipboard / register                                                                                                                                          |
+| `p`                                 | Paste clipboard / register after selection or caret (`[count]p` repeats, piece-wise when multi-caret count matches)                                                                           |
+| `P`                                 | Paste clipboard / register before selection or caret (`[count]P` repeats, piece-wise when multi-caret count matches)                                                                          |
+| `Ctrl+p` / `Ctrl+n` *(after paste)* | Cycle the just-pasted or replaced span through older / newer entries from the yank history ring (`paste_history_prev` / `paste_history_next`)                                                 |
+| `"` `<reg>`                         | Select a register for subsequent yank, delete, or paste (`select_register`)                                                                                                                   |
+| `r<char>`                           | Replace each selected character (or character under cursor) with `<char>`                                                                                                                     |
+| `R`                                 | Replace selection (or character under cursor) with clipboard / register (piece-wise supported)                                                                                                |
+| `J`                                 | Join lines inside selection, or join current line with line below                                                                                                                             |
+| `.`                                 | Repeat last insert across all active carets, including net edits (`Backspace`, `Enter`, `Ctrl+w`, completions, live templates) and `o`/`O` new-line prefixes (`repeat_last_insert`)           |
+| `i`                                 | Enter `Insert` mode at start of selection                                                                                                                                                     |
+| `a`                                 | Enter `Insert` mode after caret / selection                                                                                                                                                   |
+| `I`                                 | Enter `Insert` mode at line start (first non-blank)                                                                                                                                           |
+| `A`                                 | Enter `Insert` mode at line end                                                                                                                                                               |
+| `o`                                 | Insert new line below (`EditorStartNewLine`) and enter `Insert` mode                                                                                                                          |
+| `O`                                 | Insert new line above (`EditorStartNewLineBefore`) and enter `Insert` mode                                                                                                                    |
+| `u`                                 | Undo (`$Undo`)                                                                                                                                                                                |
+| `U`                                 | Redo (`$Redo`)                                                                                                                                                                                |
+| `Alt+u`                             | Move backward in history (`earlier`, `$Undo`)                                                                                                                                                 |
+| `Alt+U`                             | Move forward in history (`later`, `$Redo`)                                                                                                                                                    |
+| `Q`                                 | Start / stop recording modal Helix keystrokes into `@` (or `"<reg>Q` for `"a`–`"z`, `"A`–`"Z` to append); reverts to IntelliJ `StartStopMacroRecording` in **IDE ActionMacros (Legacy)** mode |
+| `q`                                 | Replay recorded Helix macro from `@` (or `"<reg>q`, supports `[count]`); falls back to IntelliJ `PlaybackLastMacro` when the target register has no Helix macro                               |
+| `Ctrl+s` *(in `Insert` mode)*       | Commit undo checkpoint (`commit-undo-checkpoint`)                                                                                                                                             |
+| `=`                                 | Reformat code (`ReformatCode`)                                                                                                                                                                |
+| `>` / `<`                           | Indent / Unindent selection                                                                                                                                                                   |
+| `~`                                 | Switch case of selection (`switch_case`)                                                                                                                                                      |
+| `` ` ``                             | Switch selection to lowercase (`switch_to_lowercase`)                                                                                                                                         |
+| `Alt+` ``                           | Switch selection to uppercase (`switch_to_uppercase`)                                                                                                                                         |
+| `Ctrl+a`                            | Increment integer under cursor or within selection (`increment`, supports `[count]`)                                                                                                          |
+| `Ctrl+x`                            | Decrement integer under cursor or within selection (`decrement`, supports `[count]`)                                                                                                          |
+| `Escape`                            | Return to `Normal` mode / clear prompts & pending chords (preserves selections & carets by default like stock Helix; `;` / `,` clear them, or configure **Escape Key Behavior**)              |
 
 ### Registers & Multi-Caret Piece-Wise Pasting
 
@@ -374,6 +376,15 @@ Helix Keymap provides a full modal register subsystem with authentic multi-caret
 - **Live Register Preview in Which-Key**: Pressing `"` in Normal/Select mode or `Ctrl+r` in Insert mode pops up
   a live Which-Key overlay showing real-time snippets (`[L]`, `[N sel]`, single-line flattened text up to 36 chars)
   for all populated registers, eliminating guesswork before striking a key.
+- **Yank History Ring & Post-Paste Cycling (`space + "` / `:yank-history` / `Ctrl+p` & `Ctrl+n`)**:
+  Recent yanks are stored in a session history ring across open files (default 50 entries, preserving linewise
+  markers, source filenames, and multi-caret piece lists; optional local persistence across IDE restarts can be
+  enabled in Settings with JetBrains Settings Sync roaming disabled; sensitive files such as `.env` / private keys,
+  common token/password patterns, and entries over 64 KB still yank into `"` / `"0` normally but are excluded from
+  the history ring). Open the fuzzy preview picker via `space + "` or `:yank-history` (`Enter` to paste after,
+  `Alt+P` before, `Alt+R` replace, `Ctrl+y` copy, `Ctrl+d` delete), or press `Ctrl+p` / `Ctrl+n` immediately after
+  `p`, `P`, `R`, `space + p/P/R`, or picking from `:yank-history` to swap the pasted span in place across single or
+  multiple carets.
 - **Piece-wise Multi-Caret Pasting**: When yanking $N$ selections (e.g. across 3 carets), Helix records each selection
   as an individual piece. When pasting into $N$ carets (`p`, `P`, `R`), each caret in document order receives its
   corresponding piece (`pieces[i]`). If caret counts differ, it cleanly falls back to pasting the full concatenated
@@ -419,13 +430,13 @@ and [Helix Textobjects](https://docs.helix-editor.com/textobjects.html):
 
 #### Textobjects Supported
 
-- **`w`** &rarr; Word (`miw` selects inner word; `maw` selects word + trailing or leading whitespace)
-- **`W`** &rarr; WORD (`miW` selects non-whitespace token; `maW` selects token + whitespace)
+- **`w`** &rarr; Word (`miw` selects inner word; `maw` selects word + trailing or leading whitespace; on whitespace, both select only the single whitespace character under the cursor)
+- **`W`** &rarr; WORD (`miW` selects non-whitespace token; `maW` selects token + whitespace; on whitespace, both select only the single whitespace character under the cursor)
 - **`p`** &rarr; Paragraph (`mip` selects paragraph lines; `map` includes blank lines)
 - **`i`** &rarr; Indentation block (`mii` / `mai` selects all lines indented at the same or deeper level)
 - **`e`** &rarr; Entire buffer (`mie` / `mae` selects the entire document)
-- **Delimiters**: `(`, `[`, `{`, `<`, `"`, `'`, `` ` `` (e.g. `mi(` selects inside parens; `ma(` includes parens)
-- **`m`** &rarr; Closest enclosing pair / quote (`mim` inside closest pair; `mam` around closest pair)
+- **Delimiters**: `(`, `[`, `{`, `<`, `"`, `'`, `` ` `` (e.g. `mi(` selects inside parens; `ma(` includes parens; prefix with a count such as `2ma(` / `2mi{` to expand to outer pairs)
+- **`m`** &rarr; Closest enclosing pair / quote (`mim` inside closest pair; `mam` around closest pair; supports `[count]` for nested brackets)
 - **`a`** &rarr; Argument / parameter (`mia` inside parameter; `maa` includes delimiter/comma)
 - **`f`** &rarr; Function / method (PSI-aware; falls back to enclosing `{...}`)
 - **`t`** &rarr; Type / class (PSI-aware; falls back to enclosing `{...}`)
@@ -545,6 +556,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + B`               | `recent_locations`                         | `RecentLocations`                            | Open recent visited and edited locations picker        |
 | `space + /`               | `global_search`                            | `FindInPath`                                 | Live project-wide text search (live grep) with preview |
 | `space + j`               | `jumplist_picker`                          | —                                            | Open interactive jumplist picker popup                 |
+| `space + U`               | `undotree`                                 | —                                            | Open keyboard undo timeline & inline diff preview (`LocalHistory` + `UndoManager`) |
 | `space + e`               | `file_explorer`                            | `ActivateProjectToolWindow`                  | Open / toggle project file explorer tool window        |
 | `space + E` / `space + .` | `file_explorer_buffer`                     | `SelectInProjectView`                        | Reveal active buffer file in project explorer tree     |
 | `space + g`               | `changed_file_picker`                      | `ActivateVersionControlToolWindow`           | Open / toggle Git version control changes window       |
@@ -571,6 +583,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + G`               | `dap`                                      | —                                            | Open interactive Debug (DAP) submenu                   |
 | `space + 1..5`            | `harpoon_jump_1..5`                        | —                                            | Jump directly to Harpoon quick slot 1–5                |
 | `space + H`               | `harpoon_menu`                             | —                                            | Open interactive Harpoon / Quick slots submenu         |
+| `space + "`               | `yank_history`                             | `jp.titze.intellij.helix.yankHistoryPicker`  | Open yank history ring picker with multi-caret preview            |
 | `space + '`               | `last_picker`                              | —                                            | Re-open last active space picker                       |
 | `space + ?`               | `command_palette`                          | `GotoAction`                                 | Action / command palette picker                        |
 
@@ -646,7 +659,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 #### Version Control & Git (`space + v`)
 
 | Key Stroke    | Helix Command       | Target Action                      | Description                                            |
-|:--------------|:--------------------|:-----------------------------------|:-------------------------------------------------------|
+|---------------|---------------------|------------------------------------|--------------------------------------------------------|
 | `space + v r` | `vcs_rollback_hunk` | `Vcs.RollbackChangedLines`         | Rollback / revert VCS change hunk under caret          |
 | `space + v d` | `vcs_diff`          | `Compare.SameVersion`              | Show diff for active file / selection                  |
 | `space + v h` | `vcs_file_history`  | `Vcs.ShowTabbedFileHistory`        | Show Git/VCS file history                              |
@@ -658,6 +671,8 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + v P` | `vcs_pull`          | `Vcs.UpdateProject`                | Pull / update project from remote                      |
 | `space + v l` | `vcs_log`           | `Vcs.Show.Log`                     | Open VCS / Git log window                              |
 | `space + v B` | `vcs_branches`      | `Git.Branches`                     | Open Git branches popup                                |
+| `space + v v` | `vcs_preview_hunk`  | —                                  | Preview VCS change hunk in a floating diff card        |
+| `space + v a` | `vcs_stage_hunk`    | —                                  | Stage or unstage VCS change hunk in the Git index      |
 | `space + v ?` | `vcs_menu`          | `Vcs.QuickListPopupAction`         | Open IntelliJ VCS operations quick popup               |
 
 #### Unimpaired Navigation (`[` / `]`)
@@ -699,7 +714,10 @@ Press `:` in Normal mode to open the interactive **Helix Command Picker**, style
 live fuzzy suggestions, and keyboard navigation (<kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Tab</kbd> to complete a command and enter
 its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 
-- `:w` / `:write` &rarr; Save all files (`SaveAll`)
+- `:w [path]` / `:write [path]` / `:w!` &rarr; Save all files (`SaveAll`), or write the active buffer to `<path>` (creating parent directories, prompting before overwrite unless `:w!`)
+- `:mv <newNameOrPath>` / `:mv!` &rarr; Rename or move the current file (refactoring project references where applicable; `:mv!` overwrites existing target)
+- `:rm [path]` / `:rm!` &rarr; Delete the active buffer's file or `<path>` using IDE Safe Delete / confirmation (`:rm!` skips prompt)
+- `:mkdir <dir>` &rarr; Create a directory (and any missing parents) relative to `:cd` working directory
 - `:update` / `:u` &rarr; Save all modified files (`SaveAll`)
 - `:q` / `:quit` &rarr; Close active tab (`CloseContent`)
 - `:wq` / `:x` / `:exit` / `:xit` &rarr; Save all and close active tab
@@ -750,9 +768,13 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:goto-next-entry` / `:next-entry` &rarr; Jump to next entry in list/table/array/map (`]e`)
 - `:move-line-up` &rarr; Move active line or selection up (`MoveLineUp`)
 - `:move-line-down` &rarr; Move active line or selection down (`MoveLineDown`)
-- `:earlier` / `:undo-earlier` &rarr; Move backward in history (`Alt+u`)
-- `:later` / `:redo-later` &rarr; Move forward in history (`Alt+U`)
+- `:earlier [time|count]` / `:undo-earlier [time|count]` &rarr; Move backward in history (`Alt+u`, or e.g. `:earlier 5m`, `:earlier 3`)
+- `:later [time|count]` / `:redo-later [time|count]` &rarr; Move forward in history (`Alt+U`, or e.g. `:later 5m`, `:later 3`)
+- `:undotree` / `:undo-tree` / `:undo-timeline` &rarr; Open keyboard undo timeline & inline diff preview (`space + U`)
 - `:reload` / `:e!` &rarr; Reload file from disk (`SynchronizeCurrentFile`)
+- `:reload-all` / `:rla` &rarr; Synchronize / reload all buffers from disk
+- `:write-quit-all` / `:wqa` / `:xa` (and `!` aliases `:q!`, `:qa!`, `:wq!`, `:wqa!`) &rarr; Save all modified files and close all tabs
+- `:character-info` / `:char` &rarr; Show Unicode codepoint and UTF-8 bytes for the character at the caret
 - `:open` / `:edit` / `:e [file]` / `:file-picker` &rarr; Open fuzzy file picker (`GotoFile`) or open file by path
 - `:file-picker-in-current-directory` &rarr; Open fuzzy file picker in current buffer's directory
 - `:buffer` / `:b` &rarr; Open Helix buffer picker (supports `Ctrl+d` in-picker closing, or legacy `RecentFiles`)
@@ -776,6 +798,7 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:set-option <key> <value>` / `:set <key> <value>` (or `:set <key>=<value>`) &rarr; Set runtime or editor option
   (`soft-wrap.enable`, `inlay-hints.enable`, `whitespace.render`, `line-number`, `sticky-context`, `breadcrumbs.enable`,
   `search-ui`, `line-nav`, `scratch-mode`, `buffer-picker`, `diagnostics-picker`, `color-modes`, `cursor-tint`)
+- `:get-option <key>` / `:get <key>` &rarr; Inspect effective `[editor]` option value and its provenance source
 - `:toggle-option <key> [val1 val2 ...]` / `:toggle <key> [val1 val2 ...]` &rarr; Toggle runtime or editor option on/off,
   or cycle through space-separated values (e.g. `:toggle line-number relative absolute`, `:toggle whitespace.render all none`)
 - `:toggle-color-modes` / `:color-modes` &rarr; Toggle mode-colored status pill (`color-modes = true|false`)
@@ -799,6 +822,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
   (also `:set-option diagnostics-picker helix|ide` or `:set-diagnostics-picker-helix` / `:set-diagnostics-picker-ide`)
 - `:jumps` &rarr; Open interactive jumplist picker
 - `:reg` / `:registers` &rarr; Open interactive registers picker popup
+- `:yank-history` / `:yh` / `:yanks` &rarr; Open yank history ring picker with multi-line & multi-caret preview (`space + "`)
+- `:clear-yank-history` &rarr; Clear all entries from the yank history ring
 - `:increment` / `:inc` &rarr; Increment integer under cursor or within selection (`Ctrl+a`)
 - `:decrement` / `:dec` &rarr; Decrement integer under cursor or within selection (`Ctrl+x`)
 - `:trim-selections` / `:trim_selections` &rarr; Trim whitespace from selections (`_`)
@@ -826,7 +851,11 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:select-semantic-in-function` / `:select-semantic-in-class` &rarr; Place multi-carets on semantic references restricted to the enclosing function (`select_semantic_occurrences_in_function`) or class (`select_semantic_occurrences_in_class`)
 - `:yank-diagnostic` / `:yank-diag` &rarr; Copy error/warning under cursor to clipboard and active register
 - `:reset-diff-change` / `:diffget` / `:diffg` / `:rollback-hunk` / `:revert-hunk` &rarr; Revert VCS hunk under cursor (`Vcs.RollbackChangedLines`, `space + v r`)
-- `:reflow` / `:reflow-paragraph` &rarr; Hard-wrap selected lines or comments to editor column margin (`FillParagraph`)
+- `:hunk-preview` / `:vcs-preview-hunk` / `:preview-hunk` &rarr; Preview VCS hunk under cursor in a floating diff card (`space + v v`)
+- `:stage-hunk` / `:vcs-stage-hunk` / `:unstage-hunk` &rarr; Stage or unstage VCS hunk under cursor in the Git index (`space + v a`)
+- `:toggle-git-blame-line` / `:git-blame-line` &rarr; Toggle end-of-line ghost Git blame lens on the active line
+- `:yank-blame-commit` / `:blame-yank` &rarr; Yank commit SHA and summary for the current line's Git blame
+- `:reflow [width]` / `:reflow-paragraph [width]` &rarr; Hard-wrap selected lines or enclosing paragraph (preserving comment prefixes) to `text-width` or explicit `[width]`, or delegate to IDE `FillParagraph` when unset
 - `:clear-register [reg]` &rarr; Clear specific named register or all registers (`HelixRegisterManager.clear`)
 - `:copy-path` / `:copy-absolute-path` &rarr; Copy absolute file path to clipboard (`CopyAbsolutePath`)
 - `:copy-relative-path` &rarr; Copy content root relative file path to clipboard (`CopyContentRootPath`)
@@ -843,6 +872,7 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:macros` / `:macro` &rarr; Open interactive macros picker popup to preview, filter, run, or copy recorded Helix/IDE macros as TOML `@macro` bindings (`Alt+C` / `Ctrl+Shift+C`)
 - `:add-caret-word` / `:goto-subword` / `:add-caret-subword` / `:add-caret-line-start` / `:add-caret-line-end` &rarr; Jump or drop sticky multi-carets across words, CamelCase/snake_case subwords, line starts, or line ends (press `Tab` / `Shift+Tab` inside `gw`/`gW` to cycle target modes)
 - `:sort` / `:sort -r` / `:sort -n` / `:sort -rn` &rarr; Sort selection contents across carets in multi-caret mode, or sort selected lines / whole buffer alphabetically or numerically
+- `:rsort` &rarr; Sort selections in reverse order (alias for `:sort -r`)
 - `:sort-lines` / `:sort-lines -r` / `:sort-lines -n` / `:sort-lines -rn` &rarr; Sort selected lines or whole buffer alphabetically or numerically (even when multiple carets are active)
 - `:case-camel` / `:case-snake` / `:case-kebab` / `:case-pascal` / `:case-screaming` &rarr; Zero-fork identifier case conversion across all active selections or identifiers under carets (`camelCase`, `snake_case`, `kebab-case`, `PascalCase`, `SCREAMING_SNAKE_CASE`)
 - `:cycle-quotes` / `:toggle-quotes` &rarr; Cycle innermost enclosing quotes (`'` &rarr; `"` &rarr; `` ` ``) across all carets in one undoable edit (`mq`)
@@ -991,6 +1021,11 @@ Organized into 3 dedicated tabs for core editor preferences:
   - **Scratch Window Splits** *(default: Interactive)*: Configure whether `<C-w>ns` / `<C-w>nv` prompts for file
     language (`NewScratchFile`) or opens an instant plain-text buffer (`NewScratchBuffer`).
   - **Jump List Capacity**: Set maximum recorded jump entries (10–1000).
+  - **Yank History & Paste Cycling**: Set yank history capacity (10–200, default: 50), optionally record
+    non-black-hole deletes/changes (`d`/`c`) into the history ring, toggle exclusion of sensitive files (`.env`,
+    private keys, credentials) and secret patterns (default: on), toggle local persistence across IDE restarts
+    (default: off; never synced via Settings Sync), and toggle post-paste cycling (`Ctrl+p` / `Ctrl+n` after
+    `p`/`P`/`R`/`space + p/P/R`).
 
 ##### Sub-Page 1: Keybindings (Visual Keymap Explorer & Editor)
 Dedicated full-screen configurable under **Helix Keymap &rarr; Keybindings** featuring two tabs:
@@ -1112,10 +1147,14 @@ line-number = "relative"             # "absolute", "relative", "hybrid", "pure-r
 escape-mode = "helix"                # "helix", "progressive", "collapse-and-keep-primary"
 scrolloff = 8                        # Vertical scroll offset lines
 cursorline = true                    # Highlight current caret row
+cursorcolumn = false                 # Highlight current caret column
 color-modes = true                   # Color-code status bar pill by mode
 cursor-tint = true                   # Tint cursor color to mode color
 rulers = [80, 120]                   # Column guides (soft margins)
-bufferline = "multiple"              # "never", "always", "multiple"
+text-width = 100                     # Right margin & default :reflow wrap width
+insert-final-newline = true          # Ensure non-empty files end with \n on save
+trim-trailing-whitespace = true      # Strip trailing spaces/tabs on save
+bufferline = "multiple"              # "never", "always", "multiple" (auto-hide when <= 1 tab)
 jump-label-alphabet = "jfkdlsaurieowpqnvmcxz"
 
 [editor.cursor-shape]
@@ -1139,25 +1178,30 @@ render = true
 
 ##### Supported Options Mapping
 
-| Helix `[editor]` key   | Target in IntelliJ / plugin           | Description                                                                                              |
-|------------------------|---------------------------------------|----------------------------------------------------------------------------------------------------------|
-| `line-number`          | `HelixLineNumberMode`                 | Gutter numbering: `"absolute"`, `"relative"` (hybrid), `"hybrid"`, `"pure-relative"`, `"smart"`, `"off"` |
-| `escape-mode`          | `HelixEscapeMode`                     | Escape behavior in Normal mode: `"helix"` (default), `"progressive"`, `"collapse-and-keep-primary"`      |
-| `scrolloff`            | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
-| `cursorline`           | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
-| `rulers`               | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
-| `color-modes`          | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |
-| `cursor-tint`          | Dynamic caret color                   | Editor caret color matches current mode                                                                  |
-| `cursor-shape.normal`  | `CaretVisualAttributes.Shape`         | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`)                                       |
-| `cursor-shape.insert`  | `CaretVisualAttributes.Shape`         | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`)                                       |
-| `cursor-shape.select`  | `CaretVisualAttributes.Shape`         | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`)                                       |
-| `search.smart-case`    | `HelixSearchManager`                  | Case-insensitive unless query contains uppercase characters                                              |
-| `search.wrap-around`   | `HelixSearchManager`                  | Wrap around buffer boundaries during search                                                              |
-| `soft-wrap.enable`     | `EditorSettings.isUseSoftWraps`       | Enable soft wrapping                                                                                     |
-| `whitespace.render`    | `EditorSettings.isWhitespacesShown`   | Render whitespace characters (`"all"`, `"none"`)                                                         |
-| `indent-guides.render` | `EditorSettings.isIndentGuidesShown`  | Show indentation guide lines                                                                             |
-| `jump-label-alphabet`  | `HelixJumpToWord`                     | Custom character sequence for `gw` word jump badges                                                      |
-| `bufferline`           | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"`)                                                 |
+| Helix `[editor]` key       | Target in IntelliJ / plugin           | Description                                                                                              |
+|----------------------------|---------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `line-number`              | `HelixLineNumberMode`                 | Gutter numbering: `"absolute"`, `"relative"` (hybrid), `"hybrid"`, `"pure-relative"`, `"smart"`, `"off"` |
+| `escape-mode`              | `HelixEscapeMode`                     | Escape behavior in Normal mode: `"helix"` (default), `"progressive"`, `"collapse-and-keep-primary"`      |
+| `scrolloff`                | `EditorSettings.verticalScrollOffset` | Minimal number of visible lines above and below cursor                                                   |
+| `cursorline`               | `EditorSettings.isCaretRowShown`      | Highlight current line                                                                                   |
+| `cursorcolumn`             | `HelixCursorColumnHighlighter`        | Highlight current caret column vertically                                                                |
+| `rulers`                   | `EditorSettings.setSoftMargins`       | List of soft margin column rulers (e.g. `[80, 120]`)                                                     |
+| `text-width`               | `EditorSettings.setRightMargin`       | Right margin column and target wrap width for `:reflow`                                                  |
+| `insert-final-newline`     | Save hook (`HelixSaveListener`)       | Ensure non-empty saved files end with a trailing newline without changing IDE settings                   |
+| `trim-trailing-whitespace` | Save hook (`HelixSaveListener`)       | Strip trailing spaces and tabs from every line on save without changing IDE settings                     |
+| `color-modes`              | Status bar mode pill                  | Mode pill rendered in mode colors (Indigo/Cyan, Green, Purple)                                           |
+| `cursor-tint`              | Dynamic caret color                   | Editor caret color matches current mode                                                                  |
+| `git-blame-line`           | End-of-line ghost blame inlay         | Opt-in (`false` default) subtle `Author • 3d ago • msg` lens on active line                              |
+| `cursor-shape.normal`      | `CaretVisualAttributes.Shape`         | Caret shape in Normal mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `cursor-shape.insert`      | `CaretVisualAttributes.Shape`         | Caret shape in Insert mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `cursor-shape.select`      | `CaretVisualAttributes.Shape`         | Caret shape in Select mode (`block`, `bar`, `underline`, `hidden`)                                       |
+| `search.smart-case`        | `HelixSearchManager`                  | Case-insensitive unless query contains uppercase characters                                              |
+| `search.wrap-around`       | `HelixSearchManager`                  | Wrap around buffer boundaries during search                                                              |
+| `soft-wrap.enable`         | `EditorSettings.isUseSoftWraps`       | Enable soft wrapping                                                                                     |
+| `whitespace.render`        | `EditorSettings.isWhitespacesShown`   | Render whitespace characters (`"all"`, `"none"`)                                                         |
+| `indent-guides.render`     | `EditorSettings.isIndentGuidesShown`  | Show indentation guide lines                                                                             |
+| `jump-label-alphabet`      | `HelixJumpToWord`                     | Custom character sequence for `gw` word jump badges                                                      |
+| `bufferline`               | `UISettings.editorTabPlacement`       | Editor tab display (`"never"`, `"always"`, `"multiple"` to hide tabs when `<= 1` tab is open)            |
 
 ##### Non-Destructive Precedence Hierarchy
 

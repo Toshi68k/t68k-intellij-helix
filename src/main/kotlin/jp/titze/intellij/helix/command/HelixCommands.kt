@@ -3,11 +3,14 @@
 
 package jp.titze.intellij.helix.command
 
+import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixFileOperations
+import jp.titze.intellij.helix.action.HelixReflowActions
 import jp.titze.intellij.helix.action.HelixScratchpadActions
 import jp.titze.intellij.helix.action.HelixShellActions
 import jp.titze.intellij.helix.action.HelixSplitActions
@@ -16,6 +19,7 @@ import jp.titze.intellij.helix.action.ScratchpadSplitDirection
 import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.config.HelixEditorOptions
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
+import jp.titze.intellij.helix.history.HelixTimeUndoService
 import jp.titze.intellij.helix.jumplist.HelixJumpListService
 import jp.titze.intellij.helix.motion.HelixFileNavigation
 import jp.titze.intellij.helix.motion.HelixMotions
@@ -191,6 +195,11 @@ object HelixCommands {
                 HelixActions.sortSelections(editor, reverse = isReverse, numeric = isNumeric)
             }
 
+            "rsort", "reverse-sort" -> {
+                val (_, isNumeric) = parseSortFlags(arg)
+                HelixActions.sortSelections(editor, reverse = true, numeric = isNumeric)
+            }
+
             "sort-lines", "sort_lines" -> {
                 val (isReverse, isNumeric) = parseSortFlags(arg)
                 HelixActions.sortLines(editor, reverse = isReverse, numeric = isNumeric)
@@ -260,6 +269,34 @@ object HelixCommands {
             "semantic_occurrences",
             -> HelixActions.selectSemanticOccurrences(editor, arg)
 
+            "w", "write" -> {
+                if (arg.isEmpty()) {
+                    HelixActionDelegate.executeAction("SaveAll", editor)
+                } else {
+                    HelixFileOperations.writeToPath(editor, arg, force = false)
+                }
+            }
+
+            "w!", "write!" -> {
+                if (arg.isEmpty()) {
+                    HelixActionDelegate.executeAction("SaveAll", editor)
+                } else {
+                    HelixFileOperations.writeToPath(editor, arg, force = true)
+                }
+            }
+
+            "mv" -> HelixFileOperations.moveOrRename(editor, arg, force = false)
+
+            "mv!" -> HelixFileOperations.moveOrRename(editor, arg, force = true)
+
+            "rm" -> HelixFileOperations.removeFile(editor, arg, force = false)
+
+            "rm!" -> HelixFileOperations.removeFile(editor, arg, force = true)
+
+            "mkdir" -> HelixFileOperations.makeDirectory(editor, arg)
+
+            "reflow", "reflow-paragraph", "fill-paragraph" -> HelixReflowActions.reflow(editor, arg)
+
             else -> return false
         }
         return true
@@ -315,9 +352,9 @@ object HelixCommands {
 
             "w", "write" -> HelixActionDelegate.executeAction("SaveAll", editor)
 
-            "q", "quit" -> HelixActionDelegate.executeAction("CloseContent", editor)
+            "q", "q!", "quit", "quit!" -> HelixActionDelegate.executeAction("CloseContent", editor)
 
-            "wq", "x", "exit", "xit" -> {
+            "wq", "wq!", "write-quit!", "x", "exit", "xit" -> {
                 HelixActionDelegate.executeAction("SaveAll", editor)
                 ApplicationManager.getApplication().invokeLater {
                     HelixActionDelegate.executeAction("CloseContent", editor)
@@ -330,7 +367,16 @@ object HelixCommands {
 
             "wa" -> HelixActionDelegate.executeAction("SaveAll", editor)
 
-            "qa" -> HelixActionDelegate.executeAction("CloseAllEditors", editor)
+            "qa", "qa!", "quit-all!" -> HelixActionDelegate.executeAction("CloseAllEditors", editor)
+
+            "wqa", "xa", "wqa!", "xa!", "write-quit-all", "write-quit-all!" -> {
+                HelixActionDelegate.executeAction("SaveAll", editor)
+                ApplicationManager.getApplication().invokeLater {
+                    HelixActionDelegate.executeAction("CloseAllEditors", editor)
+                }
+            }
+
+            "rla", "reload-all", "reload_all" -> HelixActionDelegate.executeAction("Synchronize", editor)
 
             "vsp" -> HelixActionDelegate.executeAction("SplitVertically", editor)
 
@@ -393,12 +439,6 @@ object HelixCommands {
 
             "new-buffer", "new_buffer", "scratch-buffer", "scratch_buffer" -> {
                 HelixSplitActions.openScratch(editor, "NewScratchBuffer")
-            }
-
-            "reflow", "reflow-paragraph", "fill-paragraph" -> {
-                if (HelixEditorEligibility.ensureWritable(editor)) {
-                    HelixActionDelegate.executeAction("FillParagraph", editor)
-                }
             }
 
             "file-explorer-buffer", "file_explorer_buffer" -> {
@@ -584,8 +624,20 @@ object HelixCommands {
             HelixRegisterManager.clear(regChar)
             return true
         }
+        if (baseCmd in listOf("earlier", "undo-earlier") && arg.isNotEmpty()) {
+            HelixTimeUndoService.executeEarlier(editor, arg)
+            return true
+        }
+        if (baseCmd in listOf("later", "redo-later") && arg.isNotEmpty()) {
+            HelixTimeUndoService.executeLater(editor, arg)
+            return true
+        }
         if (baseCmd in listOf("set-option", "set") && arg.isNotEmpty()) {
             executeSetOption(arg, editor)
+            return true
+        }
+        if (baseCmd in listOf("get-option", "get") && arg.isNotEmpty()) {
+            executeGetOption(arg, editor)
             return true
         }
         if (baseCmd in listOf("toggle-option", "toggle") && arg.isNotEmpty()) {
@@ -598,6 +650,48 @@ object HelixCommands {
     private fun executeSetOption(arg: String, editor: Editor): Boolean {
         val (key, value) = parseOptionKeyValue(arg) ?: return false
         return setOptionValue(key, value, editor)
+    }
+
+    internal fun formatOptionInfo(key: String, editor: Editor): String {
+        val norm = HelixEditorOptions.normalizeKey(key)
+        val def = HelixEditorOptions.findDefinition(norm) ?: return "Unknown option: $key"
+        val value = HelixEffectiveSettings.getEffectiveValue(def.key, editor.project)
+        val source = HelixEffectiveSettings.getEffectiveSourceLabel(def.key, editor.project)
+        return "${def.key} = ${value ?: "<unset>"} ($source)"
+    }
+
+    private fun executeGetOption(arg: String, editor: Editor) {
+        showStatusAndHint(editor, formatOptionInfo(arg.trim(), editor))
+    }
+
+    internal fun formatCharacterInfo(editor: Editor): String {
+        val doc = editor.document
+        val offset = editor.caretModel.primaryCaret.offset
+        if (offset < 0 || offset >= doc.textLength) {
+            return "EOF"
+        }
+        val codePoint = Character.codePointAt(doc.charsSequence, offset)
+        val charStr = String(Character.toChars(codePoint))
+        val displayChar = when (codePoint) {
+            '\n'.code -> "\\n"
+            '\r'.code -> "\\r"
+            '\t'.code -> "\\t"
+            else -> if (Character.isISOControl(codePoint)) "\\u%04X".format(codePoint) else charStr
+        }
+        val utf8Hex = charStr.toByteArray(Charsets.UTF_8).joinToString(" ") { "%02X".format(it) }
+        return "'$displayChar' U+%04X (dec %d, UTF-8: %s)".format(codePoint, codePoint, utf8Hex)
+    }
+
+    fun showCharacterInfo(editor: Editor) {
+        showStatusAndHint(editor, formatCharacterInfo(editor))
+    }
+
+    private fun showStatusAndHint(editor: Editor, message: String) {
+        HelixDirectoryManager.setStatus(editor, message)
+        val app = ApplicationManager.getApplication()
+        if (app != null && !app.isUnitTestMode && !editor.isDisposed) {
+            HintManager.getInstance().showInformationHint(editor, message)
+        }
     }
 
     private fun setOptionValue(key: String, value: String, editor: Editor): Boolean {
