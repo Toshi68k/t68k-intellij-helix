@@ -3,11 +3,13 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.command.HelixCommands
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.state.HelixMode
@@ -16,6 +18,11 @@ import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 
 class HelixNumberActionsTest : BasePlatformTestCase() {
+
+    override fun tearDown() {
+        HelixReadAction.writingAllowedOverride = null
+        super.tearDown()
+    }
 
     fun testDecimalIncrementDecrementNoSelection() {
         myFixture.configureByText("test.txt", "val x = 42")
@@ -229,6 +236,49 @@ class HelixNumberActionsTest : BasePlatformTestCase() {
         handledX.shouldBeTrue()
         ctrlX.isConsumed.shouldBeTrue()
         editor.document.text shouldBe "val x = 5"
+    }
+
+    fun testEventDispatcherCtrlAAndCtrlXDefersInWriteUnsafeContext() {
+        myFixture.configureByText("test.txt", "val x = 5")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(8)
+
+        val dispatcher = HelixEventDispatcher()
+        HelixReadAction.writingAllowedOverride = { false }
+        try {
+            val ctrlA = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_A,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(ctrlA).shouldBeTrue()
+            ctrlA.isConsumed.shouldBeTrue()
+            // Write should be deferred until EDT flush rather than mutating in a write-unsafe context
+            editor.document.text shouldBe "val x = 5"
+
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            editor.document.text shouldBe "val x = 6"
+
+            val ctrlX = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_X,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(ctrlX).shouldBeTrue()
+            ctrlX.isConsumed.shouldBeTrue()
+            editor.document.text shouldBe "val x = 6"
+
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            editor.document.text shouldBe "val x = 5"
+        } finally {
+            HelixReadAction.writingAllowedOverride = null
+        }
     }
 
     fun testEventDispatcherWithCount() {

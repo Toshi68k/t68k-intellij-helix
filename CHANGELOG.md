@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-15
+
+### Fixed
+
+- Fixed a `Write-unsafe context` exception reported when incrementing or decrementing numbers with `Ctrl+a` / `Ctrl+x`.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added
