@@ -207,6 +207,26 @@
             <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="alt RIGHT"/>
         </action>
 
+        <action id="jp.titze.intellij.helix.swapPrevSibling"
+                class="jp.titze.intellij.helix.editor.HelixSwapPrevSiblingAction">
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift P"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="alt shift P"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="alt shift P"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift LEFT"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="alt shift LEFT"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="alt shift LEFT"/>
+        </action>
+
+        <action id="jp.titze.intellij.helix.swapNextSibling"
+                class="jp.titze.intellij.helix.editor.HelixSwapNextSiblingAction">
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift N"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="alt shift N"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="alt shift N"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift RIGHT"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="alt shift RIGHT"/>
+            <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="alt shift RIGHT"/>
+        </action>
+
         <action id="jp.titze.intellij.helix.moveParentNodeStart"
                 class="jp.titze.intellij.helix.editor.HelixMoveParentNodeStartAction">
             <keyboard-shortcut keymap="$default" first-keystroke="alt B"/>

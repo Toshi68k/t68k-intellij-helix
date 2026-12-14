@@ -41,6 +41,7 @@ internal object HelixExtendedCommands {
         registerVcsCommands()
         registerTransformCommands()
         registerScratchpadCommands()
+        registerPsiLayoutCommands()
     }
 
     private fun registerUnimpaired() {
@@ -357,6 +358,44 @@ internal object HelixExtendedCommands {
         }
         HelixCommandRegistry.register("select_all_children", "Select all direct children AST elements") { ed, _ ->
             HelixActions.selectAllChildren(ed)
+        }
+    }
+
+    private fun registerPsiLayoutCommands() {
+        HelixCommandRegistry.register(
+            "psi_split",
+            "Split delimited PSI node to multi-line",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.splitNode(ed)
+        }
+        HelixCommandRegistry.register(
+            "psi_join",
+            "Join delimited PSI node to single-line",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.joinNode(ed)
+        }
+        HelixCommandRegistry.register(
+            "psi_split_join",
+            "Toggle delimited PSI node between single-line and multi-line",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.toggleSplitJoinNode(ed)
+        }
+        HelixCommandRegistry.register(
+            "swap_prev_sibling",
+            "Swap AST element with previous sibling",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.swapPrevSibling(ed)
+        }
+        HelixCommandRegistry.register(
+            "swap_next_sibling",
+            "Swap AST element with next sibling",
+            requiresWritable = true,
+        ) { ed, _ ->
+            HelixActions.swapNextSibling(ed)
         }
         HelixCommandRegistry.register("split_selection_on_newlines", "Split selection on newlines") { ed, _ ->
             HelixMotions.splitSelectionOnNewlines(ed)

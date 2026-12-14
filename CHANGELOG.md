@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **PSI Split/Join & Sibling Swap (`space + m S` / `space + m J`, `Alt+Shift+p` / `Alt+Shift+n`)**:
+  - Added syntax-aware **Split** (`space + m S` / `:psi-split`), **Join** (`space + m J` / `:psi-join`), and **Toggle** (`:psi-split-join`) actions to switch function parameters, call arguments, collections, JSON entries, and brace blocks between single-line and multi-line layouts while keeping carets attached to their token, stripping trailing commas on join, and safely aborting joins that contain line comments.
+  - Added **Sibling Swap** (`Alt+Shift+p` / `Alt+Shift+Left` and `Alt+Shift+n` / `Alt+Shift+Right`, plus `:swap-prev-sibling` / `:swap-next-sibling`) to swap adjacent parameters, arguments, JSON/map entries, or statements while preserving separators and keeping carets attached to the moved element.
 - **Undotree / Local History Timeline & Time-Based Undo (`space U`, `:undotree`, `:earlier`, `:later`)**:
   - Added a keyboard-driven Undo Timeline popup via `space + U` or `:undotree` (`:undo-tree`, `:undo-timeline`) backed by IntelliJ Local History and undo history, allowing you to walk file revisions with `j`/`k` (and `Ctrl+d`/`Ctrl+u`, `g`/`G`) while viewing an instant inline diff preview.
   - Supports scrolling diffs with `J`/`K`, toggling between **vs Current** and **vs Previous** diff modes with `d`, and restoring any revision with <kbd>Enter</kbd> (as a single undoable edit).

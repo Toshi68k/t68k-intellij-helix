@@ -599,6 +599,16 @@ object HelixActions {
 
     fun selectAllChildren(editor: Editor): Boolean = HelixAstActions.selectAllChildren(editor)
 
+    fun splitNode(editor: Editor): Boolean = HelixPsiLayoutActions.splitNode(editor)
+
+    fun joinNode(editor: Editor): Boolean = HelixPsiLayoutActions.joinNode(editor)
+
+    fun toggleSplitJoinNode(editor: Editor): Boolean = HelixPsiLayoutActions.toggleSplitJoinNode(editor)
+
+    fun swapPrevSibling(editor: Editor): Boolean = HelixPsiLayoutActions.swapPrevSibling(editor)
+
+    fun swapNextSibling(editor: Editor): Boolean = HelixPsiLayoutActions.swapNextSibling(editor)
+
     fun showRegistersPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixRegistersPopup.show(editor)
 
     fun showMacrosPicker(editor: Editor) = jp.titze.intellij.helix.ui.HelixMacrosPopup.show(editor)

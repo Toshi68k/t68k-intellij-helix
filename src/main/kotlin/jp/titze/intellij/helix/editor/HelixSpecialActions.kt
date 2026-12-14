@@ -67,6 +67,20 @@ class HelixSelectNextSiblingAction : HelixEditorAction() {
     }
 }
 
+class HelixSwapPrevSiblingAction : HelixEditorAction() {
+    override fun actionPerformed(e: AnActionEvent) {
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
+        HelixActions.swapPrevSibling(editor)
+    }
+}
+
+class HelixSwapNextSiblingAction : HelixEditorAction() {
+    override fun actionPerformed(e: AnActionEvent) {
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
+        HelixActions.swapNextSibling(editor)
+    }
+}
+
 class HelixMoveParentNodeStartAction : HelixEditorAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
