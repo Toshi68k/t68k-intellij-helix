@@ -45,6 +45,16 @@ internal object HelixWordMotions {
     private fun reachedLongWordBoundaryEnd(prevCh: Char, nextCh: Char): Boolean =
         isLongWordBoundary(prevCh, nextCh) && (!prevCh.isWhitespace() || isLineEnding(nextCh))
 
+    private fun isSingleSpaceBeforeWord(
+        text: CharSequence,
+        offset: Int,
+        textLen: Int,
+        isCollapsedNormal: Boolean,
+    ): Boolean {
+        if (!isCollapsedNormal || offset + 1 >= textLen) return false
+        return isHorizontalWhitespace(text[offset]) && !text[offset + 1].isWhitespace()
+    }
+
     fun moveNextWordStart(editor: Editor, count: Int = 1) {
         val doc = editor.document
         val text = doc.charsSequence
@@ -58,6 +68,10 @@ internal object HelixWordMotions {
             val startOffset = caret.offset
             var anchor = if (isSelect) HelixMotionUtils.getHelixAnchor(caret) else startOffset
             var offset = startOffset
+            if (isSingleSpaceBeforeWord(text, offset, textLen, !isSelect && !caret.hasSelection())) {
+                offset++
+                anchor = offset
+            }
 
             repeat(count) {
                 if (offset < textLen) {
@@ -124,6 +138,10 @@ internal object HelixWordMotions {
             val startOffset = caret.offset
             var anchor = if (isSelect) HelixMotionUtils.getHelixAnchor(caret) else startOffset
             var offset = startOffset
+            if (isSingleSpaceBeforeWord(text, offset, textLen, !isSelect && !caret.hasSelection())) {
+                offset++
+                anchor = offset
+            }
 
             repeat(count) {
                 if (offset < textLen) {

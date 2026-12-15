@@ -38,6 +38,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Selection Collapse & Word Start (`;`, `w` / `W`)**: Collapsing an exclusive forward selection with `;` (such as after `w`, `f`, `%`, or `Alt+s`) now places the cursor on the last character inside the selection (e.g. the trailing space after `w`) instead of the character after it, and pressing `w` or `W` from a collapsed cursor on a single space before a word now advances into and selects that word rather than only selecting the space.
+- **Selection Flip Exclusivity (`Alt+;`)**: Flipping selection anchor and cursor with `Alt+;` now clears stale exclusive-end state when other motions change the selection, so subsequent flips land accurately on inclusive vs. exclusive ends.
+- **Document-Ordered Primary Selection Removal (`Alt+,`)**: Removing the primary selection with `Alt+,` now promotes the next selection in document order (matching `(` / `)` rotation) rather than caret creation order.
 - **Buffer-Accurate Insert Tracking & Dot-Repeat (`.`)**:
   - `.` (`repeat_last_insert`) and the `".` register now capture net buffer changes during Insert mode—accurately reflecting `Backspace`, <kbd>Enter</kbd> (with indentation), `Ctrl+w` / `Ctrl+u`, `Ctrl+r <reg>`, live template expansions, and code-completion acceptances across single and multiple carets.
   - Repeating an `o` or `O` insert session with `.` (or `[count].`) now opens a new line below or above each active caret before inserting the recorded text, grouped as a single undoable edit.
