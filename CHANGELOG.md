@@ -43,6 +43,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Count Prefix Support for Paste & Nested Textobjects (`[count]p`, `[count]P`, `[count]ma`, `[count]mi`)**: Prefixing `p` or `P` with a count (e.g. `3p`, `2P`) now pastes that many copies in a single undoable edit, and prefixing `ma` or `mi` delimited pair textobjects with a count (e.g. `2ma(`, `2mi{`, `2mim`) now expands outward to the Nth enclosing pair.
 - **Keymap Browser & TOML Customization for Built-in `Alt` & `gj`/`gk` Chords**: Default `Alt` bindings (`Alt+``, `Alt+u`, `Alt+U`, `Alt+J`, `Alt+*`, `Alt+(`, `Alt+)`, `Alt+!`, `Alt+|`) and `g j` / `g k` now appear in the Keymap Browser and can be rebound or unbound in `intellij.toml`, and `Alt+u` / `Alt+U` now step through history consistently with `:earlier` / `:later`.
 
+## [0.12.1] - 2026-12-15
+
+### Fixed
+
+- Fixed a `Write-unsafe context` exception reported when incrementing or decrementing numbers with `Ctrl+a` / `Ctrl+x`.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added

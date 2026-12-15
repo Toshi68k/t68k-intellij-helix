@@ -37,27 +37,31 @@ object HelixNumberActions {
     private fun modifyNumber(editor: Editor, amount: Int) {
         if (!HelixEditorEligibility.ensureWritable(editor)) return
         val project = editor.project ?: return
-        val doc = editor.document
-        val state = HelixStateManager.getOrCreate(editor)
-        val isSelect = state.mode == HelixMode.SELECT
 
-        WriteCommandAction.runWriteCommandAction(project) {
-            val carets = editor.caretModel.allCarets.sortedByDescending {
-                if (it.hasSelection()) it.selectionStart else it.offset
-            }
+        HelixReadAction.runWriteSafe(editor) {
+            if (project.isDisposed) return@runWriteSafe
+            val doc = editor.document
+            val state = HelixStateManager.getOrCreate(editor)
+            val isSelect = state.mode == HelixMode.SELECT
 
-            for (caret in carets) {
-                if (caret.hasSelection()) {
-                    modifySelection(caret, doc, amount)
-                } else {
-                    modifyUnselected(caret, doc, amount, isSelect)
+            WriteCommandAction.runWriteCommandAction(project) {
+                val carets = editor.caretModel.allCarets.sortedByDescending {
+                    if (it.hasSelection()) it.selectionStart else it.offset
+                }
+
+                for (caret in carets) {
+                    if (caret.hasSelection()) {
+                        modifySelection(caret, doc, amount)
+                    } else {
+                        modifyUnselected(caret, doc, amount, isSelect)
+                    }
                 }
             }
-        }
-        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
 
-        if (state.mode == HelixMode.SELECT) {
-            state.setMode(HelixMode.NORMAL)
+            if (state.mode == HelixMode.SELECT) {
+                state.setMode(HelixMode.NORMAL)
+            }
         }
     }
 
