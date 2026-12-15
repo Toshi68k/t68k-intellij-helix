@@ -2579,4 +2579,27 @@ class HelixSelectionTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('(', nestedEditor)
         nestedEditor.caretModel.primaryCaret.selectedText shouldBe "((bar))"
     }
+
+    fun testNestedMultiCaretSurroundDeleteAndReplace() {
+        myFixture.configureByText("nested_delete.txt", "((foo))")
+        val delEditor = myFixture.editor
+        delEditor.caretModel.primaryCaret.moveToOffset(0)
+        delEditor.caretModel.addCaret(delEditor.offsetToVisualPosition(3))
+
+        HelixKeyHandler.handleKey('m', delEditor)
+        HelixKeyHandler.handleKey('d', delEditor)
+        HelixKeyHandler.handleKey('(', delEditor)
+        delEditor.document.text shouldBe "foo"
+
+        myFixture.configureByText("nested_replace.txt", "((foo))")
+        val repEditor = myFixture.editor
+        repEditor.caretModel.primaryCaret.moveToOffset(0)
+        repEditor.caretModel.addCaret(repEditor.offsetToVisualPosition(3))
+
+        HelixKeyHandler.handleKey('m', repEditor)
+        HelixKeyHandler.handleKey('r', repEditor)
+        HelixKeyHandler.handleKey('(', repEditor)
+        HelixKeyHandler.handleKey('[', repEditor)
+        repEditor.document.text shouldBe "[[foo]]"
+    }
 }

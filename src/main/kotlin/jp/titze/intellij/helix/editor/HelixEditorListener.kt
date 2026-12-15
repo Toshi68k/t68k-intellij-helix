@@ -25,5 +25,6 @@ class HelixEditorListener : EditorFactoryListener {
 
     override fun editorReleased(event: EditorFactoryEvent) {
         HelixGitBlameService.detach(event.editor)
+        HelixStateManager.disposeEditor(event.editor)
     }
 }

@@ -95,10 +95,17 @@ object HelixTomlParser {
         parseEditorKeyValue("$strippedKey = $valuePart", "", lineNum, editorOptions)
     }
 
-    private fun isUnescapedQuote(c: Char, prevChar: Char?): Boolean {
-        val isQuote = c == '"' || c == '\''
-        val notEscaped = prevChar != '\\'
-        return isQuote && notEscaped
+    private fun isUnescapedQuote(text: String, index: Int, activeQuoteChar: Char? = null): Boolean {
+        val c = text[index]
+        if (c != '"' && c != '\'') return false
+        if (activeQuoteChar == '\'') return c == '\''
+        var backslashes = 0
+        var j = index - 1
+        while (j >= 0 && text[j] == '\\') {
+            backslashes++
+            j--
+        }
+        return backslashes % 2 == 0
     }
 
     internal fun stripComment(line: String): String {
@@ -106,8 +113,8 @@ object HelixTomlParser {
         var quoteChar = ' '
         for (i in line.indices) {
             val c = line[i]
-            val prev = if (i > 0) line[i - 1] else null
-            if (isUnescapedQuote(c, prev)) {
+            val activeQuote = if (inQuote) quoteChar else null
+            if (isUnescapedQuote(line, i, activeQuote)) {
                 if (!inQuote) {
                     inQuote = true
                     quoteChar = c
@@ -193,7 +200,7 @@ object HelixTomlParser {
         val fullKey = fullKeyParts.joinToString(".")
 
         if (rawValue.startsWith("{") && rawValue.endsWith("}")) {
-            parseEditorInlineTable(rawValue, fullKey, rawKey, lineNum, editorOptions)
+            parseEditorInlineTable(rawValue, fullKey, lineNum, editorOptions)
         } else if (rawValue.startsWith("[") && rawValue.endsWith("]")) {
             val list = parseTomlArray(rawValue)
             editorOptions[fullKey] = HelixParsedOption(fullKey, rawKey, list, rawValue, lineNum)
@@ -206,19 +213,17 @@ object HelixTomlParser {
     private fun parseEditorInlineTable(
         inlineTable: String,
         prefix: String,
-        rawKey: String,
         lineNum: Int,
         editorOptions: MutableMap<String, HelixParsedOption>,
     ) {
         val inner = inlineTable.substring(1, inlineTable.length - 1).trim()
         val pairs = splitTopLevelCommas(inner)
-        val tableMap = LinkedHashMap<String, Any?>()
         for (pair in pairs) {
             if (pair.isBlank()) continue
             val eqIdx = findTopLevelEquals(pair)
             require(eqIdx != -1) { "Invalid key-value in inline table: '$pair'" }
             val kRaw = pair.substring(0, eqIdx).trim()
-            val subKey = splitDottedKeys(kRaw).map { it.lowercase().replace('_', '-') }.joinToString(".")
+            val subKey = splitDottedKeys(kRaw).joinToString(".") { it.lowercase().replace('_', '-') }
             val vStr = pair.substring(eqIdx + 1).trim()
             val subFullKey = if (prefix.isNotEmpty()) "$prefix.$subKey" else subKey
             val parsedVal = if (vStr.startsWith("[") && vStr.endsWith("]")) {
@@ -226,10 +231,8 @@ object HelixTomlParser {
             } else {
                 parseTomlScalar(vStr)
             }
-            tableMap[subKey] = parsedVal
             editorOptions[subFullKey] = HelixParsedOption(subFullKey, kRaw, parsedVal, vStr, lineNum)
         }
-        editorOptions[prefix] = HelixParsedOption(prefix, rawKey, tableMap, inlineTable, lineNum)
     }
 
     internal fun parseTomlScalar(raw: String): Any {
@@ -311,19 +314,43 @@ object HelixTomlParser {
 
     private fun parseStringLiteral(raw: String): String {
         val trimmed = raw.trim()
-        val isDoubleQuoted = trimmed.startsWith("\"") && trimmed.endsWith("\"")
-        val isSingleQuoted = trimmed.startsWith("'") && trimmed.endsWith("'")
-        if (isDoubleQuoted || isSingleQuoted) {
-            val content = trimmed.substring(1, trimmed.length - 1)
-            return unescapeString(content)
+        if (trimmed.length >= 2) {
+            if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+                return unescapeString(trimmed.substring(1, trimmed.length - 1))
+            }
+            if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+                return trimmed.substring(1, trimmed.length - 1)
+            }
         }
         return trimmed
     }
 
-    private fun unescapeString(str: String): String = str.replace("\\\"", "\"")
-        .replace("\\\\", "\\")
-        .replace("\\n", "\n")
-        .replace("\\t", "\t")
+    private fun unescapeString(str: String): String {
+        val sb = StringBuilder(str.length)
+        var i = 0
+        while (i < str.length) {
+            val c = str[i]
+            if (c == '\\' && i + 1 < str.length) {
+                val next = str[i + 1]
+                val unescaped = when (next) {
+                    '\\' -> '\\'
+                    '"' -> '"'
+                    'n' -> '\n'
+                    't' -> '\t'
+                    'r' -> '\r'
+                    else -> null
+                }
+                if (unescaped != null) {
+                    sb.append(unescaped)
+                    i += 2
+                    continue
+                }
+            }
+            sb.append(c)
+            i++
+        }
+        return sb.toString()
+    }
 
     private fun findTopLevelEquals(line: String): Int {
         var inQuote = false
@@ -331,8 +358,8 @@ object HelixTomlParser {
         var depth = 0
         for (i in line.indices) {
             val c = line[i]
-            val prev = if (i > 0) line[i - 1] else null
-            if (isUnescapedQuote(c, prev)) {
+            val activeQuote = if (inQuote) quoteChar else null
+            if (isUnescapedQuote(line, i, activeQuote)) {
                 if (!inQuote) {
                     inQuote = true
                     quoteChar = c
@@ -360,8 +387,8 @@ object HelixTomlParser {
         var start = 0
         for (i in str.indices) {
             val c = str[i]
-            val prev = if (i > 0) str[i - 1] else null
-            if (isUnescapedQuote(c, prev)) {
+            val activeQuote = if (inQuote) quoteChar else null
+            if (isUnescapedQuote(str, i, activeQuote)) {
                 if (!inQuote) {
                     inQuote = true
                     quoteChar = c
@@ -392,8 +419,8 @@ object HelixTomlParser {
         var start = 0
         for (i in raw.indices) {
             val c = raw[i]
-            val prev = if (i > 0) raw[i - 1] else null
-            if (isUnescapedQuote(c, prev)) {
+            val activeQuote = if (inQuote) quoteChar else null
+            if (isUnescapedQuote(raw, i, activeQuote)) {
                 if (!inQuote) {
                     inQuote = true
                     quoteChar = c
