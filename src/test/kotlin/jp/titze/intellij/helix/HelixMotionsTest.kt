@@ -1748,4 +1748,34 @@ class HelixMotionsTest : BasePlatformTestCase() {
         bigCaret.offset shouldBe 0
         bigCaret.selectedText shouldBe "foo.bar "
     }
+
+    fun testSelectModeCrossingAnchorPreservesAnchorCharacter() {
+        myFixture.configureByText("anchor.txt", "abcde")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        // Forward -> Backward crossing: 'c' (2) -> 'd' (3) -> 'b' (1)
+        caret.moveToOffset(2)
+        HelixKeyHandler.handleKey('v', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        caret.selectedText shouldBe "cd"
+        caret.offset shouldBe 3
+
+        HelixKeyHandler.handleKey('2', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('h', editor).shouldBeTrue()
+        caret.selectedText shouldBe "bc"
+        caret.offset shouldBe 1
+
+        // Backward -> Forward crossing back: 'b' (1) -> 'd' (3)
+        HelixKeyHandler.handleKey('2', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        caret.selectedText shouldBe "cd"
+        caret.offset shouldBe 3
+
+        // Repeated reversal back to 'b' (1)
+        HelixKeyHandler.handleKey('2', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('h', editor).shouldBeTrue()
+        caret.selectedText shouldBe "bc"
+        caret.offset shouldBe 1
+    }
 }

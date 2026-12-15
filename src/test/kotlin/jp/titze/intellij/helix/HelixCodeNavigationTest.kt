@@ -295,6 +295,50 @@ class HelixCodeNavigationTest : BasePlatformTestCase() {
         caret.offset shouldBe openIdx
     }
 
+    fun testMatchBracketsInSelectModeShrinksFlipsAndPlacesCaretOnBracket() {
+        // 1. Inclusive caret placement and shrink back toward anchor
+        val text = "a(b)c"
+        myFixture.configureByText("shrink.kt", text)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        caret.moveToOffset(0) // 'a'
+        HelixKeyHandler.handleKey('v', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', editor).shouldBeTrue()
+        caret.selectedText shouldBe "a("
+        caret.offset shouldBe 1
+
+        // mm expands to ')' and places caret.offset ON ')' (3), not 4
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        caret.selectedText shouldBe "a(b)"
+        caret.offset shouldBe 3
+
+        // mm again shrinks back to "a(" and places caret.offset ON '(' (1)
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        caret.selectedText shouldBe "a("
+        caret.offset shouldBe 1
+
+        // 2. Flip across anchor while preserving the anchor character 'a'
+        myFixture.configureByText("flip.kt", "(a)b")
+        val flipEditor = myFixture.editor
+        val flipCaret = flipEditor.caretModel.primaryCaret
+
+        flipCaret.moveToOffset(1) // 'a'
+        HelixKeyHandler.handleKey('v', flipEditor).shouldBeTrue()
+        HelixKeyHandler.handleKey('l', flipEditor).shouldBeTrue()
+        flipCaret.selectedText shouldBe "a)"
+        flipCaret.offset shouldBe 2
+
+        flipCaret.let {
+            HelixKeyHandler.handleKey('m', flipEditor).shouldBeTrue()
+            HelixKeyHandler.handleKey('m', flipEditor).shouldBeTrue()
+            it.selectedText shouldBe "(a"
+            it.offset shouldBe 0
+        }
+    }
+
     fun testMatchBracketsAngleBrackets() {
         val text = "val map = Map<String, Int>()"
         myFixture.configureByText("test.kt", text)
@@ -325,7 +369,7 @@ class HelixCodeNavigationTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
         HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
 
-        caret.offset shouldBe 13
+        caret.offset shouldBe 12
         caret.hasSelection().shouldBeTrue()
         caret.selectedText shouldBe "(hello world)"
     }
@@ -359,14 +403,14 @@ class HelixCodeNavigationTest : BasePlatformTestCase() {
         // Forward to ')'
         HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
         HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
-        caret.offset shouldBe 13
+        caret.offset shouldBe 12
         caret.selectedText shouldBe "(hello world)"
 
-        // Backward to '('
+        // Backward to '(' shrinks back to the anchor bracket
         HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
         HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
         caret.offset shouldBe 0
-        caret.selectedText shouldBe "(hello world)"
+        caret.selectedText shouldBe "("
     }
 
     fun testMatchBracketsMultiCaret() {

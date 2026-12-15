@@ -885,10 +885,16 @@ object HelixJumpMotions {
                 val hadSelection = caret.hasSelection()
                 val prevStart = if (hadSelection) caret.selectionStart else curOffset
                 val prevEnd = if (hadSelection) caret.selectionEnd else curOffset
+                val prevLead = if (hadSelection) caret.leadSelectionOffset else curOffset
                 val fromBracketOffset = when {
                     curOffset in 0 until textLen && HelixMotionUtils.isPairBracket(text[curOffset]) -> curOffset
                     curOffset > 0 && HelixMotionUtils.isPairBracket(text[curOffset - 1]) -> curOffset - 1
                     else -> curOffset
+                }
+                val anchor = if (isSelect && hadSelection) {
+                    HelixMotionUtils.getHelixAnchor(caret)
+                } else {
+                    fromBracketOffset
                 }
 
                 var targetOffset: Int? = null
@@ -911,15 +917,20 @@ object HelixJumpMotions {
                 }
 
                 if (targetOffset != null && targetOffset != curOffset && targetOffset != fromBracketOffset) {
+                    if (isSelect) {
+                        caret.moveToOffset(curOffset)
+                        if (hadSelection && !caret.hasSelection()) {
+                            val otherEnd = if (curOffset < prevLead) prevStart else prevEnd
+                            caret.setSelection(null, prevLead, null, otherEnd)
+                        }
+                    }
                     HelixMotionUtils.applyBracketMotion(
                         caret = caret,
                         fromBracket = fromBracketOffset,
                         toBracket = targetOffset,
-                        textLen = textLen,
                         isSelect = isSelect,
                         hadSelection = hadSelection,
-                        prevSelectionStart = prevStart,
-                        prevSelectionEnd = prevEnd,
+                        anchor = anchor,
                     )
                     anyMoved = true
                 }
