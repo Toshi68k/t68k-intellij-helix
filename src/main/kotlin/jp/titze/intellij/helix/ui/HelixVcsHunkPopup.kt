@@ -14,6 +14,7 @@ import com.intellij.openapi.ui.popup.JBPopup
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.ui.popup.JBPopupListener
 import com.intellij.openapi.ui.popup.LightweightWindowEvent
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
@@ -29,6 +30,8 @@ import java.awt.Color
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
+import java.awt.Point
+import java.awt.Rectangle
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import javax.swing.BorderFactory
@@ -41,6 +44,8 @@ object HelixVcsHunkPopup {
     private const val MAX_VISIBLE_DIFF_LINES = 18
     private const val POPUP_MAX_WIDTH = 680
     private const val POPUP_MIN_WIDTH = 380
+    private const val POPUP_GAP_DP = 4
+    private const val POPUP_MARGIN_DP = 8
 
     private var activePopup: JBPopup? = null
 
@@ -127,11 +132,20 @@ object HelixVcsHunkPopup {
         val targetLine = hunk.line1.coerceIn(0, doc.lineCount - 1)
         val offset = doc.getLineStartOffset(targetLine)
         editor.caretModel.primaryCaret.moveToOffset(offset)
-        editor.scrollingModel.scrollToCaret(ScrollType.CENTER)
+        val scrollingModel = editor.scrollingModel
+        scrollingModel.disableAnimation()
+        try {
+            scrollingModel.scrollToCaret(ScrollType.CENTER)
+        } finally {
+            scrollingModel.enableAnimation()
+        }
     }
 
     private fun showSwingPopup(editor: Editor, hunk: HelixVcsHunk) {
-        val rootPanel = buildCardPanel(hunk)
+        val contentComp = editor.contentComponent
+        val visibleArea = editor.scrollingModel.visibleArea
+        val cardWidth = calculateCardWidth(visibleArea.width)
+        val rootPanel = buildCardPanel(hunk, cardWidth)
         val popup = JBPopupFactory.getInstance()
             .createComponentPopupBuilder(rootPanel, rootPanel)
             .setRequestFocus(true)
@@ -149,10 +163,62 @@ object HelixVcsHunkPopup {
 
         activePopup = popup
         rootPanel.addKeyListener(createKeyListener(editor, hunk, popup))
-        popup.showInBestPositionFor(editor)
+
+        if (contentComp.isShowing && visibleArea.width > 0 && visibleArea.height > 0) {
+            val anchorPoint = editor.visualPositionToXY(editor.caretModel.primaryCaret.visualPosition)
+            val pos = calculatePopupPosition(
+                anchorPoint = anchorPoint,
+                lineHeight = editor.lineHeight,
+                popupSize = rootPanel.preferredSize,
+                visibleArea = visibleArea,
+            )
+            popup.show(RelativePoint(contentComp, pos))
+        } else {
+            popup.showInBestPositionFor(editor)
+        }
     }
 
-    private fun buildCardPanel(hunk: HelixVcsHunk): JPanel {
+    internal fun calculateCardWidth(visibleWidth: Int, margin: Int = JBUI.scale(POPUP_MARGIN_DP)): Int {
+        if (visibleWidth <= 0) return POPUP_MAX_WIDTH
+        val available = (visibleWidth - margin * 2).coerceAtLeast(1)
+        return POPUP_MAX_WIDTH.coerceAtMost(available)
+    }
+
+    internal fun calculatePopupPosition(
+        anchorPoint: Point,
+        lineHeight: Int,
+        popupSize: Dimension,
+        visibleArea: Rectangle,
+        gap: Int = JBUI.scale(POPUP_GAP_DP),
+        margin: Int = JBUI.scale(POPUP_MARGIN_DP),
+    ): Point {
+        val visibleLeft = visibleArea.x + margin
+        val visibleRight = visibleArea.x + visibleArea.width - margin
+        val maxX = (visibleRight - popupSize.width).coerceAtLeast(visibleLeft)
+        val targetX = anchorPoint.x.coerceIn(visibleLeft, maxX)
+
+        val visibleTop = visibleArea.y + margin
+        val visibleBottom = visibleArea.y + visibleArea.height - margin
+        val belowY = anchorPoint.y + lineHeight + gap
+        val aboveY = anchorPoint.y - popupSize.height - gap
+
+        val targetY = when {
+            belowY + popupSize.height <= visibleBottom -> belowY
+
+            aboveY >= visibleTop -> aboveY
+
+            else -> {
+                val spaceBelow = visibleBottom - belowY
+                val spaceAbove = anchorPoint.y - gap - visibleTop
+                val preferredY = if (spaceBelow >= spaceAbove) belowY else aboveY
+                val maxY = (visibleBottom - popupSize.height).coerceAtLeast(visibleTop)
+                preferredY.coerceIn(visibleTop, maxY)
+            }
+        }
+        return Point(targetX, targetY)
+    }
+
+    private fun buildCardPanel(hunk: HelixVcsHunk, cardWidth: Int = POPUP_MAX_WIDTH): JPanel {
         val card = JPanel(BorderLayout()).apply {
             background = HelixTheme.CARD_BG
             border = BorderFactory.createCompoundBorder(
@@ -163,7 +229,7 @@ object HelixVcsHunkPopup {
         }
 
         card.add(buildHeader(hunk), BorderLayout.NORTH)
-        card.add(buildDiffScrollPane(hunk), BorderLayout.CENTER)
+        card.add(buildDiffScrollPane(hunk, cardWidth), BorderLayout.CENTER)
         card.add(buildFooter(), BorderLayout.SOUTH)
         return card
     }
@@ -190,7 +256,7 @@ object HelixVcsHunkPopup {
         return header
     }
 
-    private fun buildDiffScrollPane(hunk: HelixVcsHunk): JBScrollPane {
+    private fun buildDiffScrollPane(hunk: HelixVcsHunk, cardWidth: Int): JBScrollPane {
         val linesPanel = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
             background = HelixTheme.CARD_BG
@@ -229,7 +295,7 @@ object HelixVcsHunkPopup {
             border = JBUI.Borders.empty()
             viewport.background = HelixTheme.CARD_BG
             background = HelixTheme.CARD_BG
-            preferredSize = Dimension(POPUP_MAX_WIDTH.coerceAtLeast(POPUP_MIN_WIDTH), estimatedHeight)
+            preferredSize = Dimension(cardWidth.coerceAtLeast(POPUP_MIN_WIDTH.coerceAtMost(cardWidth)), estimatedHeight)
             verticalScrollBar.setUI(HelixScrollBarUI())
             horizontalScrollBar.setUI(HelixScrollBarUI())
         }
