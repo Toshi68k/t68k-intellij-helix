@@ -4205,6 +4205,61 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testVcsHunkPopupPositioningAndWidth() {
+        val visibleArea = java.awt.Rectangle(0, 1000, 1000, 800)
+        val popupSize = java.awt.Dimension(680, 200)
+
+        // Places popup directly below caret when space is available below
+        val belowPos = jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculatePopupPosition(
+            anchorPoint = java.awt.Point(120, 1100),
+            lineHeight = 20,
+            popupSize = popupSize,
+            visibleArea = visibleArea,
+            gap = 4,
+            margin = 8,
+        )
+        belowPos shouldBe java.awt.Point(120, 1124)
+
+        // Flips popup above caret when space below is insufficient
+        val abovePos = jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculatePopupPosition(
+            anchorPoint = java.awt.Point(120, 1700),
+            lineHeight = 20,
+            popupSize = popupSize,
+            visibleArea = visibleArea,
+            gap = 4,
+            margin = 8,
+        )
+        abovePos shouldBe java.awt.Point(120, 1496)
+
+        // Clamps horizontally inside visibleArea when caret is near the right edge
+        val rightEdgePos = jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculatePopupPosition(
+            anchorPoint = java.awt.Point(900, 1100),
+            lineHeight = 20,
+            popupSize = popupSize,
+            visibleArea = visibleArea,
+            gap = 4,
+            margin = 8,
+        )
+        rightEdgePos shouldBe java.awt.Point(312, 1124)
+
+        // Clamps vertically inside short viewports
+        val shortViewport = java.awt.Rectangle(0, 0, 1000, 250)
+        val clampedVertical = jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculatePopupPosition(
+            anchorPoint = java.awt.Point(50, 100),
+            lineHeight = 20,
+            popupSize = popupSize,
+            visibleArea = shortViewport,
+            gap = 4,
+            margin = 8,
+        )
+        clampedVertical shouldBe java.awt.Point(50, 42)
+
+        // Card width adapts to narrow viewports and caps at POPUP_MAX_WIDTH
+        jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculateCardWidth(1200, margin = 8) shouldBe 680
+        jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculateCardWidth(500, margin = 8) shouldBe 484
+        jp.titze.intellij.helix.ui.HelixVcsHunkPopup.calculateCardWidth(0, margin = 8) shouldBe 680
+    }
+
     fun testGitBlameServiceParsingFormattingAndInlay() {
         val samplePorcelain = """
             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1 1 1
