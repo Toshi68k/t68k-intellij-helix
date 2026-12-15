@@ -10,19 +10,31 @@ import com.intellij.openapi.util.Key
 
 internal object HelixMotionUtils {
 
-    private data class RecordedAnchor(val selStart: Int, val selEnd: Int, val offset: Int, val anchor: Int)
+    private data class RecordedAnchor(
+        val selStart: Int,
+        val selEnd: Int,
+        val offset: Int,
+        val anchor: Int,
+        val isExclusive: Boolean = false,
+    )
 
     private val recordedAnchorKey = Key.create<RecordedAnchor>("HELIX_RECORDED_ANCHOR")
 
-    fun recordAnchor(caret: Caret, anchor: Int) {
+    fun recordAnchor(caret: Caret, anchor: Int, isExclusive: Boolean = false) {
         if (!caret.hasSelection()) {
             caret.putUserData(recordedAnchorKey, null)
             return
         }
         caret.putUserData(
             recordedAnchorKey,
-            RecordedAnchor(caret.selectionStart, caret.selectionEnd, caret.offset, anchor),
+            RecordedAnchor(caret.selectionStart, caret.selectionEnd, caret.offset, anchor, isExclusive),
         )
+    }
+
+    fun isRecordedExclusive(caret: Caret): Boolean {
+        if (!caret.hasSelection()) return false
+        val recorded = caret.getUserData(recordedAnchorKey) ?: return false
+        return matchesRecordedState(recorded, caret) && recorded.isExclusive
     }
 
     fun runForEachCaret(editor: Editor, action: (Caret) -> Unit) {

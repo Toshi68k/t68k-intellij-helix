@@ -2602,4 +2602,91 @@ class HelixSelectionTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('[', repEditor)
         repEditor.document.text shouldBe "[[foo]]"
     }
+
+    fun testCollapseExclusiveAndInclusiveSelections() {
+        myFixture.configureByText("test.txt", "this is a test")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        // 'w' selects "this " (0..5) with cursor at exclusive end 5
+        HelixKeyHandler.handleKey('w', editor)
+        caret.selectedText shouldBe "this "
+        caret.offset shouldBe 5
+
+        // ';' collapses exclusive forward selection to last char inside selection (space at index 4)
+        HelixKeyHandler.handleKey(';', editor)
+        caret.hasSelection().shouldBeFalse()
+        caret.offset shouldBe 4
+
+        // Pressing 'w' from the collapsed space selects the next word "is " (5..8)
+        HelixKeyHandler.handleKey('w', editor)
+        caret.selectedText shouldBe "is "
+        caret.offset shouldBe 8
+
+        // 'e' on "public String" selects "public" (0..6) inclusively with cursor at 5
+        myFixture.configureByText("inclusive.txt", "public String")
+        val incEditor = myFixture.editor
+        val incCaret = incEditor.caretModel.primaryCaret
+        incCaret.moveToOffset(0)
+
+        HelixKeyHandler.handleKey('e', incEditor)
+        incCaret.selectedText shouldBe "public"
+        incCaret.offset shouldBe 5
+
+        // ';' keeps cursor on 'c' (index 5)
+        HelixKeyHandler.handleKey(';', incEditor)
+        incCaret.hasSelection().shouldBeFalse()
+        incCaret.offset shouldBe 5
+    }
+
+    fun testFlipSelectionExclusivityClearedAfterNonFlipMotion() {
+        myFixture.configureByText("test.txt", "this is a test")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        // Exclusive forward selection via 'w' (0..5, cursor at 5)
+        HelixKeyHandler.handleKey('w', editor)
+        caret.offset shouldBe 5
+
+        // Flip to start (0), then flip back to exclusive end (5)
+        HelixMotions.flipSelection(editor)
+        caret.offset shouldBe 0
+        HelixMotions.flipSelection(editor)
+        caret.offset shouldBe 5
+
+        // Perform a non-flip inclusive motion ('e' from 5 -> "is", 5..7 with cursor at 6)
+        HelixKeyHandler.handleKey('e', editor)
+        caret.selectedText shouldBe "is"
+        caret.offset shouldBe 6
+
+        // Flip to start (5), then flip back: must land on inclusive end (6), not exclusive end (7)
+        HelixMotions.flipSelection(editor)
+        caret.offset shouldBe 5
+        HelixMotions.flipSelection(editor)
+        caret.offset shouldBe 6
+    }
+
+    fun testRemovePrimarySelectionFollowsDocumentOrder() {
+        myFixture.configureByText("test.txt", "aaa bbb ccc")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+
+        // Add carets out of document order: 0 (primary), then 8, then 4 (made primary)
+        caretModel.primaryCaret.moveToOffset(0)
+        caretModel.addCaret(editor.offsetToVisualPosition(8), false).shouldNotBeNull()
+        caretModel.addCaret(editor.offsetToVisualPosition(4), true).shouldNotBeNull()
+        caretModel.primaryCaret.offset shouldBe 4
+
+        // Removing primary at 4 promotes next caret in document order: 8
+        HelixMotions.removePrimarySelection(editor)
+        caretModel.caretCount shouldBe 2
+        caretModel.primaryCaret.offset shouldBe 8
+
+        // Removing primary at 8 wraps around in document order to 0
+        HelixMotions.removePrimarySelection(editor)
+        caretModel.caretCount shouldBe 1
+        caretModel.primaryCaret.offset shouldBe 0
+    }
 }

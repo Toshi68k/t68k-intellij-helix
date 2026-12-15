@@ -17,14 +17,16 @@ object HelixSelectionMotions {
      */
     fun collapseSelection(editor: Editor) {
         HelixMotionUtils.runForEachCaret(editor) { caret ->
-            val offset = caret.offset
+            val offset = if (caret.hasSelection() && caret.offset == caret.selectionEnd) {
+                (caret.selectionEnd - 1).coerceAtLeast(caret.selectionStart)
+            } else {
+                caret.offset
+            }
             caret.removeSelection()
             caret.moveToOffset(offset)
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
     }
-
-    private val wasExclusiveKey = com.intellij.openapi.util.Key.create<Boolean>("HELIX_WAS_EXCLUSIVE_SELECTION")
 
     /**
      * Alt+;: Flip selection anchor and cursor
@@ -36,20 +38,16 @@ object HelixSelectionMotions {
                 val end = caret.selectionEnd
                 val cursor = caret.offset
                 if (cursor == start) {
-                    val wasExclusive = caret.getUserData(wasExclusiveKey) == true
+                    val wasExclusive = HelixMotionUtils.isRecordedExclusive(caret)
                     val newCursor = if (wasExclusive) end else (end - 1).coerceAtLeast(start)
                     caret.moveToOffset(newCursor)
                     caret.setSelection(null, start, null, end)
-                    HelixMotionUtils.recordAnchor(caret, start)
+                    HelixMotionUtils.recordAnchor(caret, start, isExclusive = wasExclusive)
                 } else {
-                    if (cursor == end) {
-                        caret.putUserData(wasExclusiveKey, true)
-                    } else {
-                        caret.putUserData(wasExclusiveKey, null)
-                    }
+                    val isExclusive = cursor == end
                     caret.moveToOffset(start)
                     caret.setSelection(null, end, null, start)
-                    HelixMotionUtils.recordAnchor(caret, end)
+                    HelixMotionUtils.recordAnchor(caret, end, isExclusive = isExclusive)
                 }
             }
         }
@@ -259,11 +257,17 @@ object HelixSelectionMotions {
      * Alt+,: Remove primary selection
      */
     fun removePrimarySelection(editor: Editor) {
-        if (editor.caretModel.caretCount > 1) {
-            editor.caretModel.removeCaret(editor.caretModel.primaryCaret)
-            HelixStateManager.get(editor)?.let { HelixStateManager.updateCursor(editor, it.mode) }
-            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
-        }
+        val carets = editor.caretModel.allCarets.sortedBy { it.offset }
+        if (carets.size <= 1) return
+
+        val primary = editor.caretModel.primaryCaret
+        val currentIndex = carets.indexOf(primary)
+        val nextCaret = if (currentIndex == -1) carets.first() else carets[(currentIndex + 1) % carets.size]
+
+        editor.caretModel.removeCaret(primary)
+        makeCaretPrimary(editor, nextCaret)
+        HelixStateManager.get(editor)?.let { HelixStateManager.updateCursor(editor, it.mode) }
+        editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
     }
 
     /**
