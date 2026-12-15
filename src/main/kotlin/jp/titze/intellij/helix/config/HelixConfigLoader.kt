@@ -10,10 +10,13 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import jp.titze.intellij.helix.keymap.HelixCommandRegistry
+import jp.titze.intellij.helix.keymap.HelixDefaultKeymap
 import jp.titze.intellij.helix.keymap.HelixKeymapConflictDetector
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
+import jp.titze.intellij.helix.keymap.HelixKeymapTrie
 import jp.titze.intellij.helix.settings.HelixCliConfigFallbackMode
 import jp.titze.intellij.helix.settings.HelixSettings
+import jp.titze.intellij.helix.state.HelixMode
 import java.io.File
 
 data class HelixConfigResult(val file: File?, val bindingCount: Int, val errors: List<String>)
@@ -171,14 +174,21 @@ object HelixConfigLoader {
         return am.getAction(trimmed) != null
     }
 
-    fun validateConfig(content: String, allowEditorOptions: Boolean = true): HelixConfigResult {
+    fun validateConfig(
+        content: String,
+        allowEditorOptions: Boolean = true,
+        baseTrieProvider: (HelixMode) -> HelixKeymapTrie = { HelixDefaultKeymap.buildDefaultTrie(it) },
+    ): HelixConfigResult {
         val parseResult = HelixTomlParser.parse(content)
         val diagnostics = mutableListOf<String>()
         diagnostics.addAll(parseResult.errors)
         for (binding in parseResult.bindings) {
             validateBinding(binding, diagnostics)
         }
-        val conflicts = HelixKeymapConflictDetector.detectConflictsInBindings(parseResult.bindings)
+        val conflicts = HelixKeymapConflictDetector.detectConflictsInBindings(
+            parseResult.bindings,
+            baseTrieProvider,
+        )
         for (conflict in conflicts) {
             diagnostics.add("Conflict: ${conflict.description}")
         }
@@ -233,7 +243,11 @@ object HelixConfigLoader {
 
         val shouldApplyEditorOptions = !isCliConfigFile(file) ||
             HelixSettings.instance.cliConfigFallbackMode == HelixCliConfigFallbackMode.FULL
-        val validated = validateConfig(content, allowEditorOptions = shouldApplyEditorOptions)
+        val validated = validateConfig(
+            content,
+            allowEditorOptions = shouldApplyEditorOptions,
+            baseTrieProvider = { mode -> HelixKeymapManager.getActiveTrie(mode, project = null) },
+        )
         HelixKeymapManager.resetToDefaults()
 
         val parseResult = HelixTomlParser.parse(content)
@@ -287,7 +301,11 @@ object HelixConfigLoader {
 
         val shouldApplyEditorOptions = !isCliConfigFile(file) ||
             HelixSettings.instance.cliConfigFallbackMode == HelixCliConfigFallbackMode.FULL
-        val validated = validateConfig(content, allowEditorOptions = shouldApplyEditorOptions)
+        val validated = validateConfig(
+            content,
+            allowEditorOptions = shouldApplyEditorOptions,
+            baseTrieProvider = { mode -> HelixKeymapManager.getActiveTrie(mode, project = null) },
+        )
 
         HelixKeymapManager.initProjectKeymap(project)
 
@@ -328,7 +346,12 @@ object HelixConfigLoader {
     private fun applyBinding(binding: HelixParsedBinding, project: Project? = null) {
         val action = binding.action
         if (action is String) {
-            HelixKeymapManager.bind(binding.mode, binding.sequence, action, project = project)
+            val trimmed = action.trim()
+            if (trimmed.isEmpty()) {
+                HelixKeymapManager.unbind(binding.mode, binding.sequence, project = project)
+            } else {
+                HelixKeymapManager.bind(binding.mode, binding.sequence, trimmed, project = project)
+            }
         } else if (action is List<*>) {
             val actionList = action.filterIsInstance<String>()
             val projectPrefix = if (project != null) "${project.name}:" else ""

@@ -45,6 +45,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Commit Tool Window Staging Scroll**: Staging or unstaging files with `s` (or `Space` in Git Staging mode) at the edge of the visible Commit list now automatically scrolls the view so the next selected file stays visible.
 - **Count Prefix Support for Paste & Nested Textobjects (`[count]p`, `[count]P`, `[count]ma`, `[count]mi`)**: Prefixing `p` or `P` with a count (e.g. `3p`, `2P`) now pastes that many copies in a single undoable edit, and prefixing `ma` or `mi` delimited pair textobjects with a count (e.g. `2ma(`, `2mi{`, `2mim`) now expands outward to the Nth enclosing pair.
 - **Keymap Browser & TOML Customization for Built-in `Alt` & `gj`/`gk` Chords**: Default `Alt` bindings (`Alt+``, `Alt+u`, `Alt+U`, `Alt+J`, `Alt+*`, `Alt+(`, `Alt+)`, `Alt+!`, `Alt+|`) and `g j` / `g k` now appear in the Keymap Browser and can be rebound or unbound in `intellij.toml`, and `Alt+u` / `Alt+U` now step through history consistently with `:earlier` / `:later`.
+- **Nested Multi-Caret Surround (`md`, `mr`)**: Deleting or replacing nested surrounding pairs (e.g. `((foo))`) across multiple carets now updates all delimiters accurately without shifting inner offsets.
+- **TOML `[editor]` Inline Tables & String Escaping**: Inline table options in `intellij.toml` (such as `soft-wrap = { enable = true }` and `indent-guides = { render = true }`) now validate and apply cleanly, escaped backslashes (`\\`) and trailing comments after escaped quotes parse accurately, and single-quoted `'...'` literal strings are preserved without unescaping.
+- **Key Unbinding & Project Conflict Diagnostics**: Binding a key sequence to `""` in `intellij.toml` now cleanly unbinds it and prunes empty parent chord menus while `"no_op"` continues to consume and ignore the key, and project-local `.helix/intellij.toml` validation now detects prefix conflicts against global `intellij.toml` bindings.
+- **Editor Listener Cleanup**: Closing an editor tab now immediately disposes its Helix caret, selection, and document listeners instead of retaining them until the project closes.
 
 ## [0.12.1] - 2026-12-15
 

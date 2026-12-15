@@ -84,6 +84,15 @@ object HelixKeymapManager {
         }
     }
 
+    fun unbind(mode: HelixMode, sequence: String, project: Project? = null) {
+        val strokes = parseSequence(sequence)
+        getActiveTrie(mode, project).unbind(strokes)
+        if (project != null && !project.isDisposed) {
+            val key = getProjectKey(project)
+            projectBindings.computeIfAbsent(key) { ConcurrentHashMap.newKeySet() }.add(mode to sequence)
+        }
+    }
+
     fun resolve(mode: HelixMode, strokes: List<HelixKeyStroke>, project: Project? = null): HelixKeymapResult =
         getActiveTrie(mode, project).resolve(strokes)
 

@@ -18,6 +18,7 @@ import jp.titze.intellij.helix.config.HelixTomlParser
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixCommandRegistry
+import jp.titze.intellij.helix.keymap.HelixDefaultKeymap
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.keymap.HelixKeyStroke
 import jp.titze.intellij.helix.keymap.HelixKeymapConflictDetector
@@ -1525,5 +1526,57 @@ class HelixKeymapTest : BasePlatformTestCase() {
             (result as? HelixKeymapResult.Leaf)?.command shouldBe command
             (HelixCommandRegistry.get(command) != null).shouldBeTrue()
         }
+    }
+
+    fun testTomlEscapingAndLiteralStrings() {
+        val toml = """
+            [keys.normal]
+            "a" = "foo\\" # trailing comment after escaped backslash
+            "b" = "line1\\nline2"
+            "c" = 'literal\n\\keep'
+        """.trimIndent()
+        val parsed = HelixTomlParser.parse(toml)
+        parsed.errors.isEmpty().shouldBeTrue()
+        val bySeq = parsed.bindings.associateBy { it.sequence }
+        bySeq["a"]?.action shouldBe "foo\\"
+        bySeq["b"]?.action shouldBe "line1\\nline2"
+        bySeq["c"]?.action shouldBe "literal\\n\\\\keep"
+    }
+
+    fun testEmptyActionUnbindsAndPrunesParentBranch() {
+        val tempFile = File.createTempFile("helix-test-unbind", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                "Q a" = "move_char_left"
+                "Q a" = ""
+                """.trimIndent(),
+            )
+            HelixConfigLoader.loadConfig(tempFile)
+            val result = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(HelixKeyStroke.fromChar('Q')))
+            result shouldBe HelixKeymapResult.None
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    fun testProjectConfigConflictValidationIncludesGlobalBindings() {
+        val globalTrie = HelixDefaultKeymap.buildDefaultTrie(HelixMode.NORMAL)
+        globalTrie.bind(
+            listOf(HelixKeyStroke.fromChar('Q'), HelixKeyStroke.fromChar('a')),
+            "move_char_left",
+        )
+        val projectToml = """
+            [keys.normal]
+            Q = "move_char_right"
+        """.trimIndent()
+        val result = HelixConfigLoader.validateConfig(
+            projectToml,
+            baseTrieProvider = { mode ->
+                if (mode == HelixMode.NORMAL) globalTrie else HelixDefaultKeymap.buildDefaultTrie(mode)
+            },
+        )
+        result.errors.any { it.contains("Conflict:") && it.contains("shadowed") }.shouldBeTrue()
     }
 }

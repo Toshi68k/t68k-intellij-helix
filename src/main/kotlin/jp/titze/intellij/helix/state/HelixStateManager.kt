@@ -16,6 +16,7 @@ import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.event.SelectionEvent
 import com.intellij.openapi.editor.event.SelectionListener
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
 import com.intellij.ui.ColorUtil
 import jp.titze.intellij.helix.editor.HelixLineNumberManager
@@ -27,6 +28,7 @@ import java.awt.Color
 
 object HelixStateManager {
     private val HELIX_STATE_KEY = Key.create<HelixEditorState>("HELIX_STATE_KEY")
+    private val EDITOR_DISPOSABLE_KEY = Key.create<Disposable>("HELIX_EDITOR_DISPOSABLE")
     private val ORIGINAL_CARET_COLOR_STORED = Key.create<Boolean>("ORIGINAL_CARET_COLOR_STORED")
     private val ORIGINAL_CARET_COLOR_KEY = Key.create<Color>("ORIGINAL_CARET_COLOR_KEY")
 
@@ -65,6 +67,15 @@ object HelixStateManager {
         return state!!
     }
 
+    fun disposeEditor(editor: Editor) {
+        val hostEditor = resolveHostEditor(editor)
+        hostEditor.getUserData(EDITOR_DISPOSABLE_KEY)?.let { disposable ->
+            hostEditor.putUserData(EDITOR_DISPOSABLE_KEY, null)
+            Disposer.dispose(disposable)
+        }
+        hostEditor.putUserData(HELIX_STATE_KEY, null)
+    }
+
     private fun registerEditorListeners(hostEditor: Editor) {
         val caretListener = object : CaretListener {
             override fun caretAdded(event: CaretEvent) {
@@ -99,13 +110,16 @@ object HelixStateManager {
                 refreshPrimaryHighlightIfNeeded(hostEditor)
             }
         }
-        val disposable: Disposable? = (hostEditor as? Disposable)
+        val parentDisposable: Disposable? = (hostEditor as? Disposable)
             ?: hostEditor.project
             ?: ApplicationManager.getApplication()
-        if (disposable != null) {
-            hostEditor.caretModel.addCaretListener(caretListener, disposable)
-            hostEditor.document.addDocumentListener(documentListener, disposable)
-            hostEditor.selectionModel.addSelectionListener(selectionListener, disposable)
+        if (parentDisposable != null) {
+            val editorDisposable = Disposer.newDisposable("HelixEditorStateListener")
+            Disposer.register(parentDisposable, editorDisposable)
+            hostEditor.putUserData(EDITOR_DISPOSABLE_KEY, editorDisposable)
+            hostEditor.caretModel.addCaretListener(caretListener, editorDisposable)
+            hostEditor.document.addDocumentListener(documentListener, editorDisposable)
+            hostEditor.selectionModel.addSelectionListener(selectionListener, editorDisposable)
         }
     }
 

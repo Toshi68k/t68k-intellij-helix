@@ -78,7 +78,12 @@ object HelixKeymapConflictDetector {
             is List<*> -> act.filterIsInstance<String>().joinToString(";")
             else -> return
         }
-        trie.bind(strokes, action)
+        val trimmed = action.trim()
+        if (trimmed.isEmpty()) {
+            trie.unbind(strokes)
+        } else {
+            trie.bind(strokes, trimmed)
+        }
     }
 
     private fun traverse(

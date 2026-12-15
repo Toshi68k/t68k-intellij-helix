@@ -720,4 +720,22 @@ class HelixEditorOptionsTest : BasePlatformTestCase() {
             HelixSettings.instance.gitBlameLine = original
         }
     }
+
+    fun testEditorInlineTableOptionsValidAndApplied() {
+        val toml = """
+            [editor]
+            soft-wrap = { enable = true }
+            indent-guides = { render = true }
+        """.trimIndent()
+        val parsed = HelixTomlParser.parse(toml)
+        val evaluated = HelixEditorOptions.evaluateTomlOptions(parsed.editorOptions, null)
+        evaluated["soft-wrap.enable"]?.status shouldBe OptionStatus.APPLIED
+        evaluated["soft-wrap.enable"]?.value shouldBe true
+        evaluated["indent-guides.render"]?.status shouldBe OptionStatus.APPLIED
+        evaluated["indent-guides.render"]?.value shouldBe true
+        evaluated.values.none { it.status == OptionStatus.INVALID }.shouldBeTrue()
+
+        val validation = HelixConfigLoader.validateConfig(toml)
+        validation.errors.isEmpty().shouldBeTrue()
+    }
 }

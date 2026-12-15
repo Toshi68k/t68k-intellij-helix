@@ -373,12 +373,13 @@ object HelixSurroundActions {
         val pairs = carets.mapNotNull { findEnclosingPair(doc, it, ch) }.distinct()
         if (pairs.isEmpty()) return false
 
-        val sortedPairs = pairs.sortedByDescending { it.second }
+        val edits = pairs.flatMap { (openPos, closePos) ->
+            listOf(closePos, openPos)
+        }.distinct().sortedDescending()
 
         WriteCommandAction.runWriteCommandAction(project) {
-            for ((openPos, closePos) in sortedPairs) {
-                doc.deleteString(closePos, closePos + 1)
-                doc.deleteString(openPos, openPos + 1)
+            for (pos in edits) {
+                doc.deleteString(pos, pos + 1)
             }
         }
         val state = HelixStateManager.getOrCreate(editor)
@@ -398,12 +399,13 @@ object HelixSurroundActions {
         val pairs = carets.mapNotNull { findEnclosingPair(doc, it, fromChar) }.distinct()
         if (pairs.isEmpty()) return false
 
-        val sortedPairs = pairs.sortedByDescending { it.second }
+        val edits = pairs.flatMap { (openPos, closePos) ->
+            listOf(closePos to newClose, openPos to newOpen)
+        }.distinctBy { it.first }.sortedByDescending { it.first }
 
         WriteCommandAction.runWriteCommandAction(project) {
-            for ((openPos, closePos) in sortedPairs) {
-                doc.replaceString(closePos, closePos + 1, newClose)
-                doc.replaceString(openPos, openPos + 1, newOpen)
+            for ((pos, replacement) in edits) {
+                doc.replaceString(pos, pos + 1, replacement)
             }
         }
         val state = HelixStateManager.getOrCreate(editor)
