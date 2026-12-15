@@ -83,7 +83,7 @@ class HelixSortActionsTest : BasePlatformTestCase() {
 
         HelixCommands.execute("sort", editor)
         editor.document.text shouldBe "apple item2, banana item1, cherry item10"
-        state.mode shouldBe jp.titze.intellij.helix.state.HelixMode.NORMAL
+        state.mode shouldBe jp.titze.intellij.helix.state.HelixMode.SELECT
 
         HelixCommands.execute("sort -n", editor)
         editor.document.text shouldBe "banana item1, apple item2, cherry item10"

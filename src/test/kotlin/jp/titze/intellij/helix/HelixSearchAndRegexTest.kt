@@ -691,7 +691,7 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         }
     }
 
-    fun testSelectRegexInSelectModeReturnsToNormalMode() {
+    fun testSelectRegexInSelectModePreservesSelectMode() {
         myFixture.configureByText("test.txt", "one two three")
         val editor = myFixture.editor
         editor.caretModel.primaryCaret.setSelection(0, 13)
@@ -699,11 +699,11 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         state.setMode(HelixMode.SELECT)
 
         HelixActions.selectRegex(editor, "\\w+")
-        state.mode shouldBe HelixMode.NORMAL
+        state.mode shouldBe HelixMode.SELECT
         editor.caretModel.caretCount shouldBe 3
     }
 
-    fun testSplitRegexInSelectModeReturnsToNormalMode() {
+    fun testSplitRegexInSelectModePreservesSelectMode() {
         myFixture.configureByText("test.txt", "one two three")
         val editor = myFixture.editor
         editor.caretModel.primaryCaret.setSelection(0, 13)
@@ -711,8 +711,21 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         state.setMode(HelixMode.SELECT)
 
         HelixActions.splitSelection(editor, "\\s+")
-        state.mode shouldBe HelixMode.NORMAL
+        state.mode shouldBe HelixMode.SELECT
         editor.caretModel.caretCount shouldBe 3
+    }
+
+    fun testFilterSelectionsInSelectModePreservesSelectMode() {
+        myFixture.configureByText("test.txt", "one two three")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.setSelection(0, 13)
+        HelixActions.selectRegex(editor, "\\w+")
+        val state = HelixStateManager.getOrCreate(editor)
+        state.setMode(HelixMode.SELECT)
+
+        HelixActions.filterSelections(editor, "t", keepMatching = true)
+        state.mode shouldBe HelixMode.SELECT
+        editor.caretModel.caretCount shouldBe 2
     }
 
     fun testCountDocumentRegexMatchesBoundsAtMaxCount() {
