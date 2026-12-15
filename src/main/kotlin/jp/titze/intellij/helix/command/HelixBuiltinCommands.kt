@@ -1288,5 +1288,6 @@ internal object HelixBuiltinCommands {
         addAll(HelixTransformCommands.LIST)
         addAll(HelixScratchpadCommands.LIST)
         addAll(HelixHistoryCommands.LIST)
+        addAll(HelixPsiLayoutCommands.LIST)
     }
 }

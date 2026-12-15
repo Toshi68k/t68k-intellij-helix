@@ -2223,4 +2223,132 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('P', editor)
         editor.document.text shouldBe "aaaaaab"
     }
+
+    fun testPsiSplitAndJoinParameters() {
+        val initial = "fun process(a: Int, b: String, c: Boolean) {}\n"
+        myFixture.configureByText("test.kt", initial)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(initial.indexOf("b: String"))
+
+        HelixKeyHandler.handleKey(' ', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('S', editor).shouldBeTrue()
+        val splitText = editor.document.text
+        splitText.contains("\n").shouldBeTrue()
+        splitText.lines().count { it.isNotBlank() } shouldBe 5
+        editor.document.charsSequence[caret.offset] shouldBe 'b'
+
+        HelixKeyHandler.handleKey(' ', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('m', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('J', editor).shouldBeTrue()
+        editor.document.text shouldBe initial
+        editor.document.charsSequence[caret.offset] shouldBe 'b'
+    }
+
+    fun testPsiJoinStripsTrailingComma() {
+        val multiLine = "val items = listOf(\n    1,\n    2,\n)\n"
+        myFixture.configureByText("test.kt", multiLine)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(multiLine.indexOf("1"))
+
+        HelixActions.joinNode(editor).shouldBeTrue()
+        editor.document.text shouldBe "val items = listOf(1, 2)\n"
+    }
+
+    fun testPsiJoinAbortsOnLineComment() {
+        val withComment = "val items = listOf(\n    1, // keep comment\n    2\n)\n"
+        myFixture.configureByText("test.kt", withComment)
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(withComment.indexOf("1"))
+
+        HelixActions.joinNode(editor).shouldBeFalse()
+        editor.document.text shouldBe withComment
+    }
+
+    fun testPsiSplitJoinToggleCommand() {
+        myFixture.configureByText("test.json", "[1, 2, 3]\n")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.moveToOffset(2)
+
+        HelixCommands.execute("psi-split-join", editor)
+        editor.document.text.lines().count { it.isNotBlank() } shouldBe 5
+
+        HelixCommands.execute("psi-split-join", editor)
+        editor.document.text shouldBe "[1, 2, 3]\n"
+    }
+
+    fun testSwapSiblingParametersAndJsonEntries() {
+        val ktText = "fun process(a: Int, b: String, c: Boolean) {}\n"
+        myFixture.configureByText("test.kt", ktText)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        // Caret on 'S' of "String" inside second parameter
+        caret.moveToOffset(ktText.indexOf("String"))
+
+        HelixActions.swapNextSibling(editor).shouldBeTrue()
+        editor.document.text shouldBe "fun process(a: Int, c: Boolean, b: String) {}\n"
+        editor.document.charsSequence.subSequence(caret.offset, caret.offset + 6).toString() shouldBe "String"
+
+        HelixActions.swapPrevSibling(editor).shouldBeTrue()
+        editor.document.text shouldBe ktText
+        editor.document.charsSequence.subSequence(caret.offset, caret.offset + 6).toString() shouldBe "String"
+
+        val jsonText = """{"first": 1, "second": 2}"""
+        myFixture.configureByText("test.json", jsonText)
+        val jsonCaret = myFixture.editor.caretModel.primaryCaret
+        jsonCaret.moveToOffset(jsonText.indexOf("second"))
+
+        HelixActions.swapPrevSibling(myFixture.editor).shouldBeTrue()
+        myFixture.editor.document.text shouldBe """{"second": 2, "first": 1}"""
+        myFixture.editor.document.charsSequence.subSequence(jsonCaret.offset, jsonCaret.offset + 6)
+            .toString() shouldBe "second"
+    }
+
+    fun testSwapSiblingViaEventDispatcher() {
+        val text = "fun process(a: Int, b: String) {}\n"
+        myFixture.configureByText("test.kt", text)
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(text.indexOf("a: Int"))
+
+        val dispatcher = jp.titze.intellij.helix.editor.HelixEventDispatcher()
+        val altShiftN = java.awt.event.KeyEvent(
+            editor.contentComponent,
+            java.awt.event.KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            java.awt.event.InputEvent.ALT_DOWN_MASK or java.awt.event.InputEvent.SHIFT_DOWN_MASK,
+            java.awt.event.KeyEvent.VK_N,
+            'N',
+        )
+        dispatcher.dispatch(altShiftN).shouldBeTrue()
+        editor.document.text shouldBe "fun process(b: String, a: Int) {}\n"
+        editor.document.charsSequence[caret.offset] shouldBe 'a'
+
+        val altShiftP = java.awt.event.KeyEvent(
+            editor.contentComponent,
+            java.awt.event.KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            java.awt.event.InputEvent.ALT_DOWN_MASK or java.awt.event.InputEvent.SHIFT_DOWN_MASK,
+            java.awt.event.KeyEvent.VK_P,
+            'P',
+        )
+        dispatcher.dispatch(altShiftP).shouldBeTrue()
+        editor.document.text shouldBe text
+        editor.document.charsSequence[caret.offset] shouldBe 'a'
+    }
+
+    fun testPsiLayoutReadOnlyGuard() {
+        val text = "fun process(a: Int, b: String) {}\n"
+        myFixture.configureByText("test.kt", text)
+        val editor = myFixture.editor
+        (editor as EditorEx).isViewer = true
+        editor.caretModel.primaryCaret.moveToOffset(text.indexOf("a: Int"))
+
+        HelixActions.splitNode(editor).shouldBeFalse()
+        HelixActions.joinNode(editor).shouldBeFalse()
+        HelixActions.swapNextSibling(editor).shouldBeFalse()
+        HelixActions.swapPrevSibling(editor).shouldBeFalse()
+        editor.document.text shouldBe text
+    }
 }

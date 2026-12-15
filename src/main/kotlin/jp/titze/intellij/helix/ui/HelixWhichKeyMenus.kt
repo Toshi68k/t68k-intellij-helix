@@ -455,6 +455,8 @@ object HelixWhichKeyMenus {
         WhichKeyItem("d", "Safe delete", "safe_delete", "SafeDelete"),
         WhichKeyItem("u", "Pull members up", "pull_up", "MembersPullUp"),
         WhichKeyItem("D", "Push members down", "push_down", "PushMembersDown"),
+        WhichKeyItem("S", "Split node (multi-line)", "psi_split"),
+        WhichKeyItem("J", "Join node (single-line)", "psi_join"),
         WhichKeyItem("?", "Refactor this menu", "refactor_this", "Refactorings.QuickListPopupAction"),
     )
 

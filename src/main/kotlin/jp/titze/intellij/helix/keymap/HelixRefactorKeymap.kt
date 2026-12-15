@@ -4,10 +4,15 @@
 package jp.titze.intellij.helix.keymap
 
 import com.intellij.openapi.editor.Editor
+import jp.titze.intellij.helix.action.HelixActions
 
 internal object HelixRefactorKeymap {
 
     fun handle(ch: Char, editor: Editor): Boolean {
+        when (ch) {
+            'S' -> return HelixActions.splitNode(editor)
+            'J' -> return HelixActions.joinNode(editor)
+        }
         val actionId = when (ch) {
             'v' -> "IntroduceVariable"
             'm' -> "ExtractMethod"

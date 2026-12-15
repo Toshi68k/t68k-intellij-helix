@@ -779,8 +779,18 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
             true
         }
 
+        isSwapPrevSibling(e) -> {
+            HelixActions.swapPrevSibling(editor)
+            true
+        }
+
         isSelectNextSibling(e) -> {
             HelixActions.selectNextSibling(editor)
+            true
+        }
+
+        isSwapNextSibling(e) -> {
+            HelixActions.swapNextSibling(editor)
             true
         }
 
@@ -868,6 +878,12 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
 
     private fun isSelectNextSibling(e: KeyEvent): Boolean =
         !e.isShiftDown && (e.keyCode == KeyEvent.VK_N || e.keyCode == KeyEvent.VK_RIGHT || e.keyChar == 'n')
+
+    private fun isSwapPrevSibling(e: KeyEvent): Boolean =
+        e.isShiftDown && (e.keyCode == KeyEvent.VK_P || e.keyCode == KeyEvent.VK_LEFT)
+
+    private fun isSwapNextSibling(e: KeyEvent): Boolean =
+        e.isShiftDown && (e.keyCode == KeyEvent.VK_N || e.keyCode == KeyEvent.VK_RIGHT)
 
     private fun findFocusedEditor(e: KeyEvent): Editor? {
         val allEditors = EditorFactory.getInstance().allEditors

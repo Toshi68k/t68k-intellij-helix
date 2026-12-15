@@ -17,14 +17,14 @@ import jp.titze.intellij.helix.state.HelixStateManager
 
 object HelixAstActions {
 
-    private fun isTriviaOrDelimiter(element: PsiElement): Boolean {
+    internal fun isTriviaOrDelimiter(element: PsiElement): Boolean {
         if (element is PsiWhiteSpace) return true
         val text = element.text.trim()
         if (text.isEmpty()) return true
         return text in DELIMITERS
     }
 
-    private val DELIMITERS = setOf(",", ";", "(", ")", "{", "}", "[", "]")
+    internal val DELIMITERS = setOf(",", ";", "(", ")", "{", "}", "[", "]")
 
     fun selectPrevSibling(editor: Editor): Boolean {
         val project = editor.project ?: return false
@@ -252,7 +252,7 @@ object HelixAstActions {
         }
     }
 
-    private fun findTargetElement(psiFile: PsiFile, textLength: Int, caret: Caret): PsiElement? {
+    internal fun findTargetElement(psiFile: PsiFile, textLength: Int, caret: Caret): PsiElement? {
         if (caret.hasSelection()) {
             val start = caret.selectionStart
             val end = caret.selectionEnd
