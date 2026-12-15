@@ -64,10 +64,6 @@ object HelixSelectionActions {
         }
 
         HelixCaretUtils.restoreCarets(editor, newCarets)
-        val state = HelixStateManager.getOrCreate(editor)
-        if (state.mode == HelixMode.SELECT) {
-            state.setMode(HelixMode.NORMAL)
-        }
     }
 
     fun alignSelections(editor: Editor) {
@@ -184,10 +180,6 @@ object HelixSelectionActions {
         }
 
         HelixCaretUtils.restoreCarets(editor, finalSnapshots)
-        val state = HelixStateManager.getOrCreate(editor)
-        if (state.mode == HelixMode.SELECT) {
-            state.setMode(HelixMode.NORMAL)
-        }
     }
 
     fun ensureSelectionsForward(editor: Editor) {
@@ -214,29 +206,60 @@ object HelixSelectionActions {
         }
     }
 
+    private data class MergedSelection(val start: Int, var end: Int, var isForward: Boolean, var isPrimary: Boolean)
+
     fun mergeSelections(editor: Editor) {
-        val carets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        val primaryCaret = editor.caretModel.primaryCaret
+        val carets = editor.caretModel.allCarets.sortedWith(
+            compareBy({ it.selectionStart }, { it.selectionEnd }),
+        )
         if (carets.size <= 1) return
 
-        val merged = mutableListOf<Pair<Int, Int>>()
-        var curStart = carets[0].selectionStart
-        var curEnd = carets[0].selectionEnd
+        val merged = mutableListOf<MergedSelection>()
+        var current = MergedSelection(
+            start = carets[0].selectionStart,
+            end = carets[0].selectionEnd,
+            isForward = !carets[0].hasSelection() || carets[0].offset >= carets[0].leadSelectionOffset,
+            isPrimary = carets[0] == primaryCaret,
+        )
 
         for (i in 1 until carets.size) {
-            val nextStart = carets[i].selectionStart
-            val nextEnd = carets[i].selectionEnd
-            if (nextStart <= curEnd) {
-                curEnd = maxOf(curEnd, nextEnd)
+            val next = carets[i]
+            val nextStart = next.selectionStart
+            val nextEnd = next.selectionEnd
+            val nextIsForward = !next.hasSelection() || next.offset >= next.leadSelectionOffset
+            val nextIsPrimary = next == primaryCaret
+
+            if (nextStart <= current.end) {
+                current.end = maxOf(current.end, nextEnd)
+                if (nextIsPrimary) {
+                    current.isPrimary = true
+                    current.isForward = nextIsForward
+                }
             } else {
-                merged.add(Pair(curStart, curEnd))
-                curStart = nextStart
-                curEnd = nextEnd
+                merged.add(current)
+                current = MergedSelection(
+                    start = nextStart,
+                    end = nextEnd,
+                    isForward = nextIsForward,
+                    isPrimary = nextIsPrimary,
+                )
             }
         }
-        merged.add(Pair(curStart, curEnd))
+        merged.add(current)
 
         if (merged.size < carets.size) {
-            HelixCaretUtils.applyCarets(editor, merged)
+            val snapshots = merged.map { group ->
+                val cursor = if (group.isForward) group.end else group.start
+                HelixCaretSnapshot(
+                    offset = cursor,
+                    selectionStart = group.start,
+                    selectionEnd = group.end,
+                    isForward = group.isForward,
+                    isPrimary = group.isPrimary,
+                )
+            }
+            HelixCaretUtils.restoreCarets(editor, snapshots)
         }
     }
 
@@ -325,10 +348,6 @@ object HelixSelectionActions {
                 primary.removeSelection()
             }
         }
-        val state = HelixStateManager.getOrCreate(editor)
-        if (state.mode == HelixMode.SELECT) {
-            state.setMode(HelixMode.NORMAL)
-        }
     }
 
     fun uniqueSelections(editor: Editor) {
@@ -362,10 +381,6 @@ object HelixSelectionActions {
 
         if (keptSnapshots.isNotEmpty() && keptSnapshots.size < allCarets.size) {
             HelixCaretUtils.restoreCarets(editor, keptSnapshots)
-        }
-        val state = HelixStateManager.getOrCreate(editor)
-        if (state.mode == HelixMode.SELECT) {
-            state.setMode(HelixMode.NORMAL)
         }
     }
 
@@ -530,11 +545,6 @@ object HelixSelectionActions {
                 doc.replaceString(start, end, newTexts[i])
             }
             HelixCaretUtils.restoreCarets(editor, newSnapshots)
-        }
-
-        val state = HelixStateManager.getOrCreate(editor)
-        if (state.mode == HelixMode.SELECT) {
-            state.setMode(HelixMode.NORMAL)
         }
     }
 

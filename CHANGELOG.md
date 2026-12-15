@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Select Mode Preservation Across Selection Grooming & Regex Commands (`_`, `&`, `Alt+s`, `s`, `S`, `K`, `:sort`, `:reverse`, `:unique`, `:rotate`)**: Trimming (`_`), aligning (`&`), splitting on newlines (`Alt+s`), regex selecting/splitting/filtering (`s`, `S`, `K`), and selection transforms (`:sort`, `:reverse`, `:unique`, `:rotate`) now remain in Select mode when invoked from Select mode instead of returning to Normal mode.
+- **Primary Caret & Orientation Preservation When Merging Selections (`Alt+_`)**: Merging overlapping or contiguous selections with `Alt+_` now preserves which selection is primary and keeps backward selection orientation intact.
 - **Anchor Preservation When Reversing Selection (`v`)**: Crossing back over the selection anchor in Select mode now keeps the original anchor character included instead of dropping it.
 - **Matching Bracket Selection in Select Mode (`mm`)**: Pressing `mm` in Select mode now places the cursor on the matching bracket (inclusive) and shrinks or flips the selection toward the anchor rather than only expanding it.
 - **Selection Collapse & Word Start (`;`, `w` / `W`)**: Collapsing an exclusive forward selection with `;` (such as after `w`, `f`, `%`, or `Alt+s`) now places the cursor on the last character inside the selection (e.g. the trailing space after `w`) instead of the character after it, and pressing `w` or `W` from a collapsed cursor on a single space before a word now advances into and selects that word rather than only selecting the space.
@@ -788,7 +790,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Incompatible with IdeaVim; both plugins replace the editor's typed-key handler.
 
-[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.10.0...v0.10.1

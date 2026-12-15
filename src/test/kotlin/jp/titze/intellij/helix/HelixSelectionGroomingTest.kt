@@ -431,7 +431,7 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
         HelixPromptBar.lastShownType shouldBe HelixPromptType.KEEP
     }
 
-    fun testAlignSelectionsInSelectModeReturnsToNormalMode() {
+    fun testAlignSelectionsInSelectModePreservesSelectMode() {
         myFixture.configureByText("test.txt", "a = 1\nbbb = 2")
         val editor = myFixture.editor
         val states = listOf(
@@ -451,10 +451,10 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
         state.setMode(HelixMode.SELECT)
 
         HelixActions.alignSelections(editor)
-        state.mode shouldBe HelixMode.NORMAL
+        state.mode shouldBe HelixMode.SELECT
     }
 
-    fun testRotateSelectionsContentsInSelectModeReturnsToNormalMode() {
+    fun testRotateSelectionsContentsInSelectModePreservesSelectMode() {
         myFixture.configureByText("test.txt", "alpha beta")
         val editor = myFixture.editor
         val states = listOf(
@@ -474,11 +474,11 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
         state.setMode(HelixMode.SELECT)
 
         HelixActions.rotateSelectionsContents(editor, forward = true)
-        state.mode shouldBe HelixMode.NORMAL
+        state.mode shouldBe HelixMode.SELECT
         editor.document.text shouldBe "beta alpha"
     }
 
-    fun testSplitSelectionOnNewlinesInSelectModeReturnsToNormalMode() {
+    fun testSplitSelectionOnNewlinesInSelectModePreservesSelectMode() {
         myFixture.configureByText("test.txt", "line 1\nline 2\nline 3")
         val editor = myFixture.editor
         editor.caretModel.primaryCaret.setSelection(0, editor.document.textLength)
@@ -486,7 +486,7 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
         state.setMode(HelixMode.SELECT)
 
         HelixMotions.splitSelectionOnNewlines(editor)
-        state.mode shouldBe HelixMode.NORMAL
+        state.mode shouldBe HelixMode.SELECT
         editor.caretModel.caretCount shouldBe 3
     }
 
@@ -517,7 +517,7 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
 
         HelixCommands.execute("reverse", editor)
         editor.document.text shouldBe "gamma beta alpha"
-        state.mode shouldBe HelixMode.NORMAL
+        state.mode shouldBe HelixMode.SELECT
 
         val carets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
         carets[0].selectedText shouldBe "gamma"
@@ -549,7 +549,7 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
 
             HelixCommands.execute("unique", editor)
             editor.document.text shouldBe text
-            state.mode shouldBe HelixMode.NORMAL
+            state.mode shouldBe HelixMode.SELECT
             editor.caretModel.caretCount shouldBe 3
 
             val carets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
@@ -811,5 +811,73 @@ class HelixSelectionGroomingTest : BasePlatformTestCase() {
 
         jp.titze.intellij.helix.keymap.HelixCommandRegistry.execute("keep_every", editor, count = 2).shouldBeTrue()
         editor.caretModel.allCarets.sortedBy { it.selectionStart }.map { it.selectedText } shouldBe listOf("w0", "w2")
+    }
+
+    fun testTrimSelectionsPreservesSelectMode() {
+        myFixture.configureByText("test.txt", "  alpha  ")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.setSelection(0, editor.document.textLength)
+        val state = HelixStateManager.getOrCreate(editor)
+        state.setMode(HelixMode.SELECT)
+
+        HelixActions.trimSelections(editor)
+
+        state.mode shouldBe HelixMode.SELECT
+        editor.caretModel.primaryCaret.selectedText shouldBe "alpha"
+    }
+
+    fun testReverseSingleLineSelectionPreservesSelectMode() {
+        myFixture.configureByText("test.txt", "abcd")
+        val editor = myFixture.editor
+        editor.caretModel.primaryCaret.setSelection(4, 0)
+        editor.caretModel.primaryCaret.moveToOffset(0)
+        val state = HelixStateManager.getOrCreate(editor)
+        state.setMode(HelixMode.SELECT)
+
+        HelixActions.reverseSelections(editor)
+
+        state.mode shouldBe HelixMode.SELECT
+        editor.document.text shouldBe "dcba"
+        editor.caretModel.primaryCaret.selectedText shouldBe "dcba"
+        editor.caretModel.primaryCaret.offset shouldBe 0
+    }
+
+    fun testMergeSelectionsPreservesPrimaryCaretAndBackwardOrientation() {
+        myFixture.configureByText("test.txt", "01234567 89ab")
+        val editor = myFixture.editor
+
+        // Put Caret 0 ("0123") LAST so it is the primary caret, all backward
+        val states = listOf(
+            CaretState(
+                editor.offsetToLogicalPosition(4),
+                editor.offsetToLogicalPosition(8),
+                editor.offsetToLogicalPosition(4),
+            ),
+            CaretState(
+                editor.offsetToLogicalPosition(9),
+                editor.offsetToLogicalPosition(13),
+                editor.offsetToLogicalPosition(9),
+            ),
+            CaretState(
+                editor.offsetToLogicalPosition(0),
+                editor.offsetToLogicalPosition(4),
+                editor.offsetToLogicalPosition(0),
+            ),
+        )
+        editor.caretModel.setCaretsAndSelections(states)
+        editor.caretModel.primaryCaret.selectedText shouldBe "0123"
+
+        HelixActions.mergeSelections(editor)
+
+        val carets = editor.caretModel.allCarets.sortedBy { it.selectionStart }
+        carets shouldHaveSize 2
+        carets[0].selectedText shouldBe "01234567"
+        carets[0].offset shouldBe 0
+        carets[0].leadSelectionOffset shouldBe 8
+        editor.caretModel.primaryCaret shouldBe carets[0]
+
+        carets[1].selectedText shouldBe "89ab"
+        carets[1].offset shouldBe 9
+        carets[1].leadSelectionOffset shouldBe 13
     }
 }
