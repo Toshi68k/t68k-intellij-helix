@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Anchor Preservation When Reversing Selection (`v`)**: Crossing back over the selection anchor in Select mode now keeps the original anchor character included instead of dropping it.
+- **Matching Bracket Selection in Select Mode (`mm`)**: Pressing `mm` in Select mode now places the cursor on the matching bracket (inclusive) and shrinks or flips the selection toward the anchor rather than only expanding it.
 - **Selection Collapse & Word Start (`;`, `w` / `W`)**: Collapsing an exclusive forward selection with `;` (such as after `w`, `f`, `%`, or `Alt+s`) now places the cursor on the last character inside the selection (e.g. the trailing space after `w`) instead of the character after it, and pressing `w` or `W` from a collapsed cursor on a single space before a word now advances into and selects that word rather than only selecting the space.
 - **Selection Flip Exclusivity (`Alt+;`)**: Flipping selection anchor and cursor with `Alt+;` now clears stale exclusive-end state when other motions change the selection, so subsequent flips land accurately on inclusive vs. exclusive ends.
 - **Document-Ordered Primary Selection Removal (`Alt+,`)**: Removing the primary selection with `Alt+,` now promotes the next selection in document order (matching `(` / `)` rotation) rather than caret creation order.

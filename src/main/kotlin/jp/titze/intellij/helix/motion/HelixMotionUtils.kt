@@ -59,6 +59,15 @@ internal object HelixMotionUtils {
             recorded.selEnd == caret.selectionEnd &&
             recorded.offset == caret.offset
 
+    private fun isSelectionBackward(caret: Caret): Boolean {
+        if (!caret.hasSelection()) return false
+        val recorded = caret.getUserData(recordedAnchorKey)
+        if (recorded != null && matchesRecordedState(recorded, caret)) {
+            return recorded.anchor == caret.selectionEnd
+        }
+        return caret.offset < caret.leadSelectionOffset
+    }
+
     fun setInclusiveSelection(caret: Caret, anchor: Int, head: Int) {
         val docLen = caret.editor.document.textLength
         if (docLen == 0) {
@@ -69,13 +78,19 @@ internal object HelixMotionUtils {
         val clampedHead = head.coerceIn(0, docLen)
         val clampedAnchor = anchor.coerceIn(0, docLen)
         val hadSelection = caret.hasSelection()
+        val prevSelStart = caret.selectionStart
+        val prevSelEnd = caret.selectionEnd
+        val prevWasBackward = isSelectionBackward(caret)
         caret.moveToOffset(clampedHead)
         if (clampedHead >= clampedAnchor) {
+            val wasBackward = hadSelection && prevWasBackward && clampedAnchor == prevSelEnd
+            val effectiveAnchor = if (wasBackward && clampedAnchor > 0) clampedAnchor - 1 else clampedAnchor
             val endOffset = if (clampedHead < docLen) clampedHead + 1 else docLen
-            caret.setSelection(null, clampedAnchor, null, endOffset)
-            recordAnchor(caret, clampedAnchor)
+            caret.setSelection(null, effectiveAnchor, null, endOffset)
+            recordAnchor(caret, effectiveAnchor)
         } else {
-            val effectiveAnchor = if (!hadSelection && clampedAnchor < docLen) {
+            val wasForward = hadSelection && !prevWasBackward && clampedAnchor == prevSelStart
+            val effectiveAnchor = if ((!hadSelection || wasForward) && clampedAnchor < docLen) {
                 clampedAnchor + 1
             } else {
                 clampedAnchor
@@ -116,11 +131,9 @@ internal object HelixMotionUtils {
         caret: Caret,
         fromBracket: Int,
         toBracket: Int,
-        textLen: Int,
         isSelect: Boolean,
         hadSelection: Boolean,
-        prevSelectionStart: Int,
-        prevSelectionEnd: Int,
+        anchor: Int = fromBracket,
     ) {
         if (!isSelect) {
             caret.moveToOffset(toBracket)
@@ -128,25 +141,8 @@ internal object HelixMotionUtils {
             return
         }
 
-        val start = if (hadSelection) {
-            minOf(prevSelectionStart, fromBracket, toBracket)
-        } else {
-            minOf(fromBracket, toBracket)
-        }
-
-        val end = if (hadSelection) {
-            maxOf(prevSelectionEnd, fromBracket + 1, toBracket + 1).coerceAtMost(textLen)
-        } else {
-            (maxOf(fromBracket, toBracket) + 1).coerceAtMost(textLen)
-        }
-
-        if (toBracket >= fromBracket) {
-            caret.moveToOffset(end)
-            caret.setSelection(start, end)
-        } else {
-            caret.moveToOffset(start)
-            caret.setSelection(end, start)
-        }
+        val effectiveAnchor = if (hadSelection) anchor else fromBracket
+        setInclusiveSelection(caret, effectiveAnchor, toBracket)
     }
 
     fun getLineEndWithNewline(doc: Document, line: Int): Int = if (line + 1 < doc.lineCount) {
