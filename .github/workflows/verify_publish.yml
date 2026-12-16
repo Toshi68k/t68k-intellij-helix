@@ -74,7 +74,8 @@ jobs:
                 replaced = true
               }
             }
-            if (replaced && repos.none { it instanceof MavenArtifactRepository && it.url.toString().startsWith(centralUrl) }) {
+            boolean hasCentral = repos.any { it instanceof MavenArtifactRepository && it.url.toString().startsWith(centralUrl) }
+            if (replaced && !hasCentral) {
               repos.maven {
                 name = "mavenCentralFallback"
                 url = uri(centralUrl)

@@ -57,6 +57,48 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Configure Maven Central mirror for CI
+        env:
+          USE_MAVEN_CENTRAL_MIRROR: "true"
+        run: |
+          if [ "${USE_MAVEN_CENTRAL_MIRROR:-false}" != "true" ]; then
+            echo "Maven Central mirror disabled; skipping init script."
+            exit 0
+          fi
+          
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-central-mirror.init.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def centralUrl = "https://repo.maven.apache.org/maven2"
+          
+          def applyMirror = { repos ->
+            boolean replaced = false
+            repos.each { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().startsWith(centralUrl)) {
+                repo.url = uri(mirrorUrl)
+                replaced = true
+              }
+            }
+            boolean hasCentral = repos.any { it instanceof MavenArtifactRepository && it.url.toString().startsWith(centralUrl) }
+            if (replaced && !hasCentral) {
+              repos.maven {
+                name = "mavenCentralFallback"
+                url = uri(centralUrl)
+              }
+            }
+          }
+          
+          gradle.settingsEvaluated { settings ->
+            applyMirror(settings.pluginManagement.repositories)
+            applyMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          
+          gradle.beforeProject { project ->
+            applyMirror(project.buildscript.repositories)
+            applyMirror(project.repositories)
+          }
+          EOF
+
       - name: Make gradlew executable
         run: chmod +x gradlew
 
