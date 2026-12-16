@@ -11,7 +11,6 @@ import com.intellij.openapi.util.Key
 import com.intellij.ui.JBColor
 import jp.titze.intellij.helix.action.HelixCaretSnapshot
 import jp.titze.intellij.helix.action.HelixCaretUtils
-import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -345,21 +344,19 @@ object HelixJumpToWord {
 
         override fun paintComponent(g: Graphics) {
             super.paintComponent(g)
-            HelixReadAction.run {
-                if (editor.isDisposed) return@run
-                updateBounds()
+            if (editor.isDisposed) return
+            updateBounds()
 
-                val session = editor.getUserData(SESSION_KEY) ?: return@run
-                val prefix = session.typedPrefix.toString()
-                val targets = if (prefix.isEmpty()) {
-                    session.targets
-                } else {
-                    session.targets.filter { it.label.startsWith(prefix) }
-                }
-                if (targets.isEmpty()) return@run
-
-                paintTargets(g, session, targets, prefix)
+            val session = editor.getUserData(SESSION_KEY) ?: return
+            val prefix = session.typedPrefix.toString()
+            val targets = if (prefix.isEmpty()) {
+                session.targets
+            } else {
+                session.targets.filter { it.label.startsWith(prefix) }
             }
+            if (targets.isEmpty()) return
+
+            paintTargets(g, session, targets, prefix)
         }
 
         private fun paintTargets(g: Graphics, session: JumpSession, targets: List<JumpTarget>, prefix: String) {
@@ -376,7 +373,8 @@ object HelixJumpToWord {
                 val lineHeight = editor.lineHeight
                 val badgeHeight = (lineHeight - 2).coerceAtLeast(fm.height)
 
-                for (target in targets) {
+                val docLen = editor.document.textLength
+                for (target in targets.asSequence().filter { it.offset <= docLen }) {
                     val p = editor.offsetToPoint2D(target.offset)
                     if (!isBadgeInVisibleArea(p, lineHeight, visibleArea)) continue
 
@@ -416,16 +414,14 @@ object HelixJumpToWord {
             if (session.mode != JumpMode.ADD_CARET) {
                 return Triple(BADGE_BG, BADGE_BORDER, BADGE_PREFIX_FG)
             }
-            return HelixReadAction.compute {
-                val existing = findCaretAtTarget(editor, target)
-                when (existing) {
-                    null -> Triple(ADD_CARET_BADGE_BG, ADD_CARET_BADGE_BORDER, ADD_CARET_BADGE_PREFIX_FG)
+            val existing = findCaretAtTarget(editor, target)
+            return when (existing) {
+                null -> Triple(ADD_CARET_BADGE_BG, ADD_CARET_BADGE_BORDER, ADD_CARET_BADGE_PREFIX_FG)
 
-                    editor.caretModel.primaryCaret ->
-                        Triple(PRIMARY_CARET_BADGE_BG, PRIMARY_CARET_BADGE_BORDER, PRIMARY_CARET_BADGE_PREFIX_FG)
+                editor.caretModel.primaryCaret ->
+                    Triple(PRIMARY_CARET_BADGE_BG, PRIMARY_CARET_BADGE_BORDER, PRIMARY_CARET_BADGE_PREFIX_FG)
 
-                    else -> Triple(MARKED_CARET_BADGE_BG, MARKED_CARET_BADGE_BORDER, MARKED_CARET_BADGE_PREFIX_FG)
-                }
+                else -> Triple(MARKED_CARET_BADGE_BG, MARKED_CARET_BADGE_BORDER, MARKED_CARET_BADGE_PREFIX_FG)
             }
         }
 

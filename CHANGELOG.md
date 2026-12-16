@@ -56,6 +56,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **TOML `[editor]` Inline Tables & String Escaping**: Inline table options in `intellij.toml` (such as `soft-wrap = { enable = true }` and `indent-guides = { render = true }`) now validate and apply cleanly, escaped backslashes (`\\`) and trailing comments after escaped quotes parse accurately, and single-quoted `'...'` literal strings are preserved without unescaping.
 - **Key Unbinding & Project Conflict Diagnostics**: Binding a key sequence to `""` in `intellij.toml` now cleanly unbinds it and prunes empty parent chord menus while `"no_op"` continues to consume and ignore the key, and project-local `.helix/intellij.toml` validation now detects prefix conflicts against global `intellij.toml` bindings.
 - **Editor Listener Cleanup**: Closing an editor tab now immediately disposes its Helix caret, selection, and document listeners instead of retaining them until the project closes.
+- **Jump-to-Word Overlay Painting (`g w` / `g W`)**: Fixed a threading error that could occur when painting Jump-to-Word or add-caret target labels in newer IntelliJ IDEA versions.
 
 ## [0.12.1] - 2026-12-15
 

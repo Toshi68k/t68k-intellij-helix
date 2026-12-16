@@ -924,4 +924,42 @@ class HelixJumpToWordTest : BasePlatformTestCase() {
         HelixJumpToWord.handleBackspace(editor).shouldBeTrue()
         editor.caretModel.caretCount shouldBe 1
     }
+
+    fun testJumpOverlayPaintDoesNotAcquireReadLock() {
+        myFixture.configureByText("test.txt", "alpha beta gamma delta\n")
+        val editor = myFixture.editor
+
+        val app = com.intellij.openapi.application.ApplicationManager.getApplication()
+        val prohibitMethod = app.javaClass.methods.firstOrNull {
+            it.name == "withLocksSoftlyProhibited" && it.parameterCount == 2
+        }
+
+        fun paintUnderLockProhibition(overlay: HelixJumpToWord.JumpOverlay) {
+            val image = java.awt.image.BufferedImage(400, 100, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                overlay.updateBounds()
+                val doPaint = Runnable { overlay.paint(graphics) }
+                if (prohibitMethod != null) {
+                    prohibitMethod.invoke(app, "Read/Write lock is disallowed during paint", doPaint)
+                } else {
+                    doPaint.run()
+                }
+            } finally {
+                graphics.dispose()
+            }
+        }
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('w', editor).shouldBeTrue()
+        val gotoSession = HelixJumpToWord.activeSession(editor)!!
+        paintUnderLockProhibition(gotoSession.overlay)
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+
+        HelixKeyHandler.handleKey('g', editor).shouldBeTrue()
+        HelixKeyHandler.handleKey('W', editor).shouldBeTrue()
+        val addCaretSession = HelixJumpToWord.activeSession(editor)!!
+        paintUnderLockProhibition(addCaretSession.overlay)
+        HelixEscapeHandler.handleEscape(editor).shouldBeTrue()
+    }
 }
