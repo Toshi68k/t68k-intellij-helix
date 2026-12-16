@@ -1266,6 +1266,83 @@ class HelixMotionsTest : BasePlatformTestCase() {
         editor.caretModel.primaryCaret.offset shouldBe 16
     }
 
+    fun testRepeatLastMotionFindCharAdjacent() {
+        myFixture.configureByText("test.txt", "baab")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        // 'f' then 'a' lands at exclusive end 2 (pointing at second 'a')
+        HelixKeyHandler.handleKey('f', editor)
+        HelixKeyHandler.handleKey('a', editor)
+        caret.offset shouldBe 2
+        caret.selectedText shouldBe "ba"
+
+        // Repeat with Alt-. should not skip text[2] ('a')
+        HelixActions.repeatLastMotion(editor, 1)
+        caret.offset shouldBe 3
+        caret.selectedText shouldBe "a"
+
+        // 't' then 'a' lands at 1; Alt-. should advance to 2 rather than stalling at 1
+        caret.removeSelection()
+        caret.moveToOffset(0)
+        HelixKeyHandler.handleKey('t', editor)
+        HelixKeyHandler.handleKey('a', editor)
+        caret.offset shouldBe 1
+        caret.selectedText shouldBe "b"
+
+        HelixActions.repeatLastMotion(editor, 1)
+        caret.offset shouldBe 2
+        caret.selectedText shouldBe "a"
+    }
+
+    fun testRepeatLastMotionBackwardFindCharNormalAndSelectMode() {
+        myFixture.configureByText("test.txt", "a_b_c")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(4)
+
+        // Normal mode: F _ then Alt-. should keep +1 on anchor (include char at curOffset)
+        HelixKeyHandler.handleKey('F', editor)
+        HelixKeyHandler.handleKey('_', editor)
+        caret.offset shouldBe 3
+        caret.selectedText shouldBe "_c"
+
+        HelixActions.repeatLastMotion(editor, 1)
+        caret.offset shouldBe 1
+        caret.selectedText shouldBe "_b_"
+
+        // Normal mode: T _ after an existing selection should also keep +1 on anchor
+        caret.removeSelection()
+        caret.moveToOffset(5)
+        myFixture.configureByText("test2.txt", "a_b_cd")
+        val editor2 = myFixture.editor
+        val caret2 = editor2.caretModel.primaryCaret
+        caret2.moveToOffset(5)
+        HelixKeyHandler.handleKey('F', editor2)
+        HelixKeyHandler.handleKey('_', editor2)
+        caret2.offset shouldBe 3
+        caret2.selectedText shouldBe "_cd"
+
+        HelixKeyHandler.handleKey('T', editor2)
+        HelixKeyHandler.handleKey('_', editor2)
+        caret2.offset shouldBe 2
+        caret2.selectedText shouldBe "b_"
+
+        // Select mode: F _ then Alt-. extends backward from original anchor
+        caret.removeSelection()
+        caret.moveToOffset(4)
+        HelixKeyHandler.handleKey('v', editor)
+        HelixKeyHandler.handleKey('F', editor)
+        HelixKeyHandler.handleKey('_', editor)
+        caret.offset shouldBe 3
+        caret.selectedText shouldBe "_c"
+
+        HelixActions.repeatLastMotion(editor, 1)
+        caret.offset shouldBe 1
+        caret.selectedText shouldBe "_b_c"
+    }
+
     fun testRepeatLastMotionBracket() {
         myFixture.configureByText("test.txt", "line 1\n\nline 2\n\nline 3")
         val editor = myFixture.editor
