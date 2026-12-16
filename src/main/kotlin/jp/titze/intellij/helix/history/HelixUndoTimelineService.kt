@@ -12,6 +12,7 @@ import com.intellij.history.LocalHistory
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditor
@@ -19,12 +20,15 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.fileEditor.impl.text.TextEditorProvider
 import com.intellij.openapi.progress.DumbProgressIndicator
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.CancellationException
 
 enum class RevisionSource(val badge: String) {
     CURRENT("NOW"),
@@ -96,8 +100,12 @@ object HelixUndoTimelineService {
     private const val MAX_REVISIONS = 200
     private const val NANOS_PER_MILLI = 1_000_000L
     private const val DEFAULT_CONTEXT_LINES = 2
-    private const val LOCAL_HISTORY_IMPL_CLASS = "com.intellij.history.integration.LocalHistoryImpl"
     private const val REVISIONS_COLLECTOR_CLASS = "com.intellij.history.core.RevisionsCollector"
+
+    private val LOG = Logger.getInstance(HelixUndoTimelineService::class.java)
+
+    @Volatile
+    internal var forceLocalHistoryInTest: Boolean = false
 
     @Volatile
     internal var revisionProvider: ((Editor) -> List<HelixRevisionEntry>?)? = null
@@ -134,6 +142,8 @@ object HelixUndoTimelineService {
         return entries
     }
 
+    // DiffTooBigException extends ProcessCanceledException, but is intentionally handled here.
+    @Suppress("IncorrectCancellationExceptionHandling")
     fun computeDiff(oldText: String, newText: String, contextLines: Int = DEFAULT_CONTEXT_LINES): List<HelixDiffLine> {
         if (oldText == newText) return emptyList()
         val oldLines = splitLines(oldText)
@@ -391,7 +401,7 @@ object HelixUndoTimelineService {
         virtualFile: VirtualFile,
         currentText: String,
     ): List<HelixRevisionEntry> {
-        if (ApplicationManager.getApplication()?.isUnitTestMode == true) {
+        if (!forceLocalHistoryInTest && ApplicationManager.getApplication()?.isUnitTestMode == true) {
             return emptyList()
         }
         val localHistory = LocalHistory.getInstance()
@@ -400,34 +410,66 @@ object HelixUndoTimelineService {
         }
 
         return try {
-            val implClass = Class.forName(LOCAL_HISTORY_IMPL_CLASS)
-            val impl = implClass.getMethod("getInstanceImpl").invoke(null) ?: return emptyList()
-            val facade = implClass.getMethod("getFacade").invoke(impl) ?: return emptyList()
-            val gateway = implClass.getMethod("getGateway").invoke(impl) ?: return emptyList()
+            val implClass = localHistory.javaClass
+            val facade = implClass.getMethod("getFacade").invoke(localHistory) ?: return emptyList()
+            val gateway = implClass.getMethod("getGateway").invoke(localHistory) ?: return emptyList()
 
-            val path = virtualFile.path
-            val rootEntry = gateway.javaClass
-                .getMethod("createTransientRootEntryForPath", String::class.java, Boolean::class.javaPrimitiveType)
-                .invoke(gateway, path, false) ?: return emptyList()
+            flushUnsavedDocuments(gateway, facade)
 
-            val collectorClass = Class.forName(REVISIONS_COLLECTOR_CLASS)
+            val collectorClass = Class.forName(REVISIONS_COLLECTOR_CLASS, true, implClass.classLoader)
             val collectMethod = collectorClass.methods.firstOrNull {
                 it.name == "collect" && it.parameterCount == 4
             } ?: return emptyList()
 
-            @Suppress("UNCHECKED_CAST")
-            val revisions = collectMethod.invoke(
-                null,
-                facade,
-                rootEntry,
-                path,
-                project.locationHash,
-            ) as? List<Any> ?: return emptyList()
+            HelixReadAction.compute {
+                val path = resolveGatewayPath(gateway, virtualFile)
+                val rootEntry = gateway.javaClass
+                    .getMethod(
+                        "createTransientRootEntryForPath",
+                        String::class.java,
+                        Boolean::class.javaPrimitiveType,
+                    )
+                    .invoke(gateway, path, false) ?: return@compute emptyList()
 
-            extractEntriesFromRevisions(revisions, gateway, currentText)
-        } catch (_: Throwable) {
+                @Suppress("UNCHECKED_CAST")
+                val revisions = collectMethod.invoke(
+                    null,
+                    facade,
+                    rootEntry,
+                    path,
+                    project.locationHash,
+                ) as? List<Any> ?: return@compute emptyList()
+
+                extractEntriesFromRevisions(revisions, gateway, currentText)
+            }
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            LOG.warn("Failed to collect LocalHistory revisions for ${virtualFile.path}", t)
             emptyList()
         }
+    }
+
+    private fun flushUnsavedDocuments(gateway: Any, facade: Any) {
+        try {
+            val method = gateway.javaClass.getMethod("registerUnsavedDocuments", facade.javaClass)
+            method.invoke(gateway, facade)
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            LOG.debug("Unable to flush unsaved documents into LocalHistory", t)
+        }
+    }
+
+    private fun resolveGatewayPath(gateway: Any, virtualFile: VirtualFile): String = try {
+        val method = gateway.javaClass.getMethod("getPathOrUrl", VirtualFile::class.java)
+        (method.invoke(gateway, virtualFile) as? String)?.takeIf { it.isNotEmpty() } ?: virtualFile.path
+    } catch (_: Throwable) {
+        virtualFile.path
     }
 
     private fun extractEntriesFromRevisions(

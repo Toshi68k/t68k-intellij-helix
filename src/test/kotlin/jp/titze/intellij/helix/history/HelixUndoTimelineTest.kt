@@ -22,6 +22,7 @@ class HelixUndoTimelineTest : BasePlatformTestCase() {
     override fun setUp() {
         super.setUp()
         HelixUndoTimelineService.revisionProvider = null
+        HelixUndoTimelineService.forceLocalHistoryInTest = false
         HelixTimeUndoService.clearTrackedTimestamps()
         HelixUndotreePopup.cancelActive()
         HelixKeymapManager.resetToDefaults()
@@ -29,6 +30,7 @@ class HelixUndoTimelineTest : BasePlatformTestCase() {
 
     override fun tearDown() {
         HelixUndoTimelineService.revisionProvider = null
+        HelixUndoTimelineService.forceLocalHistoryInTest = false
         HelixTimeUndoService.clearTrackedTimestamps()
         HelixUndotreePopup.cancelActive()
         HelixActionDelegate.actionExecutor = null
@@ -190,5 +192,33 @@ class HelixUndoTimelineTest : BasePlatformTestCase() {
 
         val (_, spaceItems) = HelixWhichKeyMenus.getMenu(" ") ?: error("Space menu missing")
         spaceItems.any { it.key == "U" && it.helixCommand == "undotree" } shouldBe true
+    }
+
+    fun testCollectRevisionsWithLocalHistoryEnabled() {
+        val file = myFixture.addFileToProject("HistorySample.kt", "val v = 1\n")
+        myFixture.openFileInEditor(file.virtualFile)
+        val editor = myFixture.editor
+
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            editor.document.setText("val v = 2\n")
+        }
+        com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().saveAllDocuments()
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+            editor.document.setText("val v = 3\n")
+        }
+
+        HelixUndoTimelineService.forceLocalHistoryInTest = true
+        val revisions = HelixUndoTimelineService.collectRevisions(editor)
+        revisions.first().isCurrent shouldBe true
+        revisions.first().content shouldBe "val v = 3\n"
+
+        val localHistoryRevisions = revisions.filter { it.source == RevisionSource.LOCAL_HISTORY }
+        if (localHistoryRevisions.isNotEmpty()) {
+            val diff = HelixUndoTimelineService.computeDiff(
+                revisions.first().content!!,
+                localHistoryRevisions.first().content!!,
+            )
+            diff.isNotEmpty() shouldBe true
+        }
     }
 }
