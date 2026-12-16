@@ -53,6 +53,7 @@ object HelixMotions {
         val doc = editor.document
         val lineCount = doc.lineCount
         if (doc.textLength == 0 || lineCount == 0) return
+        val isSelect = HelixStateManager.getOrCreate(editor).mode == HelixMode.SELECT
 
         runForEachCaret(editor) { caret ->
             val hasSelection = caret.hasSelection()
@@ -64,11 +65,10 @@ object HelixMotions {
                 val targetLine = (line + steps - 1).coerceAtMost(lineCount - 1)
                 val lineEnd = HelixMotionUtils.getLineEndWithNewline(doc, targetLine)
 
-                if (lineStart == lineEnd && line > 0) {
-                    val prevLineEnd = doc.getLineEndOffset(line - 1)
+                if (lineStart == lineEnd) {
                     caret.moveToOffset(lineStart)
-                    caret.setSelection(null, prevLineEnd, null, lineStart)
-                    HelixMotionUtils.recordAnchor(caret, prevLineEnd)
+                    caret.removeSelection()
+                    HelixMotionUtils.recordAnchor(caret, lineStart)
                 } else {
                     val caretOffset = (lineEnd - 1).coerceAtLeast(lineStart)
                     caret.moveToOffset(caretOffset)
@@ -78,6 +78,7 @@ object HelixMotions {
             } else {
                 val selStart = caret.selectionStart
                 val selEnd = caret.selectionEnd
+                val isBackward = isSelect && HelixMotionUtils.isSelectionBackward(caret)
                 val startLine = doc.getLineNumber(selStart)
                 val endLine = doc.getLineNumber((selEnd - 1).coerceAtLeast(selStart))
                 val fullLineStart = doc.getLineStartOffset(startLine)
@@ -89,11 +90,17 @@ object HelixMotions {
                     (endLine + steps - 1).coerceAtMost(lineCount - 1)
                 }
                 val newEnd = HelixMotionUtils.getLineEndWithNewline(doc, targetEndLine)
-                val caretOffset = (newEnd - 1).coerceAtLeast(fullLineStart)
 
-                caret.moveToOffset(caretOffset)
-                caret.setSelection(null, fullLineStart, null, newEnd)
-                HelixMotionUtils.recordAnchor(caret, fullLineStart)
+                if (isBackward) {
+                    caret.moveToOffset(fullLineStart)
+                    caret.setSelection(null, newEnd, null, fullLineStart)
+                    HelixMotionUtils.recordAnchor(caret, newEnd)
+                } else {
+                    val caretOffset = (newEnd - 1).coerceAtLeast(fullLineStart)
+                    caret.moveToOffset(caretOffset)
+                    caret.setSelection(null, fullLineStart, null, newEnd)
+                    HelixMotionUtils.recordAnchor(caret, fullLineStart)
+                }
             }
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
@@ -249,8 +256,10 @@ object HelixMotions {
         runForEachCaret(editor) { caret ->
             val anchor = if (isSelect) HelixMotionUtils.getHelixAnchor(caret) else caret.offset
             val line = doc.getLineNumber(caret.offset)
+            val lineStart = doc.getLineStartOffset(line)
             val lineEnd = doc.getLineEndOffset(line)
-            applyMotion(caret, anchor, lineEnd, isSelect)
+            val targetOffset = (lineEnd - 1).coerceAtLeast(lineStart)
+            applyMotion(caret, anchor, targetOffset, isSelect)
         }
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
     }
@@ -286,10 +295,12 @@ object HelixMotions {
     fun moveFileEnd(editor: Editor) {
         val state = HelixStateManager.getOrCreate(editor)
         val isSelect = state.mode == HelixMode.SELECT
-        val textLen = editor.document.textLength
+        val doc = editor.document
+        if (doc.textLength == 0 || doc.lineCount == 0) return
+        val targetOffset = doc.getLineStartOffset(doc.lineCount - 1)
         runForEachCaret(editor) { caret ->
             val anchor = if (isSelect) HelixMotionUtils.getHelixAnchor(caret) else caret.offset
-            applyMotion(caret, anchor, textLen, isSelect)
+            applyMotion(caret, anchor, targetOffset, isSelect)
         }
 
         editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)

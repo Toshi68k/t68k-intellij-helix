@@ -59,7 +59,7 @@ internal object HelixMotionUtils {
             recorded.selEnd == caret.selectionEnd &&
             recorded.offset == caret.offset
 
-    private fun isSelectionBackward(caret: Caret): Boolean {
+    fun isSelectionBackward(caret: Caret): Boolean {
         if (!caret.hasSelection()) return false
         val recorded = caret.getUserData(recordedAnchorKey)
         if (recorded != null && matchesRecordedState(recorded, caret)) {

@@ -116,6 +116,8 @@ object HelixRegisterActions {
                     val endOffset = (offset + count).coerceAtMost(editor.document.textLength)
                     pieces.add(editor.document.getText(TextRange(offset, endOffset)))
                     ranges.add(TextRange(offset, endOffset))
+                } else {
+                    pieces.add("")
                 }
             }
         }
@@ -598,6 +600,7 @@ object HelixRegisterActions {
     }
 
     private fun isCaretSelectingWholeLines(doc: Document, caret: Caret): Boolean {
+        if (!caret.hasSelection()) return false
         val startLine = doc.getLineNumber(caret.selectionStart)
         val endLine = doc.getLineNumber((caret.selectionEnd - 1).coerceAtLeast(0))
         val targetEndOffset = if (endLine + 1 < doc.lineCount) {

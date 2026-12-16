@@ -38,6 +38,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Line & File End Motions (`x`, `gl`, `ge`)**:
+  - Pressing `x` on an empty trailing line at the end of a file now stays on that line instead of jumping up to select the preceding newline, and extending line selections in Select mode preserves existing backward selection orientation.
+  - Pressing `gl` (and <kbd>End</kbd>) on non-empty lines now lands on the last character before the newline rather than on the newline itself, avoiding accidentally including the newline when extending in Select mode.
+  - Pressing `ge` now moves to the start of the last line instead of the end of the file, matching Helix.
+- **Empty Yank on Trailing Blank Line (`y`, `p`)**: Pressing `y` without a selection on an empty trailing line at the end of a file now records an empty characterwise yank (overwriting the previous register value) so a subsequent `p` behaves as an empty paste instead of re-yanking or pasting the previous register contents.
+- **Yank Flash Highlight on Full-Line Yanks (`x` + `y`)**: Yanking a full line (including its trailing newline) no longer flashes a highlight block onto the start of the following line.
 - **Select Mode Preservation Across Selection Grooming & Regex Commands (`_`, `&`, `Alt+s`, `s`, `S`, `K`, `:sort`, `:reverse`, `:unique`, `:rotate`)**: Trimming (`_`), aligning (`&`), splitting on newlines (`Alt+s`), regex selecting/splitting/filtering (`s`, `S`, `K`), and selection transforms (`:sort`, `:reverse`, `:unique`, `:rotate`) now remain in Select mode when invoked from Select mode instead of returning to Normal mode.
 - **Primary Caret & Orientation Preservation When Merging Selections (`Alt+_`)**: Merging overlapping or contiguous selections with `Alt+_` now preserves which selection is primary and keeps backward selection orientation intact.
 - **Anchor Preservation When Reversing Selection (`v`)**: Crossing back over the selection anchor in Select mode now keeps the original anchor character included instead of dropping it.

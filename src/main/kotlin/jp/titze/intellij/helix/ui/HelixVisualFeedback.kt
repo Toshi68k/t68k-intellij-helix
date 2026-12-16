@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix.ui
 
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer
 import com.intellij.openapi.editor.markup.HighlighterLayer
@@ -62,23 +63,29 @@ object HelixVisualFeedback {
         activeHighlighters[editor] = timer to highlighters
     }
 
-    private fun paintFlashRange(editor: Editor, startOffset: Int, endOffset: Int, g: Graphics) {
-        val doc = editor.document
-        if (doc.textLength == 0 || startOffset >= endOffset) return
-
+    internal fun computeFlashLineRange(doc: Document, startOffset: Int, endOffset: Int): IntRange? {
+        if (doc.textLength == 0 || startOffset >= endOffset) return null
         val clampedStart = startOffset.coerceIn(0, doc.textLength)
         val clampedEnd = endOffset.coerceIn(0, doc.textLength)
-        if (clampedStart >= clampedEnd) return
+        if (clampedStart >= clampedEnd) return null
+        val startLine = doc.getLineNumber(clampedStart)
+        val endLine = doc.getLineNumber((clampedEnd - 1).coerceAtLeast(clampedStart))
+        return startLine..endLine
+    }
+
+    private fun paintFlashRange(editor: Editor, startOffset: Int, endOffset: Int, g: Graphics) {
+        val doc = editor.document
+        val lineRange = computeFlashLineRange(doc, startOffset, endOffset) ?: return
+        val clampedStart = startOffset.coerceIn(0, doc.textLength)
+        val clampedEnd = endOffset.coerceIn(0, doc.textLength)
 
         val g2d = g.create() as? Graphics2D ?: return
         try {
             g2d.color = HelixTheme.YANK_FLASH_BG
-            val startLine = doc.getLineNumber(clampedStart)
-            val endLine = doc.getLineNumber(clampedEnd)
             val lineHeight = editor.lineHeight
             val charWidth = (lineHeight / 2).coerceAtLeast(6)
 
-            for (line in startLine..endLine) {
+            for (line in lineRange) {
                 val lineStart = doc.getLineStartOffset(line)
                 val lineEnd = doc.getLineEndOffset(line)
 
