@@ -14,6 +14,7 @@ import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixGotoKeymap
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.motion.HelixMotionHistory
+import jp.titze.intellij.helix.motion.HelixMotionUtils
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
@@ -459,14 +460,14 @@ class HelixMotionsTest : BasePlatformTestCase() {
         // Move to the empty last line (line 2, offset 23)
         caret.moveToOffset(23)
 
-        // 'x' selects the preceding newline for the empty last line
+        // 'x' stays on the empty last line without selecting the previous line's newline
         HelixMotions.selectLine(editor)
-        caret.hasSelection().shouldBeTrue()
-        caret.selectedText shouldBe "\n"
+        caret.hasSelection().shouldBeFalse()
+        caret.offset shouldBe 23
 
-        // 'd' deletes the selection, removing the empty line
+        // 'd' at EOF does nothing
         HelixActions.deleteSelection(editor)
-        editor.document.text shouldBe "first line\nsecond line"
+        editor.document.text shouldBe "first line\nsecond line\n"
     }
 
     fun testDeleteEmptyLastLineWithXDKeyHandler() {
@@ -474,18 +475,45 @@ class HelixMotionsTest : BasePlatformTestCase() {
         val editor = myFixture.editor
         val caret = editor.caretModel.primaryCaret
 
-        // Move to line 3 (second empty line at offset 13)
+        // On line 3 (empty last line at offset 13), 'x' stays at EOF without selection
         caret.moveToOffset(13)
-
-        // Press 'x' then 'd' -> deletes line 3
         HelixKeyHandler.handleKey('x', editor)
+        caret.hasSelection().shouldBeFalse()
+        caret.offset shouldBe 13
+
+        // On line 2 (empty line with trailing newline at offset 12), 'x' then 'd' deletes it
+        caret.moveToOffset(12)
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "\n"
         HelixKeyHandler.handleKey('d', editor)
         editor.document.text shouldBe "line1\nline2\n"
+    }
 
-        // Press 'x' then 'd' again -> deletes line 2
+    fun testLineSelectionPreservesBackwardOrientationInSelectMode() {
+        myFixture.configureByText("test.txt", "first line\nsecond line\nthird line\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+
+        // Enter SELECT mode at line 1 and move up to line 0 (creating a backward selection)
+        caret.moveToOffset(doc.getLineStartOffset(1) + 3)
+        state.setMode(HelixMode.SELECT)
+        HelixKeyHandler.handleKey('k', editor)
+        caret.hasSelection().shouldBeTrue()
+        HelixMotionUtils.isSelectionBackward(caret).shouldBeTrue()
+
+        // 'x' snaps to full lines while preserving backward orientation (caret at line 0 start)
         HelixKeyHandler.handleKey('x', editor)
-        HelixKeyHandler.handleKey('d', editor)
-        editor.document.text shouldBe "line1\nline2"
+        caret.selectedText shouldBe "first line\nsecond line\n"
+        caret.offset shouldBe doc.getLineStartOffset(0)
+        HelixMotionUtils.isSelectionBackward(caret).shouldBeTrue()
+
+        // Second 'x' extends downward to line 2 while keeping backward orientation
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "first line\nsecond line\nthird line\n"
+        caret.offset shouldBe doc.getLineStartOffset(0)
+        HelixMotionUtils.isSelectionBackward(caret).shouldBeTrue()
     }
 
     fun testSelectAllMotion() {
@@ -982,14 +1010,31 @@ class HelixMotionsTest : BasePlatformTestCase() {
         val lines = (1..200).joinToString("\n") { "line $it" }
         myFixture.configureByText("test.txt", lines)
         val editor = myFixture.editor
+        val doc = editor.document
         val caret = editor.caretModel.primaryCaret
         caret.moveToOffset(0)
 
         HelixKeyHandler.handleKey('g', editor)
         HelixKeyHandler.handleKey('e', editor)
 
-        caret.offset shouldBe lines.length
-        editor.document.getLineNumber(caret.offset) shouldBe 199
+        caret.offset shouldBe doc.getLineStartOffset(199)
+        doc.getLineNumber(caret.offset) shouldBe 199
+    }
+
+    fun testMoveFileEndViaGeSelectModeAndTrailingNewline() {
+        myFixture.configureByText("test.txt", "first\nsecond\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+
+        caret.moveToOffset(0)
+        state.setMode(HelixMode.SELECT)
+        HelixKeyHandler.handleKey('g', editor)
+        HelixKeyHandler.handleKey('e', editor)
+
+        caret.offset shouldBe doc.getLineStartOffset(2)
+        caret.selectedText shouldBe "first\nsecond\n"
     }
 
     fun testMoveLineStartAndEnd() {
@@ -1006,9 +1051,31 @@ class HelixMotionsTest : BasePlatformTestCase() {
         HelixMotions.moveLineFirstNonWhitespace(editor)
         caret.offset shouldBe 3
 
-        // Move to end of line
+        // Move to end of line (last character before newline)
         HelixMotions.moveLineEnd(editor)
-        caret.offset shouldBe 17
+        caret.offset shouldBe 16
+    }
+
+    fun testMoveLineEndInSelectModeAndEmptyLine() {
+        myFixture.configureByText("test.txt", "hello\n\nworld\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+
+        // SELECT mode on non-empty line: selects up to 'o', excluding '\n'
+        caret.moveToOffset(1)
+        state.setMode(HelixMode.SELECT)
+        HelixMotions.moveLineEnd(editor)
+        caret.offset shouldBe 4
+        caret.selectedText shouldBe "ello"
+
+        // Empty line: stays at lineStart
+        state.setMode(HelixMode.NORMAL)
+        caret.removeSelection()
+        caret.moveToOffset(doc.getLineStartOffset(1))
+        HelixMotions.moveLineEnd(editor)
+        caret.offset shouldBe doc.getLineStartOffset(1)
     }
 
     fun testMoveLineStartAndEndMultipleCarets() {
@@ -1036,10 +1103,10 @@ class HelixMotionsTest : BasePlatformTestCase() {
         editor.caretModel.primaryCaret.offset shouldBe 3
         secondCaret.offset shouldBe doc.getLineStartOffset(1) + 5
 
-        // Move all carets to line end
+        // Move all carets to line end (last character before newline)
         HelixMotions.moveLineEnd(editor)
-        editor.caretModel.primaryCaret.offset shouldBe doc.getLineEndOffset(0)
-        secondCaret.offset shouldBe doc.getLineEndOffset(1)
+        editor.caretModel.primaryCaret.offset shouldBe doc.getLineEndOffset(0) - 1
+        secondCaret.offset shouldBe doc.getLineEndOffset(1) - 1
     }
 
     fun testKeyHandlerGotoLineStartAndFirstNonWhitespace() {
@@ -1464,7 +1531,7 @@ class HelixMotionsTest : BasePlatformTestCase() {
             java.awt.event.KeyEvent.CHAR_UNDEFINED,
         )
         dispatcher.dispatch(endEvent).shouldBeTrue()
-        caret.offset shouldBe 14
+        caret.offset shouldBe 13
 
         // Home moves to line start
         val homeEvent = java.awt.event.KeyEvent(

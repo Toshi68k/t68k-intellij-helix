@@ -1748,6 +1748,55 @@ class HelixRegistersTest : BasePlatformTestCase() {
         editor.document.text shouldBe afterFirstPaste
     }
 
+    fun testYankOnEmptyLastLineAtEofAndEmptyPaste() {
+        myFixture.configureByText("eof_yank.txt", "abc\n")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        // Yank "abc" first so the register is populated
+        caret.setSelection(0, 3)
+        HelixKeyHandler.handleKey('y', editor)
+        HelixRegisterManager.get('"', editor)?.text shouldBe "abc"
+
+        // Move to empty trailing line at EOF (offset 4) and yank
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength)
+        HelixKeyHandler.handleKey('y', editor)
+
+        val entry = HelixRegisterManager.get('"', editor)
+        entry?.text shouldBe ""
+        entry?.isLinewise shouldBe false
+        HelixRegisterManager.get('0', editor)?.text shouldBe ""
+
+        // Pasting after ('p') on a non-empty line moves one character right without inserting text
+        caret.moveToOffset(0)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "abc\n"
+        caret.offset shouldBe 1
+
+        // Pasting at line end clamps to lineEnd
+        caret.moveToOffset(3)
+        HelixKeyHandler.handleKey('p', editor)
+        editor.document.text shouldBe "abc\n"
+        caret.offset shouldBe 3
+    }
+
+    fun testYankFlashLineRangeExcludesNextLineOnFullLineSelection() {
+        myFixture.configureByText("flash_lines.txt", "first line\nsecond line\n\nthird line\n")
+        val doc = myFixture.editor.document
+
+        // Full line 0 ("first line\n", 0..11) should flash only line 0
+        HelixVisualFeedback.computeFlashLineRange(doc, 0, doc.getLineStartOffset(1)) shouldBe (0..0)
+
+        // Multi-line selection (lines 0..1) should flash only lines 0..1
+        HelixVisualFeedback.computeFlashLineRange(doc, 0, doc.getLineStartOffset(2)) shouldBe (0..1)
+
+        // Empty line with trailing newline (line 2, "\n") should flash only line 2
+        val line2Start = doc.getLineStartOffset(2)
+        val line3Start = doc.getLineStartOffset(3)
+        HelixVisualFeedback.computeFlashLineRange(doc, line2Start, line3Start) shouldBe (2..2)
+    }
+
     private fun dispatchCtrlKey(editor: com.intellij.openapi.editor.Editor, keyCode: Int): Boolean {
         val dispatcher = HelixEventDispatcher()
         val event = KeyEvent(
