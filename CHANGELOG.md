@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Counted Word Motions (`[count]w`/`W`, `[count]b`/`B`)**: Counted word motions in Normal mode (such as `2w`, `2W`, `2b`, `2B`) now consistently select only the Nth word both on the same line and across line breaks, matching Helix (while Select mode continues extending from the original anchor).
+- **Start-of-File Backward Word Motion (`b`/`B`)**: Pressing `b` or `B` at the start of a file in Normal mode without a selection is now a no-op instead of creating a 1-character selection on the first character.
 - **Line & File End Motions (`x`, `gl`, `ge`)**:
   - Pressing `x` on an empty trailing line at the end of a file now stays on that line instead of jumping up to select the preceding newline, and extending line selections in Select mode preserves existing backward selection orientation.
   - Pressing `gl` (and <kbd>End</kbd>) on non-empty lines now lands on the last character before the newline rather than on the newline itself, avoiding accidentally including the newline when extending in Select mode.

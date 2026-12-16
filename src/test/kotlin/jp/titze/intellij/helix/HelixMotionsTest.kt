@@ -70,6 +70,48 @@ class HelixMotionsTest : BasePlatformTestCase() {
         caret.selectedText shouldBe "hello world "
     }
 
+    fun testCountedWordMotionsAndZeroOffset() {
+        myFixture.configureByText("test.txt", "alpha beta gamma")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        caret.moveToOffset(0)
+
+        // Normal mode '2w' on same line selects only the 2nd word (matching hx)
+        HelixMotions.moveNextWordStart(editor, count = 2)
+        caret.offset shouldBe 11
+        caret.selectedText shouldBe "beta "
+
+        // Normal mode 'b' at offset 0 with no selection is a no-op (no [0, 1) selection)
+        HelixMotions.collapseSelection(editor)
+        caret.moveToOffset(0)
+        HelixMotions.movePrevWordStart(editor)
+        caret.offset shouldBe 0
+        caret.hasSelection().shouldBeFalse()
+
+        HelixMotions.movePrevBigWordStart(editor)
+        caret.offset shouldBe 0
+        caret.hasSelection().shouldBeFalse()
+
+        // Normal mode '2W' on same line selects only the 2nd WORD
+        myFixture.configureByText("bigword.txt", "a.b c.d e.f")
+        val bigEditor = myFixture.editor
+        val bigCaret = bigEditor.caretModel.primaryCaret
+        bigCaret.moveToOffset(0)
+        HelixMotions.moveNextBigWordStart(bigEditor, count = 2)
+        bigCaret.offset shouldBe 8
+        bigCaret.selectedText shouldBe "c.d "
+
+        // Select mode '2w' extends from original anchor
+        myFixture.configureByText("select.txt", "alpha beta gamma")
+        val selEditor = myFixture.editor
+        val selCaret = selEditor.caretModel.primaryCaret
+        selCaret.moveToOffset(0)
+        HelixActions.toggleSelectMode(selEditor)
+        HelixMotions.moveNextWordStart(selEditor, count = 2)
+        selCaret.offset shouldBe 11
+        selCaret.selectedText shouldBe "alpha beta "
+    }
+
     fun testBigWordMotions() {
         // In WORD motions, punctuation and letters form a single non-whitespace token
         myFixture.configureByText("test.txt", "foo.bar(\"arg\") baz.qux() next")
@@ -167,7 +209,7 @@ class HelixMotionsTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('2', editor)
         HelixKeyHandler.handleKey('W', editor)
         caret.offset shouldBe 17
-        caret.selectedText shouldBe "c.d() e.f()"
+        caret.selectedText shouldBe "e.f()"
 
         // Typing 'B'
         HelixKeyHandler.handleKey('B', editor)
@@ -1634,17 +1676,17 @@ class HelixMotionsTest : BasePlatformTestCase() {
         val caret = editor.caretModel.primaryCaret
         caret.moveToOffset(0)
 
-        // 3w moves forward 3 words ("one ", "two ", "three ") to start of "four"
+        // 3w moves forward 3 words to start of "four", selecting the 3rd word ("three ")
         HelixKeyHandler.handleKey('3', editor)
         HelixKeyHandler.handleKey('w', editor)
         caret.offset shouldBe 14
-        caret.selectedText shouldBe "one two three "
+        caret.selectedText shouldBe "three "
 
-        // 2b moves backward 2 words to start of "two"
+        // 2b moves backward 2 words to start of "two", selecting only the 2nd word ("two ")
         HelixKeyHandler.handleKey('2', editor)
         HelixKeyHandler.handleKey('b', editor)
         caret.offset shouldBe 4
-        caret.selectedText shouldBe "two three "
+        caret.selectedText shouldBe "two "
 
         // 3e moves to end of 3rd word forward from "two" (" four", including leading space)
         HelixKeyHandler.handleKey('3', editor)
