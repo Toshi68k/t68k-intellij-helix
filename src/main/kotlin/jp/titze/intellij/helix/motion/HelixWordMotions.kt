@@ -75,6 +75,9 @@ internal object HelixWordMotions {
 
             repeat(count) {
                 if (offset < textLen) {
+                    if (!isSelect) {
+                        anchor = offset
+                    }
                     if (isLineEnding(text[offset])) {
                         while (offset < textLen && isLineEnding(text[offset])) {
                             offset++
@@ -145,6 +148,9 @@ internal object HelixWordMotions {
 
             repeat(count) {
                 if (offset < textLen) {
+                    if (!isSelect) {
+                        anchor = offset
+                    }
                     if (isLineEnding(text[offset])) {
                         while (offset < textLen && isLineEnding(text[offset])) {
                             offset++
@@ -281,6 +287,9 @@ internal object HelixWordMotions {
 
         HelixMotionUtils.runForEachCaret(editor) { caret ->
             val startOffset = caret.offset
+            if (!isSelect && !caret.hasSelection() && startOffset == 0) {
+                return@runForEachCaret
+            }
             val exclusiveForward = isExclusiveForwardCaret(caret, isSelect)
             var anchor = if (isSelect) HelixMotionUtils.getHelixAnchor(caret) else startOffset
             var offset = startOffset
@@ -331,11 +340,12 @@ internal object HelixWordMotions {
         reachedTarget: (prevCh: Char, nextCh: Char) -> Boolean,
     ): Pair<Int, Int> {
         var anchor = currentAnchor
-        if (isFirstStep && !isSelect) {
-            anchor = if (isExclusiveForwardCaret) startOffset else (startOffset + 1).coerceAtMost(textLen)
+        val useExclusiveForward = isFirstStep && isExclusiveForwardCaret
+        if (!isSelect) {
+            anchor = if (useExclusiveForward) startOffset else (startOffset + 1).coerceAtMost(textLen)
         }
 
-        var pos = if (isFirstStep && isExclusiveForwardCaret) {
+        var pos = if (useExclusiveForward) {
             (startOffset - 1).coerceAtLeast(0)
         } else {
             startOffset
@@ -346,7 +356,7 @@ internal object HelixWordMotions {
             pos--
             prevCh = text[pos]
         }
-        if (isFirstStep && !isSelect && isLineEnding(prevCh)) {
+        if (!isSelect && isLineEnding(prevCh)) {
             anchor = pos
         }
 
@@ -355,7 +365,7 @@ internal object HelixWordMotions {
             val nextCh = text[pos - 1]
             if (reachedTarget(prevCh, nextCh)) {
                 if (pos == headStart) {
-                    if (isFirstStep && !isSelect) {
+                    if (!isSelect) {
                         anchor = pos
                     }
                 } else {
