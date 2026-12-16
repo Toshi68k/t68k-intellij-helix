@@ -38,8 +38,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Counted Word Motions (`[count]w`/`W`, `[count]b`/`B`)**: Counted word motions in Normal mode (such as `2w`, `2W`, `2b`, `2B`) now consistently select only the Nth word both on the same line and across line breaks, matching Helix (while Select mode continues extending from the original anchor).
-- **Start-of-File Backward Word Motion (`b`/`B`)**: Pressing `b` or `B` at the start of a file in Normal mode without a selection is now a no-op instead of creating a 1-character selection on the first character.
+- **Forward Find-Char Repeat (`f`/`t`, `Alt+.`)**: Repeating a forward `f` motion (via `Alt+.` or another `f`) no longer skips an adjacent matching character immediately under the exclusive selection end, while `t` continues advancing to the next match.
+- **Backward Find-Char Repeat (`F`/`T`, `Alt+.`)**: Repeating a backward `F` or `T` motion in Normal mode now keeps the character under the cursor included in the new selection instead of dropping it when a prior selection existed.
+- **Find-Char Viewport Scroll (`f`/`t`, `F`/`T`)**: `f`, `t`, `F`, and `T` motions now scroll the editor viewport to keep off-screen targets visible.
+- **Counted Forward Word Motions (`[count]w`, `[count]W`)**: Counted `w`/`W` motions in Normal mode (such as `2w`, `2W`) now consistently select only the Nth word both on the same line and across line breaks, matching Helix (while Select mode continues extending from the original anchor).
+- **Counted Backward Word Motions (`[count]b`, `[count]B`)**: Counted `b`/`B` motions in Normal mode (such as `2b`, `2B`) now select only the Nth word backward instead of spanning all traversed words, matching Helix (while Select mode continues extending from the original anchor).
+- **Start-of-File Backward Word Motion (`b`, `B`)**: Pressing `b` or `B` at the start of a file in Normal mode without a selection is now a no-op instead of creating a 1-character selection on the first character.
 - **Line & File End Motions (`x`, `gl`, `ge`)**:
   - Pressing `x` on an empty trailing line at the end of a file now stays on that line instead of jumping up to select the preceding newline, and extending line selections in Select mode preserves existing backward selection orientation.
   - Pressing `gl` (and <kbd>End</kbd>) on non-empty lines now lands on the last character before the newline rather than on the newline itself, avoiding accidentally including the newline when extending in Select mode.

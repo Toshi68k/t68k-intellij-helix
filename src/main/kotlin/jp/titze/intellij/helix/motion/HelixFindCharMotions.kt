@@ -4,6 +4,7 @@
 package jp.titze.intellij.helix.motion
 
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.ScrollType
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 
@@ -30,19 +31,34 @@ object HelixFindCharMotions {
         HelixMotionUtils.runForEachCaret(editor) { caret ->
             val curOffset = caret.offset
             val hadSelection = caret.hasSelection()
+            val isExclusiveEnd = hadSelection && caret.offset == caret.selectionEnd
+            val wasBackward = isSelect && HelixMotionUtils.isSelectionBackward(caret)
             val anchor = if (isSelect) HelixMotionUtils.getHelixAnchor(caret) else curOffset
-            val targetOffset = findTargetOffset(text, textLen, curOffset, motion, targetChar, count)
+            val targetOffset = findTargetOffset(
+                text,
+                textLen,
+                curOffset,
+                motion,
+                targetChar,
+                count,
+                startAtCurOffset = isExclusiveEnd && motion == 'f',
+            )
 
             if (targetOffset != null) {
                 caret.moveToOffset(targetOffset)
                 if (targetOffset < anchor) {
-                    val effectiveAnchor = if (!hadSelection && anchor < textLen) anchor + 1 else anchor
+                    val needsInclusiveEnd = !isSelect || !hadSelection || !wasBackward
+                    val effectiveAnchor = if (needsInclusiveEnd && anchor < textLen) anchor + 1 else anchor
                     caret.setSelection(effectiveAnchor, targetOffset)
                 } else {
                     caret.setSelection(anchor, targetOffset)
                 }
                 anyMoved = true
             }
+        }
+
+        if (anyMoved) {
+            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
         }
 
         return anyMoved
@@ -55,11 +71,22 @@ object HelixFindCharMotions {
         motion: Char,
         targetChar: Char,
         count: Int,
+        startAtCurOffset: Boolean = false,
     ): Int? {
         val steps = count.coerceAtLeast(1)
         return when (motion) {
-            't', 'f' -> findForwardTargetOffset(text, textLen, curOffset, motion == 't', targetChar, steps)
+            't', 'f' -> findForwardTargetOffset(
+                text,
+                textLen,
+                curOffset,
+                motion == 't',
+                targetChar,
+                steps,
+                startAtCurOffset,
+            )
+
             'T', 'F' -> findBackwardTargetOffset(text, curOffset, motion == 'T', targetChar, steps)
+
             else -> null
         }
     }
@@ -71,9 +98,10 @@ object HelixFindCharMotions {
         till: Boolean,
         targetChar: Char,
         count: Int,
+        startAtCurOffset: Boolean = false,
     ): Int? {
         var remainingCount = count
-        var idx = curOffset + 1
+        var idx = if (startAtCurOffset) curOffset else curOffset + 1
         while (idx < textLen) {
             if (text[idx] == targetChar) {
                 remainingCount--
