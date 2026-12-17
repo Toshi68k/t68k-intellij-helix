@@ -4,7 +4,6 @@
 package jp.titze.intellij.helix.motion
 
 import com.intellij.ide.DataManager
-import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DataKey
 import com.intellij.openapi.actionSystem.IdeActions
@@ -14,7 +13,6 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorKind
 import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.editor.actionSystem.EditorAction
-import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiComment
@@ -384,7 +382,8 @@ object HelixJumpMotions {
     private const val ACTION_FIRST_CHANGE_MARKER = "VcsShowFirstChangeMarker"
     private const val ACTION_GIT_INIT = "Git.Init"
     private const val ACTION_GIT_STAGE = "Git.Commit.Stage"
-    private const val GIT4IDEA_PLUGIN_ID = "Git4Idea"
+    private const val ACTION_GIT_FETCH = "Git.Fetch"
+    private const val ACTION_GIT_PULL = "Git.Pull"
 
     private fun resolveVcsClassLoaders(): List<ClassLoader?> {
         vcsClassLoaderProvider?.let { return it() }
@@ -399,15 +398,10 @@ object HelixJumpMotions {
             resolveActionClassLoader(actionManager, ACTION_PREV_CHANGE_MARKER),
             resolveActionClassLoader(actionManager, ACTION_GIT_INIT),
             resolveActionClassLoader(actionManager, ACTION_GIT_STAGE),
-            resolveGitPluginClassLoader(),
+            resolveActionClassLoader(actionManager, ACTION_GIT_FETCH),
+            resolveActionClassLoader(actionManager, ACTION_GIT_PULL),
             Thread.currentThread().contextClassLoader,
         ).distinct()
-    }
-
-    private fun resolveGitPluginClassLoader(): ClassLoader? = try {
-        PluginManagerCore.getPlugin(PluginId.getId(GIT4IDEA_PLUGIN_ID))?.pluginClassLoader
-    } catch (_: Throwable) {
-        null
     }
 
     private fun resolveActionClassLoader(actionManager: ActionManager?, actionId: String): ClassLoader? =
