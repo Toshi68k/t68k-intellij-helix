@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-xx
+
 ### Added
 
 - **PSI Split/Join & Sibling Swap (`space + m S` / `space + m J`, `Alt+Shift+p` / `Alt+Shift+n`)**:
@@ -803,7 +805,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Incompatible with IdeaVim; both plugins replace the editor's typed-key handler.
 
-[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.10.1...v0.11.0

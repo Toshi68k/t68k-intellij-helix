@@ -12,7 +12,9 @@ import java.awt.Rectangle
 import java.awt.RenderingHints
 import javax.swing.JButton
 import javax.swing.JComponent
+import javax.swing.JPanel
 import javax.swing.JScrollBar
+import javax.swing.ScrollPaneConstants
 import javax.swing.plaf.basic.BasicScrollBarUI
 
 /**
@@ -89,9 +91,15 @@ class HelixScrollBarUI : BasicScrollBarUI() {
     }
 
     companion object {
-        fun apply(scrollPane: JBScrollPane, list: com.intellij.ui.components.JBList<*>? = null) {
-            scrollPane.isOpaque = false
-            scrollPane.viewport.isOpaque = false
+        fun apply(
+            scrollPane: JBScrollPane,
+            list: com.intellij.ui.components.JBList<*>? = null,
+            transparent: Boolean = true,
+        ) {
+            if (transparent) {
+                scrollPane.isOpaque = false
+                scrollPane.viewport.isOpaque = false
+            }
             scrollPane.verticalScrollBar?.apply {
                 isOpaque = false
                 setUI(HelixScrollBarUI())
@@ -100,6 +108,10 @@ class HelixScrollBarUI : BasicScrollBarUI() {
                 isOpaque = false
                 setUI(HelixScrollBarUI())
             }
+            scrollPane.setCorner(
+                ScrollPaneConstants.LOWER_RIGHT_CORNER,
+                JPanel().apply { isOpaque = false },
+            )
             if (list != null) {
                 HelixListUI.install(list)
             }

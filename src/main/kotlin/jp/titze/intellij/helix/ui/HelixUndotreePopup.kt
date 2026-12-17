@@ -227,8 +227,7 @@ object HelixUndotreePopup {
             viewport.background = HelixTheme.INPUT_BG
             background = HelixTheme.INPUT_BG
             preferredSize = Dimension(JBUI.scale(DIFF_WIDTH), JBUI.scale(DIFF_HEIGHT))
-            verticalScrollBar.setUI(HelixScrollBarUI())
-            horizontalScrollBar.setUI(HelixScrollBarUI())
+            HelixScrollBarUI.apply(this, transparent = false)
         }
 
         val rightPane = JPanel(BorderLayout(0, JBUI.scale(4))).apply {

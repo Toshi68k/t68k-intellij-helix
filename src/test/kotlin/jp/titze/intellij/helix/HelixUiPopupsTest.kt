@@ -3480,6 +3480,46 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         list.selectionBackground.alpha shouldBe 0
     }
 
+    fun testHelixScrollBarUIConfiguresNonOpaqueScrollbarsAndLowerRightCorner() {
+        val content = javax.swing.JPanel()
+        val scrollPane = com.intellij.ui.components.JBScrollPane(content).apply {
+            isOpaque = true
+            viewport.isOpaque = true
+        }
+
+        jp.titze.intellij.helix.ui.HelixScrollBarUI.apply(scrollPane)
+
+        scrollPane.isOpaque.shouldBeFalse()
+        scrollPane.viewport.isOpaque.shouldBeFalse()
+        scrollPane.verticalScrollBar.isOpaque.shouldBeFalse()
+        scrollPane.horizontalScrollBar.isOpaque.shouldBeFalse()
+        scrollPane.verticalScrollBar.ui.shouldBeInstanceOf<jp.titze.intellij.helix.ui.HelixScrollBarUI>()
+        scrollPane.horizontalScrollBar.ui.shouldBeInstanceOf<jp.titze.intellij.helix.ui.HelixScrollBarUI>()
+        val corner = scrollPane.getCorner(javax.swing.ScrollPaneConstants.LOWER_RIGHT_CORNER)
+        corner.shouldNotBeNull()
+        corner.isOpaque.shouldBeFalse()
+    }
+
+    fun testHelixScrollBarUIApplyNonTransparentPreservesScrollPaneOpaque() {
+        val content = javax.swing.JPanel()
+        val scrollPane = com.intellij.ui.components.JBScrollPane(content).apply {
+            isOpaque = true
+            viewport.isOpaque = true
+            background = jp.titze.intellij.helix.ui.HelixTheme.INPUT_BG
+        }
+
+        jp.titze.intellij.helix.ui.HelixScrollBarUI.apply(scrollPane, transparent = false)
+
+        scrollPane.isOpaque.shouldBeTrue()
+        scrollPane.viewport.isOpaque.shouldBeTrue()
+        scrollPane.background shouldBe jp.titze.intellij.helix.ui.HelixTheme.INPUT_BG
+        scrollPane.verticalScrollBar.isOpaque.shouldBeFalse()
+        scrollPane.horizontalScrollBar.isOpaque.shouldBeFalse()
+        val corner = scrollPane.getCorner(javax.swing.ScrollPaneConstants.LOWER_RIGHT_CORNER)
+        corner.shouldNotBeNull()
+        corner.isOpaque.shouldBeFalse()
+    }
+
     fun testRegisteredPickerActionsExecute() {
         myFixture.configureByText("popup_test.txt", "sample text")
 

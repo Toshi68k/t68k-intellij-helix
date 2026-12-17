@@ -296,8 +296,7 @@ object HelixVcsHunkPopup {
             viewport.background = HelixTheme.CARD_BG
             background = HelixTheme.CARD_BG
             preferredSize = Dimension(cardWidth.coerceAtLeast(POPUP_MIN_WIDTH.coerceAtMost(cardWidth)), estimatedHeight)
-            verticalScrollBar.setUI(HelixScrollBarUI())
-            horizontalScrollBar.setUI(HelixScrollBarUI())
+            HelixScrollBarUI.apply(this)
         }
         return scroll
     }
