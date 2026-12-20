@@ -70,6 +70,8 @@ class HelixBehaviorPanel {
     internal var clearYankHistoryButton: JButton? = null
     internal var yankHistoryStatusLabel: JBLabel? = null
 
+    internal var vimCompatCommandsCheckBox: JBCheckBox? = null
+
     private val overridesChangeListener: () -> Unit = {
         reset()
     }
@@ -102,6 +104,8 @@ class HelixBehaviorPanel {
         contentBox.add(createJumpListGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createYankHistoryGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createVimCompatGroup())
 
         val wrapper = JPanel(BorderLayout())
         wrapper.add(contentBox, BorderLayout.NORTH)
@@ -515,6 +519,27 @@ class HelixBehaviorPanel {
         return group
     }
 
+    private fun createVimCompatGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.vimCompat.title")), BorderLayout.NORTH)
+
+        val checkBox = JBCheckBox(HelixBundle.message("settings.vimCompat.enable"))
+        vimCompatCommandsCheckBox = checkBox
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.vimCompat.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(6, 22, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 4))
+        inner.border = JBUI.Borders.emptyLeft(12)
+        inner.add(checkBox, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
     private fun getSelectedScratchSplitMode(): HelixScratchSplitMode = if (scratchBufferRadio?.isSelected == true) {
         HelixScratchSplitMode.EMPTY_BUFFER
     } else {
@@ -571,6 +596,7 @@ class HelixBehaviorPanel {
         val scratchOrJumpModified = getSelectedScratchSplitMode() != settings.scratchSplitMode ||
             jumpListSpinner?.number != settings.jumpListMaxEntries
         val yankHistoryModified = isYankHistoryModified(settings)
+        val vimCompatModified = vimCompatCommandsCheckBox?.isSelected != settings.vimCompatCommands
         return listOf(
             lineNavModified,
             escapeModeModified,
@@ -579,6 +605,7 @@ class HelixBehaviorPanel {
             searchModified,
             scratchOrJumpModified,
             yankHistoryModified,
+            vimCompatModified,
         ).any { it }
     }
 
@@ -627,6 +654,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.let { settings.yankHistorySkipSecrets = it.isSelected }
         yankHistoryPersistToDiskCheckBox?.let { settings.yankHistoryPersistToDisk = it.isSelected }
         pasteCycleEnabledCheckBox?.let { settings.pasteCycleEnabled = it.isSelected }
+        vimCompatCommandsCheckBox?.let { settings.vimCompatCommands = it.isSelected }
         HelixYankHistoryService.instanceOrNull()?.apply {
             if (settings.yankHistorySkipSecrets) {
                 purgeSkippedEntries()
@@ -684,6 +712,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.isSelected = settings.yankHistorySkipSecrets
         yankHistoryPersistToDiskCheckBox?.isSelected = settings.yankHistoryPersistToDisk
         pasteCycleEnabledCheckBox?.isSelected = settings.pasteCycleEnabled
+        vimCompatCommandsCheckBox?.isSelected = settings.vimCompatCommands
         updateYankHistoryStatus()
     }
 
@@ -727,6 +756,7 @@ class HelixBehaviorPanel {
         pasteCycleEnabledCheckBox = null
         clearYankHistoryButton = null
         yankHistoryStatusLabel = null
+        vimCompatCommandsCheckBox = null
         HelixEffectiveSettings.removeChangeListener(overridesChangeListener)
     }
 }

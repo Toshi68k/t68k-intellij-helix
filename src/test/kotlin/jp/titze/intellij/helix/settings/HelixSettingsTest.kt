@@ -1203,6 +1203,61 @@ class HelixSettingsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testVimCompatCommandsSettingAndUpgradeNotice014() {
+        val settings = HelixSettings.instance
+        val originalProvider = HelixSettings.pluginVersionProvider
+        val previousVimCompat = settings.vimCompatCommands
+        try {
+            settings.vimCompatCommands = false
+            val panel = HelixBehaviorPanel()
+            try {
+                panel.reset(settings)
+                val checkBox = checkNotNull(panel.vimCompatCommandsCheckBox)
+                checkBox.isSelected.shouldBeFalse()
+                panel.isModified(settings).shouldBeFalse()
+
+                checkBox.isSelected = true
+                panel.isModified(settings).shouldBeTrue()
+                panel.apply(settings)
+                settings.vimCompatCommands.shouldBeTrue()
+            } finally {
+                panel.disposeUIResources()
+            }
+
+            settings.vimCompatCommands = false
+            val notice = HelixUpgradeNotices.notices.first { it.id == "vim-compat-commands-off-0.14.0" }
+            HelixUpgradeNotices.collectApplicable("0.13.0", "0.14.0").any { it.id == notice.id }.shouldBeTrue()
+            HelixUpgradeNotices.collectApplicable("0.14.0", "0.15.0").any { it.id == notice.id }.shouldBeFalse()
+
+            notice.shouldShow(project).shouldBeTrue()
+            settings.vimCompatCommands = true
+            notice.shouldShow(project).shouldBeFalse()
+            settings.vimCompatCommands = false
+
+            val notification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                notice.title(),
+                notice.content(),
+                NotificationType.INFORMATION,
+            )
+            val actions = notice.createActions(project, notification)
+            actions.map { it.templatePresentation.text } shouldBe listOf(
+                HelixBundle.message("notification.upgrade.vimCompat.action.enable"),
+                HelixBundle.message("notification.upgrade.vimCompat.action.settings"),
+            )
+            val event = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) notification else null
+            }
+            actions.first().actionPerformed(event)
+            settings.vimCompatCommands.shouldBeTrue()
+            notification.isExpired.shouldBeTrue()
+        } finally {
+            settings.vimCompatCommands = previousVimCompat
+            HelixSettings.pluginVersionProvider = originalProvider
+            HelixUpgradeNotices.notificationDisplayer = null
+        }
+    }
+
     fun testSelectBehaviorTabBeforeAndAfterCreateComponent() {
         val configurable = HelixConfigurable()
         try {

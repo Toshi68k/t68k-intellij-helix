@@ -367,7 +367,11 @@ class HelixPromptBar(private val editor: Editor) :
         }
         HelixRegexPreviewHighlighter.update(editor, result)
         when (kind) {
-            HelixRegexPreviewKind.SELECT, HelixRegexPreviewKind.SPLIT -> updateStatusText(result.matchCount)
+            HelixRegexPreviewKind.SELECT,
+            HelixRegexPreviewKind.SPLIT,
+            HelixRegexPreviewKind.SUBSTITUTE,
+            -> updateStatusText(result.matchCount)
+
             HelixRegexPreviewKind.KEEP, HelixRegexPreviewKind.REMOVE -> updateStatusSelectionCount(result.matchCount)
         }
     }

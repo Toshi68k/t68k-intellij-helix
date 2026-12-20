@@ -2108,17 +2108,19 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         myFixture.configureByText("test.txt", "sample")
         val editor = myFixture.editor
         val executedActions = mutableListOf<String>()
+        val prevVimCompat = HelixSettings.instance.vimCompatCommands
         HelixActionDelegate.actionExecutor = { id, _ ->
             executedActions.add(id)
             true
         }
 
         try {
-            // :reset-diff-change and aliases
+            // :reset-diff-change and aliases (diffget/diffg require opt-in Vim compat)
             executedActions.clear()
             HelixCommands.execute("reset-diff-change", editor)
             executedActions shouldBe listOf("Vcs.RollbackChangedLines")
 
+            HelixSettings.instance.vimCompatCommands = true
             executedActions.clear()
             HelixCommands.execute("diffget", editor)
             executedActions shouldBe listOf("Vcs.RollbackChangedLines")
@@ -2126,6 +2128,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             executedActions.clear()
             HelixCommands.execute("diffg", editor)
             executedActions shouldBe listOf("Vcs.RollbackChangedLines")
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
 
             // :reflow and aliases
             executedActions.clear()
@@ -2146,6 +2149,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixSpaceKeymap.handle('E', editor).shouldBeTrue()
             executedActions shouldBe listOf("SelectInProjectView")
         } finally {
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
             HelixActionDelegate.actionExecutor = null
         }
     }
@@ -2173,11 +2177,13 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         myFixture.configureByText("test.txt", "sample text")
         val editor = myFixture.editor
         val executedActions = mutableListOf<String>()
+        val prevVimCompat = HelixSettings.instance.vimCompatCommands
         HelixActionDelegate.actionExecutor = { id, _ ->
             executedActions.add(id)
             true
         }
         try {
+            HelixSettings.instance.vimCompatCommands = true
             executedActions.clear()
             HelixCommands.execute("update", editor)
             executedActions shouldBe listOf("SaveAll")
@@ -2194,6 +2200,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixCommands.execute("xit", editor)
             executedActions shouldBe listOf("SaveAll", "CloseContent")
         } finally {
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
             HelixActionDelegate.actionExecutor = null
         }
     }
@@ -4560,6 +4567,57 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             docManager.isDocumentUnsaved(doc2) shouldBe false
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    fun testVimCompatCommandGating() {
+        myFixture.configureByText("vim_compat.txt", "hello\n")
+        val editor = myFixture.editor
+        val executed = mutableListOf<String>()
+        val prevVimCompat = HelixSettings.instance.vimCompatCommands
+        HelixActionDelegate.actionExecutor = { id, _ ->
+            executed.add(id)
+            true
+        }
+        try {
+            HelixSettings.instance.vimCompatCommands = false
+
+            // Vim-only aliases are ignored when disabled
+            for (cmd in listOf("u", "update", "only", "clo", "wmaximize", "diffget", "diffg")) {
+                HelixCommands.execute(cmd, editor)
+            }
+            executed shouldBe emptyList()
+
+            // Standard Helix commands stay active
+            HelixCommands.execute("w", editor)
+            HelixCommands.execute("unsplit", editor)
+            HelixCommands.execute("close-split", editor)
+            HelixCommands.execute("reset-diff-change", editor)
+            executed shouldBe listOf("SaveAll", "UnsplitAll", "Unsplit", "Vcs.RollbackChangedLines")
+
+            // Toggle option enables Vim-only aliases
+            executed.clear()
+            HelixCommands.execute("toggle-option vim-compat-commands", editor)
+            HelixSettings.instance.vimCompatCommands.shouldBeTrue()
+
+            HelixCommands.execute("u", editor)
+            HelixCommands.execute("only", editor)
+            HelixCommands.execute("clo", editor)
+            HelixCommands.execute("wmaximize", editor)
+            HelixCommands.execute("diffget", editor)
+            executed shouldBe listOf(
+                "SaveAll",
+                "UnsplitAll",
+                "Unsplit",
+                "MaximizeEditorInSplit",
+                "Vcs.RollbackChangedLines",
+            )
+
+            HelixCommands.execute("set-option vim-compat-commands=false", editor)
+            HelixSettings.instance.vimCompatCommands.shouldBeFalse()
+        } finally {
+            HelixActionDelegate.actionExecutor = null
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
         }
     }
 }
