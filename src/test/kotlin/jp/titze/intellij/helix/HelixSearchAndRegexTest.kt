@@ -28,6 +28,8 @@ import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.register.HelixRegisterEntry
+import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -1344,6 +1346,129 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
             bar.cancelAndClose()
             HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
         } finally {
+            HelixRegexPreviewHighlighter.clear(editor)
+            bar.cancelAndClose()
+        }
+    }
+
+    fun testPromptBarCtrlRInsertsSearchBufferAndDefaultRegisters() {
+        myFixture.configureByText("hello.kt", "alpha needle gamma")
+        val editor = myFixture.editor
+        val prevSearch = HelixSearchActions.lastSearchPattern
+        HelixRegisterManager.clear()
+        HelixSearchActions.lastSearchPattern = "needle"
+        HelixRegisterManager.set('"', HelixRegisterEntry("line1\nline2\n"))
+
+        val bar = HelixPromptBar.getOrCreate(editor)
+        try {
+            bar.show(HelixPromptType.SEARCH)
+            val field = bar.inputField
+            val aware = field as KeyboardAwareFocusOwner
+            val ctrlR = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_R,
+                '\u0012',
+            )
+            aware.skipKeyEventDispatcher(ctrlR).shouldBeTrue()
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            bar.isRegisterPromptPending.shouldBeTrue()
+            bar.statusText shouldBe "reg?"
+
+            // '/' register
+            val slashPressed = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_SLASH,
+                '/',
+            )
+            val slashTyped = KeyEvent(
+                field,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_UNDEFINED,
+                '/',
+            )
+            field.keyListeners.forEach { it.keyPressed(slashPressed) }
+            field.keyListeners.forEach { it.keyTyped(slashTyped) }
+            bar.isRegisterPromptPending.shouldBeFalse()
+            field.text shouldBe "needle"
+
+            // Shift modifier alone must not disarm C-r before '"' register
+            field.text = ""
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val shiftPressed = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_SHIFT,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            field.keyListeners.forEach { it.keyPressed(shiftPressed) }
+            bar.isRegisterPromptPending.shouldBeTrue()
+
+            val quoteTyped = KeyEvent(
+                field,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
+                '"',
+            )
+            field.keyListeners.forEach { it.keyTyped(quoteTyped) }
+            bar.isRegisterPromptPending.shouldBeFalse()
+            field.text shouldBe "line1 line2"
+
+            // '%' register (current buffer name)
+            field.text = ""
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val pctTyped = KeyEvent(
+                field,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
+                '%',
+            )
+            field.keyListeners.forEach { it.keyTyped(pctTyped) }
+            field.text shouldBe "hello.kt"
+
+            // Escape while armed disarms C-r first without closing prompt; second Escape closes prompt
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            bar.isRegisterPromptPending.shouldBeTrue()
+            val dispatcher = HelixEventDispatcher()
+            val esc = KeyEvent(
+                bar,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ESCAPE,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(esc).shouldBeTrue()
+            bar.isRegisterPromptPending.shouldBeFalse()
+            HelixPromptBar.isPromptActive(editor).shouldBeTrue()
+            field.text shouldBe "hello.kt"
+
+            val esc2 = KeyEvent(
+                bar,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ESCAPE,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(esc2).shouldBeTrue()
+            HelixPromptBar.isPromptActive(editor).shouldBeFalse()
+        } finally {
+            HelixSearchActions.lastSearchPattern = prevSearch
+            HelixRegisterManager.clear()
             HelixRegexPreviewHighlighter.clear(editor)
             bar.cancelAndClose()
         }

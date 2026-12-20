@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix.command
 
+import com.intellij.ide.KeyboardAwareFocusOwner
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.editor.Editor
@@ -16,6 +17,7 @@ import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.ui.HelixListUI
 import jp.titze.intellij.helix.ui.HelixPopupList
+import jp.titze.intellij.helix.ui.HelixPromptRegisterHelper
 import jp.titze.intellij.helix.ui.HelixTheme
 import java.awt.BorderLayout
 import java.awt.Component
@@ -160,8 +162,11 @@ object HelixCommandPopup {
         val promptBadge = KeycapBadge(":")
         inputPanel.add(promptBadge, BorderLayout.WEST)
 
-        val textField = createCommandInputField()
+        val registerHelper = HelixPromptRegisterHelper()
+        val textField = createCommandInputField(registerHelper)
         inputPanel.add(textField, BorderLayout.CENTER)
+        val statusLabel = createCommandStatusLabel()
+        inputPanel.add(statusLabel, BorderLayout.EAST)
         inputContainer.add(inputPanel, BorderLayout.CENTER)
         northPanel.add(inputContainer, BorderLayout.CENTER)
 
@@ -244,8 +249,13 @@ object HelixCommandPopup {
             }
         }
 
+        registerHelper.attach(textField, statusLabel, { editor }) {
+            statusLabel.text = ""
+        }
+
         textField.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
+                if (e.isConsumed) return
                 when (e.keyCode) {
                     KeyEvent.VK_ENTER -> {
                         runChosenCommand()
@@ -388,14 +398,24 @@ object HelixCommandPopup {
         }
     }
 
-    internal fun createCommandInputField(): JBTextField = JBTextField().apply {
-        focusTraversalKeysEnabled = false
-        isOpaque = false
-        border = JBUI.Borders.empty(0, 4)
-        font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(13f))
-        foreground = ITEM_TEXT_COLOR
-        caretColor = TITLE_COLOR
-        emptyText.text = HelixBundle.message("popup.command.placeholder")
+    internal fun createCommandInputField(registerHelper: HelixPromptRegisterHelper? = null): JBTextField =
+        object : JBTextField(), KeyboardAwareFocusOwner {
+            override fun skipKeyEventDispatcher(event: KeyEvent): Boolean =
+                registerHelper?.shouldSkipIdeKeyDispatcher(event) == true
+        }.apply {
+            focusTraversalKeysEnabled = false
+            isOpaque = false
+            border = JBUI.Borders.empty(0, 4)
+            font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(13f))
+            foreground = ITEM_TEXT_COLOR
+            caretColor = TITLE_COLOR
+            emptyText.text = HelixBundle.message("popup.command.placeholder")
+        }
+
+    internal fun createCommandStatusLabel(): JBLabel = JBLabel().apply {
+        font = Font(Font.SANS_SERIF, Font.PLAIN, JBUI.scaleFontSize(11f))
+        foreground = HelixTheme.HINT_FG
+        border = JBUI.Borders.empty(0, 6, 0, 2)
     }
 
     internal fun completeSelectedCommand(currentText: String, selected: HelixCommandItem?): String? {
