@@ -37,9 +37,15 @@ import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.register.HelixYankSourceKind
+import jp.titze.intellij.helix.search.GlobalSearchBatch
+import jp.titze.intellij.helix.search.GlobalSearchMatch
+import jp.titze.intellij.helix.search.GlobalSearchOptions
+import jp.titze.intellij.helix.search.HelixProjectSearchService
+import jp.titze.intellij.helix.search.SearchCaseMode
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
 import jp.titze.intellij.helix.settings.HelixScratchSplitMode
@@ -53,6 +59,7 @@ import jp.titze.intellij.helix.ui.FileDiagnosticItem
 import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
+import jp.titze.intellij.helix.ui.HelixGlobalSearchPopup
 import jp.titze.intellij.helix.ui.HelixListUI
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixPromptBar
@@ -82,6 +89,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixKeymapManager.resetToDefaults()
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
         HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
         HelixSettings.instance.yankHistoryIncludeDeletes = false
         HelixSettings.instance.pasteCycleEnabled = true
@@ -90,6 +98,9 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixGlobalSearchPopup.isShowing = false
+        HelixGlobalSearchPopup.fileOpener = null
+        HelixProjectSearchService.resetForTesting()
         HelixYankHistoryPopup.isShowing = false
         HelixSpaceKeymap.lastPickerChar = null
         HelixWhichKeyPopup.hide()
@@ -106,10 +117,14 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixGlobalSearchPopup.isShowing = false
+        HelixGlobalSearchPopup.fileOpener = null
+        HelixProjectSearchService.resetForTesting()
         HelixYankHistoryPopup.isShowing = false
         HelixSpaceKeymap.lastPickerChar = null
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
         HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
         HelixSettings.instance.yankHistoryIncludeDeletes = false
         HelixSettings.instance.pasteCycleEnabled = true
@@ -962,8 +977,14 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixCommandPopup.executeCommand("b", editor)
             executedActions.last() shouldBe "RecentFiles"
 
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
             HelixCommandPopup.executeCommand("find", editor)
             executedActions.last() shouldBe "FindInPath"
+
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+            HelixCommandPopup.executeCommand("find", editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+            HelixGlobalSearchPopup.isShowing = false
 
             val bufCmd = HelixCommandPopup.COMMANDS.first { it.name == "buffer" }
             bufCmd.matches("b").shouldBeTrue()
@@ -4619,5 +4640,172 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixActionDelegate.actionExecutor = null
             HelixSettings.instance.vimCompatCommands = prevVimCompat
         }
+    }
+
+    fun testGlobalSearchPickerRoutingReplayAndToggleCommands() {
+        myFixture.configureByText("SearchSample.kt", "alpha\nbeta\nGamma\ndelta\n")
+        val editor = myFixture.editor
+        val executedActions = mutableListOf<String>()
+        val prevExecutor = HelixActionDelegate.actionExecutor
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executedActions.add(actionId)
+            true
+        }
+        try {
+            // Default HELIX_NATIVE: Space + / opens HelixGlobalSearchPopup and tracks lastPickerChar
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+            val spaceItem = HelixWhichKeyMenus.spaceItems.first { it.key == "/" }
+            spaceItem.intelliJAction shouldBe "jp.titze.intellij.helix.globalSearchPicker"
+
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('/', editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+            HelixSpaceKeymap.lastPickerChar shouldBe '/'
+            executedActions.isEmpty().shouldBeTrue()
+
+            // Space + ' replays Space + /
+            HelixGlobalSearchPopup.isShowing = false
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('\'', editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+
+            // :grep opens HelixGlobalSearchPopup directly
+            HelixGlobalSearchPopup.isShowing = false
+            HelixCommands.execute("grep", editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+
+            // Toggle commands switch to legacy FindInPath and back
+            HelixGlobalSearchPopup.isShowing = false
+            HelixCommands.execute("toggle-global-search-picker", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            HelixWhichKeyMenus.spaceItems.first { it.key == "/" }.intelliJAction shouldBe "FindInPath"
+
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('/', editor)
+            executedActions.last() shouldBe "FindInPath"
+            HelixGlobalSearchPopup.isShowing.shouldBeFalse()
+
+            HelixCommands.execute("set-global-search-picker-helix", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+            HelixCommands.execute("set-global-search-picker-ide", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            HelixCommands.execute("toggle-global-search-picker", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+        } finally {
+            HelixGlobalSearchPopup.isShowing = false
+            HelixActionDelegate.actionExecutor = prevExecutor
+        }
+    }
+
+    fun testProjectSearchServiceFilteringSmartCaseAndContextSnippet() {
+        val file = myFixture.configureByText(
+            "Sample.kt",
+            "line1\nline2\nline3\ntargetMatch here\nline5\nline6\nline7\n",
+        ).virtualFile
+
+        // Smart case resolution
+        GlobalSearchOptions(query = "hello", caseMode = SearchCaseMode.SMART).resolveCaseSensitive().shouldBeFalse()
+        GlobalSearchOptions(query = "Hello", caseMode = SearchCaseMode.SMART).resolveCaseSensitive().shouldBeTrue()
+        GlobalSearchOptions(query = "hello", caseMode = SearchCaseMode.SENSITIVE).resolveCaseSensitive().shouldBeTrue()
+        GlobalSearchOptions(query = "Hello", caseMode = SearchCaseMode.INSENSITIVE)
+            .resolveCaseSensitive().shouldBeFalse()
+
+        // File glob and path prefix parsing
+        val parsed = HelixProjectSearchService.parseFileFilter("*.kt, !*Test.kt, src/main/")
+        parsed.fileMasks shouldBe "*.kt,!*Test.kt"
+        parsed.pathPrefixes shouldBe listOf("src/main/")
+
+        HelixProjectSearchService.matchesPathFilter("src/main/Foo.kt", parsed.pathPrefixes).shouldBeTrue()
+        HelixProjectSearchService.matchesPathFilter("src/test/FooTest.kt", parsed.pathPrefixes).shouldBeFalse()
+        HelixProjectSearchService.matchesPathFilter("src/main/gen/Foo.kt", listOf("!gen/")).shouldBeFalse()
+
+        // Context snippet extraction
+        val snippet = HelixProjectSearchService.loadContextSnippet(file, lineNumber = 4, contextRadius = 2)
+        snippet.startLine shouldBe 2
+        snippet.matchLineIndex shouldBe 2
+        snippet.lines shouldBe listOf("line2", "line3", "targetMatch here", "line5", "line6")
+
+        // Search runner hook validates invalid regex error path and batch forwarding
+        var capturedBatch: GlobalSearchBatch? = null
+        HelixProjectSearchService.startSearch(
+            project,
+            GlobalSearchOptions(query = "[unclosed", isRegex = true),
+        ) { batch -> capturedBatch = batch }
+        capturedBatch.shouldNotBeNull()
+        capturedBatch?.errorMessage.shouldNotBeNull()
+        capturedBatch?.isDone shouldBe true
+
+        val dummyMatch = GlobalSearchMatch(
+            file = file,
+            fileName = file.name,
+            relativePath = "Sample.kt",
+            lineNumber = 4,
+            column = 1,
+            matchStartInLine = 0,
+            matchEndInLine = 11,
+            lineText = "targetMatch here",
+        )
+        HelixProjectSearchService.searchRunner = { _, _, gen, onBatch ->
+            onBatch(GlobalSearchBatch(gen, listOf(dummyMatch), isTruncated = false, isDone = true))
+        }
+        HelixProjectSearchService.startSearch(project, GlobalSearchOptions(query = "targetMatch")) { batch ->
+            capturedBatch = batch
+        }
+        capturedBatch?.matches shouldBe listOf(dummyMatch)
+    }
+
+    fun testGlobalSearchPopupCtrlRRegisterInsertion() {
+        myFixture.configureByText("RegSearch.kt", "hello world\n")
+        val editor = myFixture.editor
+        HelixRegisterManager.set('a', HelixRegisterEntry("needle\nvalue"))
+
+        val helper = HelixPromptRegisterHelper()
+        val field = HelixGlobalSearchPopup.createRegisterAwareField("", helper)
+        val statusLabel = com.intellij.ui.components.JBLabel("")
+        var restored = 0
+        helper.attach(field, statusLabel, { editor }) { restored++ }
+
+        val ctrlR = KeyEvent(
+            field,
+            KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            InputEvent.CTRL_DOWN_MASK,
+            KeyEvent.VK_R,
+            '\u0012',
+        )
+        (field as KeyboardAwareFocusOwner).skipKeyEventDispatcher(ctrlR).shouldBeTrue()
+        field.keyListeners.forEach { it.keyPressed(ctrlR) }
+        helper.isPending.shouldBeTrue()
+        statusLabel.text shouldBe HelixBundle.message("prompt.register.pending")
+
+        val regKeyTyped = KeyEvent(
+            field,
+            KeyEvent.KEY_TYPED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_UNDEFINED,
+            'a',
+        )
+        field.keyListeners.forEach { it.keyTyped(regKeyTyped) }
+        helper.isPending.shouldBeFalse()
+        field.text shouldBe "needle value"
+        restored shouldBe 1
+
+        // Esc while armed only disarms reg?
+        field.keyListeners.forEach { it.keyPressed(ctrlR) }
+        helper.isPending.shouldBeTrue()
+        val escEvent = KeyEvent(
+            field,
+            KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_ESCAPE,
+            KeyEvent.CHAR_UNDEFINED,
+        )
+        field.keyListeners.forEach { it.keyPressed(escEvent) }
+        helper.isPending.shouldBeFalse()
+        escEvent.isConsumed.shouldBeTrue()
+        field.text shouldBe "needle value"
+        restored shouldBe 2
     }
 }

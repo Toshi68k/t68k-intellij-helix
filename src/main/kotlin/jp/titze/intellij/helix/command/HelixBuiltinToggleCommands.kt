@@ -6,6 +6,7 @@ package jp.titze.intellij.helix.command
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixScratchSplitMode
 import jp.titze.intellij.helix.settings.HelixSearchUiMode
@@ -204,6 +205,32 @@ internal object HelixBuiltinToggleCommands {
             "Set Space+d to legacy IDE ShowErrorDescription tooltip",
         ) { _ ->
             HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION
+        },
+        HelixCommandItem(
+            "toggle-global-search-picker",
+            listOf("search-picker-mode", "global-search-picker-mode"),
+            "Toggle Global Search Picker mode (Helix live search <-> IDE FindInPath)",
+        ) { _ ->
+            HelixSettings.instance.globalSearchPickerMode =
+                if (HelixSettings.instance.globalSearchPickerMode == HelixGlobalSearchPickerMode.HELIX_NATIVE) {
+                    HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+                } else {
+                    HelixGlobalSearchPickerMode.HELIX_NATIVE
+                }
+        },
+        HelixCommandItem(
+            "set-global-search-picker-helix",
+            listOf("set-global-search-picker-native"),
+            "Set Space+/ to Helix Global Search Picker",
+        ) { _ ->
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+        },
+        HelixCommandItem(
+            "set-global-search-picker-ide",
+            listOf("set-global-search-picker-find"),
+            "Set Space+/ to legacy IDE FindInPath dialog",
+        ) { _ ->
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
         },
     )
 }

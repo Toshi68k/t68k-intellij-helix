@@ -1,0 +1,892 @@
+// Copyright (c) Thorsten Titze
+// SPDX-License-Identifier: MIT
+
+package jp.titze.intellij.helix.ui
+
+import com.intellij.ide.KeyboardAwareFocusOwner
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.popup.JBPopup
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.ui.popup.JBPopupListener
+import com.intellij.openapi.ui.popup.LightweightWindowEvent
+import com.intellij.ui.CollectionListModel
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBList
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.components.JBTextField
+import com.intellij.util.ui.JBUI
+import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.action.HelixActionDelegate
+import jp.titze.intellij.helix.action.HelixReadAction
+import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.search.GlobalSearchBatch
+import jp.titze.intellij.helix.search.GlobalSearchMatch
+import jp.titze.intellij.helix.search.GlobalSearchOptions
+import jp.titze.intellij.helix.search.HelixProjectSearchService
+import jp.titze.intellij.helix.search.SearchCaseMode
+import java.awt.BorderLayout
+import java.awt.Component
+import java.awt.Cursor
+import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Font
+import java.awt.Graphics
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.event.FocusAdapter
+import java.awt.event.FocusEvent
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import javax.swing.BorderFactory
+import javax.swing.Box
+import javax.swing.BoxLayout
+import javax.swing.JComponent
+import javax.swing.JList
+import javax.swing.JPanel
+import javax.swing.ListCellRenderer
+import javax.swing.ScrollPaneConstants
+import javax.swing.SwingUtilities
+import javax.swing.Timer
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
+
+private enum class SearchOpenTarget {
+    CURRENT,
+    VERTICAL_SPLIT,
+    HORIZONTAL_SPLIT,
+}
+
+object HelixGlobalSearchPopup {
+
+    private val CARD_BG get() = HelixTheme.CARD_BG
+    private val CARD_BORDER get() = HelixTheme.CARD_BORDER
+    private val TITLE_COLOR get() = HelixTheme.TITLE_COLOR
+    private val CANCEL_COLOR get() = HelixTheme.CANCEL_COLOR
+    private val KEYCAP_BG get() = HelixTheme.KEYCAP_BG
+    private val KEYCAP_CURRENT_BG get() = HelixTheme.KEYCAP_CURRENT_BG
+    private val KEYCAP_BORDER get() = HelixTheme.KEYCAP_BORDER
+    private val KEYCAP_FG get() = HelixTheme.KEYCAP_FG
+    private val KEYCAP_CURRENT_FG get() = HelixTheme.KEYCAP_CURRENT_FG
+    private val ITEM_TEXT_COLOR get() = HelixTheme.ITEM_TEXT_COLOR
+    private val ITEM_PATH_COLOR get() = HelixTheme.ITEM_PATH_COLOR
+    private val ITEM_SNIPPET_COLOR get() = HelixTheme.ITEM_SNIPPET_COLOR
+    private val HOVER_BG get() = HelixTheme.HOVER_BG
+    private val INPUT_BG get() = HelixTheme.INPUT_BG
+
+    private const val POPUP_WIDTH = 760
+    private const val VISIBLE_ROWS = 10
+    private const val PREVIEW_ROWS = 7
+    private const val PREVIEW_HEIGHT = 118
+    private const val DEBOUNCE_MS = 120
+    private const val PAGE_STEP = 5
+    private const val SNIPPET_MAX_CHARS = 70
+    private const val CELL_GAP = 8
+
+    var fileOpener: ((Editor, GlobalSearchMatch, Boolean, Boolean) -> Unit)? = null
+    var isShowing: Boolean = false
+        internal set
+
+    private class RoundedCardPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+        init {
+            isOpaque = false
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val d = super.getPreferredSize()
+            return Dimension(JBUI.scale(POPUP_WIDTH), d.height)
+        }
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = g.create() as Graphics2D
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g2.color = CARD_BG
+            g2.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
+            g2.color = CARD_BORDER
+            g2.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(12), JBUI.scale(12))
+            g2.dispose()
+        }
+    }
+
+    private class InputBoxPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+        init {
+            isOpaque = false
+        }
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = g.create() as Graphics2D
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g2.color = INPUT_BG
+            g2.fillRoundRect(0, 0, width, height, JBUI.scale(6), JBUI.scale(6))
+            g2.dispose()
+        }
+    }
+
+    private class ToggleChip(text: String, tooltip: String, private val onClick: () -> Unit) : JPanel(BorderLayout()) {
+        private var active = false
+        private val label = JBLabel(text).apply {
+            font = Font(Font.MONOSPACED, Font.BOLD, JBUI.scaleFontSize(11f))
+            border = JBUI.Borders.empty(2, 6)
+        }
+
+        init {
+            isOpaque = false
+            toolTipText = tooltip
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            add(label, BorderLayout.CENTER)
+            addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(e: MouseEvent) {
+                    onClick()
+                }
+            })
+        }
+
+        fun update(text: String? = null, isActive: Boolean, tooltip: String? = null) {
+            if (text != null) label.text = text
+            if (tooltip != null) toolTipText = tooltip
+            active = isActive
+            label.foreground = if (active) KEYCAP_CURRENT_FG else KEYCAP_FG
+            repaint()
+        }
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = g.create() as Graphics2D
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g2.color = if (active) KEYCAP_CURRENT_BG else KEYCAP_BG
+            g2.fillRoundRect(0, 0, width, height, JBUI.scale(4), JBUI.scale(4))
+            g2.color = KEYCAP_BORDER
+            g2.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(4), JBUI.scale(4))
+            g2.dispose()
+        }
+    }
+
+    private class SearchControls(
+        val queryField: JBTextField,
+        val globField: JBTextField,
+        val statusLabel: JBLabel,
+        val caseChip: ToggleChip,
+        val regexChip: ToggleChip,
+        val wordChip: ToggleChip,
+        val list: JBList<GlobalSearchMatch>,
+        val listModel: CollectionListModel<GlobalSearchMatch>,
+        val previewArea: JBTextArea,
+        val previewMetaLabel: JBLabel,
+    )
+
+    private class SearchState(initial: GlobalSearchOptions) {
+        var caseMode: SearchCaseMode = initial.caseMode
+        var isRegex: Boolean = initial.isRegex
+        var wholeWord: Boolean = initial.wholeWord
+        var activeGeneration: Long = 0L
+        var isTruncated: Boolean = false
+        var debounceTimer: Timer? = null
+        val registerHelper: HelixPromptRegisterHelper = HelixPromptRegisterHelper()
+    }
+
+    fun show(editor: Editor) {
+        val project = editor.project ?: return
+        if (project.isDisposed || editor.isDisposed) return
+
+        val initial = HelixProjectSearchService.lastOptions
+        val state = SearchState(initial)
+        val controls = createControls(initial, state)
+
+        lateinit var runSearchNow: () -> Unit
+        val triggerToggle = {
+            updateChips(controls, state)
+            runSearchNow()
+        }
+
+        val caseChip = ToggleChip(state.caseMode.chipLabel, state.caseMode.tooltip) {
+            state.caseMode = state.caseMode.next()
+            triggerToggle()
+        }
+        val regexChip = ToggleChip(".*", "Toggle regex (Alt+r)") {
+            state.isRegex = !state.isRegex
+            triggerToggle()
+        }
+        val wordChip = ToggleChip("W", "Toggle whole word (Alt+w)") {
+            state.wholeWord = !state.wholeWord
+            triggerToggle()
+        }
+        val fullControls = SearchControls(
+            queryField = controls.queryField,
+            globField = controls.globField,
+            statusLabel = controls.statusLabel,
+            caseChip = caseChip,
+            regexChip = regexChip,
+            wordChip = wordChip,
+            list = controls.list,
+            listModel = controls.listModel,
+            previewArea = controls.previewArea,
+            previewMetaLabel = controls.previewMetaLabel,
+        )
+        updateChips(fullControls, state)
+
+        val panel = buildCardPanel(fullControls)
+        val popup = createPopup(panel, fullControls.queryField, state)
+
+        runSearchNow = { executeSearch(project, fullControls, state) }
+        wireListeners(project, editor, fullControls, state, popup, runSearchNow)
+
+        isShowing = true
+        popup.showCenteredInCurrentWindow(project)
+        SwingUtilities.invokeLater {
+            fullControls.queryField.requestFocusInWindow()
+            if (initial.query.isNotEmpty()) {
+                fullControls.queryField.selectAll()
+                runSearchNow()
+            }
+        }
+    }
+
+    internal fun createRegisterAwareField(
+        initialText: String,
+        registerHelper: HelixPromptRegisterHelper,
+    ): JBTextField = object : JBTextField(initialText), KeyboardAwareFocusOwner {
+        override fun skipKeyEventDispatcher(event: KeyEvent): Boolean = registerHelper.shouldSkipIdeKeyDispatcher(event)
+    }
+
+    private fun createControls(initial: GlobalSearchOptions, state: SearchState): SearchControls {
+        val queryField = createRegisterAwareField(initial.query, state.registerHelper).apply {
+            isOpaque = false
+            border = JBUI.Borders.empty(6, 8)
+            font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(13f))
+            foreground = ITEM_TEXT_COLOR
+            caretColor = ITEM_TEXT_COLOR
+            emptyText.text = HelixBundle.message("popup.globalSearch.placeholder")
+        }
+        val globField = createRegisterAwareField(initial.fileGlob, state.registerHelper).apply {
+            isOpaque = false
+            border = JBUI.Borders.empty(4, 8)
+            font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11.5f))
+            foreground = ITEM_PATH_COLOR
+            caretColor = ITEM_TEXT_COLOR
+            emptyText.text = HelixBundle.message("popup.globalSearch.globPlaceholder")
+        }
+        val statusLabel = JBLabel("").apply {
+            font = JBUI.Fonts.smallFont()
+            foreground = CANCEL_COLOR
+        }
+        val listModel = CollectionListModel<GlobalSearchMatch>()
+        val list = HelixPopupList(listModel).apply {
+            cellRenderer = createMatchRenderer()
+            emptyText.text = HelixBundle.message("popup.globalSearch.empty")
+        }
+        val previewArea = JBTextArea(PREVIEW_ROWS, 40).apply {
+            isEditable = false
+            isFocusable = false
+            isOpaque = false
+            lineWrap = false
+            font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11.5f))
+            foreground = ITEM_TEXT_COLOR
+            background = HelixTheme.TRANSPARENT
+            border = JBUI.Borders.empty(4, 6)
+        }
+        val previewMetaLabel = JBLabel("").apply {
+            font = JBUI.Fonts.smallFont()
+            foreground = CANCEL_COLOR
+        }
+        val placeholder = ToggleChip(state.caseMode.chipLabel, state.caseMode.tooltip) {}
+        return SearchControls(
+            queryField = queryField,
+            globField = globField,
+            statusLabel = statusLabel,
+            caseChip = placeholder,
+            regexChip = placeholder,
+            wordChip = placeholder,
+            list = list,
+            listModel = listModel,
+            previewArea = previewArea,
+            previewMetaLabel = previewMetaLabel,
+        )
+    }
+
+    private fun buildCardPanel(c: SearchControls): JPanel {
+        val header = createHeaderPanel(c)
+        val inputs = createInputsPanel(c)
+        val top = JPanel(BorderLayout(0, 6)).apply {
+            isOpaque = false
+            add(header, BorderLayout.NORTH)
+            add(inputs, BorderLayout.CENTER)
+        }
+
+        val rowHeight = HelixListUI.configureFixedRowSizing(c.list, VISIBLE_ROWS)
+        val scrollPane = HelixListUI.createSizedScrollPane(
+            list = c.list,
+            viewportWidth = JBUI.scale(POPUP_WIDTH - 28),
+            visibleRows = VISIBLE_ROWS,
+            rowHeight = rowHeight,
+        )
+        val previewPanel = createPreviewContainer(c.previewArea, c.previewMetaLabel)
+        val footer = createFooterPanel()
+
+        val bottom = JPanel(BorderLayout(0, 4)).apply {
+            isOpaque = false
+            add(previewPanel, BorderLayout.CENTER)
+            add(footer, BorderLayout.SOUTH)
+        }
+
+        return RoundedCardPanel(BorderLayout(0, 6)).apply {
+            border = JBUI.Borders.empty(12, 14, 10, 14)
+            add(top, BorderLayout.NORTH)
+            add(scrollPane, BorderLayout.CENTER)
+            add(bottom, BorderLayout.SOUTH)
+        }
+    }
+
+    private fun createHeaderPanel(c: SearchControls): JPanel {
+        val titleLabel = JBLabel(HelixBundle.message("popup.globalSearch.title")).apply {
+            font = JBUI.Fonts.label().deriveFont(Font.BOLD, JBUI.scaleFontSize(13f).toFloat())
+            foreground = TITLE_COLOR
+        }
+        val left = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(10), 0)).apply {
+            isOpaque = false
+            add(titleLabel)
+            add(c.statusLabel)
+        }
+        val right = JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(4), 0)).apply {
+            isOpaque = false
+            add(c.caseChip)
+            add(c.regexChip)
+            add(c.wordChip)
+        }
+        return JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(left, BorderLayout.WEST)
+            add(right, BorderLayout.EAST)
+        }
+    }
+
+    private fun createInputsPanel(c: SearchControls): JPanel {
+        val queryBox = InputBoxPanel(BorderLayout()).apply {
+            add(c.queryField, BorderLayout.CENTER)
+        }
+        val globBox = InputBoxPanel(BorderLayout()).apply {
+            add(c.globField, BorderLayout.CENTER)
+        }
+        return JPanel().apply {
+            isOpaque = false
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(queryBox)
+            add(Box.createVerticalStrut(JBUI.scale(4)))
+            add(globBox)
+        }
+    }
+
+    private fun createPreviewContainer(previewArea: JBTextArea, previewMetaLabel: JBLabel): JPanel {
+        val header = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            border = JBUI.Borders.empty(0, 2, 4, 2)
+            val label = JBLabel(HelixBundle.message("popup.globalSearch.preview")).apply {
+                font = JBUI.Fonts.smallFont().deriveFont(Font.BOLD)
+                foreground = TITLE_COLOR
+            }
+            add(label, BorderLayout.WEST)
+            add(previewMetaLabel, BorderLayout.EAST)
+        }
+        val previewScroll = JBScrollPane(previewArea).apply {
+            border = JBUI.Borders.empty()
+            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
+            preferredSize = Dimension(JBUI.scale(POPUP_WIDTH - 32), JBUI.scale(PREVIEW_HEIGHT))
+        }
+        HelixScrollBarUI.apply(previewScroll)
+
+        val box = InputBoxPanel(BorderLayout()).apply {
+            border = JBUI.Borders.empty(2, 4)
+            add(previewScroll, BorderLayout.CENTER)
+        }
+        return JPanel(BorderLayout()).apply {
+            isOpaque = false
+            border = JBUI.Borders.empty(4, 2, 0, 2)
+            add(header, BorderLayout.NORTH)
+            add(box, BorderLayout.CENTER)
+        }
+    }
+
+    private fun createFooterPanel(): JPanel = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        border = BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, CARD_BORDER),
+            JBUI.Borders.empty(6, 2, 0, 2),
+        )
+        val instructions = JBLabel(HelixBundle.message("popup.globalSearch.footer")).apply {
+            font = JBUI.Fonts.smallFont()
+            foreground = CANCEL_COLOR
+        }
+        add(instructions, BorderLayout.WEST)
+    }
+
+    private fun createPopup(panel: JPanel, focusTarget: JComponent, state: SearchState): JBPopup {
+        val popup = JBPopupFactory.getInstance()
+            .createComponentPopupBuilder(panel, focusTarget)
+            .setFocusable(true)
+            .setRequestFocus(true)
+            .setMovable(false)
+            .setResizable(false)
+            .setCancelOnClickOutside(true)
+            .setCancelOnOtherWindowOpen(true)
+            .createPopup()
+        popup.addListener(object : JBPopupListener {
+            override fun onClosed(event: LightweightWindowEvent) {
+                state.debounceTimer?.stop()
+                state.registerHelper.reset()
+                HelixProjectSearchService.cancelActiveSearch()
+                isShowing = false
+            }
+        })
+        return popup
+    }
+
+    private fun createMatchRenderer(): ListCellRenderer<GlobalSearchMatch> =
+        object : ListCellRenderer<GlobalSearchMatch> {
+            private var selected = false
+            private val fileLabel = JBLabel("").apply {
+                font = Font(Font.MONOSPACED, Font.BOLD, JBUI.scaleFontSize(12f))
+                foreground = ITEM_TEXT_COLOR
+            }
+            private val locLabel = JBLabel("").apply {
+                font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11f))
+                foreground = TITLE_COLOR
+            }
+            private val snippetLabel = JBLabel("").apply {
+                font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(11.5f))
+                foreground = ITEM_SNIPPET_COLOR
+            }
+            private val dirLabel = JBLabel("").apply {
+                font = Font(Font.MONOSPACED, Font.PLAIN, JBUI.scaleFontSize(10.5f))
+                foreground = ITEM_PATH_COLOR
+            }
+            private val cellPanel = object : JPanel(BorderLayout(JBUI.scale(CELL_GAP), 0)) {
+                override fun paintComponent(g: Graphics) {
+                    if (selected) {
+                        val g2 = g.create() as Graphics2D
+                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                        g2.color = HOVER_BG
+                        g2.fillRoundRect(0, 1, width, height - 2, JBUI.scale(6), JBUI.scale(6))
+                        g2.dispose()
+                    }
+                    super.paintComponent(g)
+                }
+            }.apply {
+                isOpaque = false
+                border = JBUI.Borders.empty(4, 8)
+                val left = JPanel().apply {
+                    isOpaque = false
+                    layout = BoxLayout(this, BoxLayout.X_AXIS)
+                    add(fileLabel)
+                    add(Box.createHorizontalStrut(JBUI.scale(4)))
+                    add(locLabel)
+                    add(Box.createHorizontalStrut(JBUI.scale(8)))
+                    add(dirLabel)
+                }
+                add(left, BorderLayout.WEST)
+                add(snippetLabel, BorderLayout.CENTER)
+            }
+
+            override fun getListCellRendererComponent(
+                list: JList<out GlobalSearchMatch>?,
+                value: GlobalSearchMatch?,
+                index: Int,
+                isSelected: Boolean,
+                cellHasFocus: Boolean,
+            ): Component {
+                selected = isSelected
+                if (value == null) {
+                    fileLabel.text = " "
+                    locLabel.text = ""
+                    dirLabel.text = ""
+                    snippetLabel.text = ""
+                    return cellPanel
+                }
+                fileLabel.text = value.fileName
+                locLabel.text = ":${value.lineNumber}:${value.column}"
+                val dir = HelixListUI.extractParentDirectory(value.relativePath)
+                dirLabel.text = if (dir.isNotEmpty()) "($dir)" else ""
+                snippetLabel.text = formatSnippet(value.lineText)
+                cellPanel.toolTipText = "${value.relativePath}:${value.lineNumber}:${value.column}"
+                return cellPanel
+            }
+        }
+
+    private fun formatSnippet(line: String): String {
+        val trimmed = line.trim()
+        return if (trimmed.length > SNIPPET_MAX_CHARS) {
+            trimmed.take(SNIPPET_MAX_CHARS - 1) + "…"
+        } else {
+            trimmed
+        }
+    }
+
+    private fun updateChips(c: SearchControls, state: SearchState) {
+        c.caseChip.update(
+            text = state.caseMode.chipLabel,
+            isActive = state.caseMode != SearchCaseMode.INSENSITIVE,
+            tooltip = state.caseMode.tooltip,
+        )
+        c.regexChip.update(isActive = state.isRegex)
+        c.wordChip.update(isActive = state.wholeWord)
+    }
+
+    private fun currentOptions(c: SearchControls, state: SearchState): GlobalSearchOptions = GlobalSearchOptions(
+        query = c.queryField.text,
+        fileGlob = c.globField.text.trim(),
+        isRegex = state.isRegex,
+        wholeWord = state.wholeWord,
+        caseMode = state.caseMode,
+    )
+
+    private fun executeSearch(project: Project, c: SearchControls, state: SearchState) {
+        val options = currentOptions(c, state)
+        c.listModel.removeAll()
+        state.isTruncated = false
+        updatePreview(null, c)
+
+        if (options.query.isEmpty()) {
+            HelixProjectSearchService.cancelActiveSearch()
+            c.statusLabel.text = ""
+            c.list.emptyText.text = HelixBundle.message("popup.globalSearch.empty")
+            return
+        }
+
+        c.statusLabel.text = HelixBundle.message("popup.globalSearch.searching")
+        c.list.emptyText.text = HelixBundle.message("popup.globalSearch.searching")
+
+        state.activeGeneration = HelixProjectSearchService.startSearch(project, options) { batch ->
+            val apply = { applyBatch(batch, c, state) }
+            val app = ApplicationManager.getApplication()
+            if (app == null || app.isDispatchThread) {
+                apply()
+            } else {
+                app.invokeLater(apply)
+            }
+        }
+    }
+
+    private fun applyBatch(batch: GlobalSearchBatch, c: SearchControls, state: SearchState) {
+        if (batch.generation != state.activeGeneration) return
+        if (batch.errorMessage != null) {
+            c.statusLabel.text = batch.errorMessage
+            c.list.emptyText.text = batch.errorMessage
+            return
+        }
+        val wasEmpty = c.listModel.size == 0
+        if (batch.matches.isNotEmpty()) {
+            c.listModel.addAll(c.listModel.size, batch.matches)
+        }
+        if (wasEmpty && c.listModel.size > 0) {
+            c.list.selectedIndex = 0
+            c.list.ensureIndexIsVisible(0)
+            updatePreview(c.list.selectedValue, c)
+        }
+        if (batch.isTruncated) {
+            state.isTruncated = true
+        }
+        updateStatusLabel(c, state, batch.isDone)
+        if (batch.isDone && c.listModel.size == 0) {
+            c.list.emptyText.text = HelixBundle.message("popup.globalSearch.noMatches")
+        }
+    }
+
+    private fun updateStatusLabel(c: SearchControls, state: SearchState, isDone: Boolean) {
+        val count = c.listModel.size
+        c.statusLabel.text = when {
+            state.isTruncated -> HelixBundle.message("popup.globalSearch.matchCountTruncated", count)
+            !isDone -> "${HelixBundle.message("popup.globalSearch.searching")} ($count)"
+            count == 1 -> HelixBundle.message("popup.globalSearch.matchCountOne")
+            else -> HelixBundle.message("popup.globalSearch.matchCount", count)
+        }
+    }
+
+    private fun updatePreview(match: GlobalSearchMatch?, c: SearchControls) {
+        if (match == null) {
+            c.previewArea.text = ""
+            c.previewMetaLabel.text = ""
+            return
+        }
+        val snippet = HelixProjectSearchService.loadContextSnippet(match.file, match.lineNumber)
+        if (snippet.lines.isEmpty()) {
+            c.previewArea.text = match.lineText
+            c.previewMetaLabel.text = "${match.relativePath}:${match.lineNumber}:${match.column}"
+            return
+        }
+        val lastLineNum = snippet.startLine + snippet.lines.size - 1
+        val gutterWidth = lastLineNum.toString().length
+        val formatted = buildString {
+            snippet.lines.forEachIndexed { idx, line ->
+                val lineNum = (snippet.startLine + idx).toString().padStart(gutterWidth, ' ')
+                val marker = if (idx == snippet.matchLineIndex) ">" else " "
+                append(marker).append(' ').append(lineNum).append(" | ").append(line)
+                if (idx < snippet.lines.lastIndex) append('\n')
+            }
+        }
+        c.previewArea.text = formatted
+        c.previewArea.caretPosition = 0
+        c.previewMetaLabel.text = "${match.relativePath}:${match.lineNumber}:${match.column}"
+    }
+
+    private fun wireListeners(
+        project: Project,
+        editor: Editor,
+        c: SearchControls,
+        state: SearchState,
+        popup: JBPopup,
+        runSearchNow: () -> Unit,
+    ) {
+        val scheduleSearch = {
+            state.debounceTimer?.stop()
+            val timer = Timer(DEBOUNCE_MS) { runSearchNow() }.apply {
+                isRepeats = false
+                start()
+            }
+            state.debounceTimer = timer
+        }
+        val docListener = object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent?) = scheduleSearch()
+            override fun removeUpdate(e: DocumentEvent?) = scheduleSearch()
+            override fun changedUpdate(e: DocumentEvent?) = scheduleSearch()
+        }
+        c.queryField.document.addDocumentListener(docListener)
+        c.globField.document.addDocumentListener(docListener)
+
+        val openSelected = { target: SearchOpenTarget ->
+            val selected = c.list.selectedValue
+            popup.cancel()
+            if (selected != null) {
+                HelixReadAction.runWriteIntent {
+                    openMatch(project, editor, selected, target)
+                }
+            }
+        }
+        val exportToFindWindow = {
+            val opts = currentOptions(c, state)
+            popup.cancel()
+            if (opts.query.isNotEmpty()) {
+                HelixReadAction.runWriteIntent {
+                    HelixProjectSearchService.openInFindToolWindow(project, opts)
+                }
+            }
+        }
+        val restoreStatus = {
+            c.statusLabel.foreground = CANCEL_COLOR
+            if (c.queryField.text.isEmpty()) {
+                c.statusLabel.text = ""
+            } else {
+                updateStatusLabel(c, state, isDone = true)
+            }
+        }
+        state.registerHelper.attach(c.queryField, c.statusLabel, { editor }, restoreStatus)
+        state.registerHelper.attach(c.globField, c.statusLabel, { editor }, restoreStatus)
+        val focusResetListener = object : FocusAdapter() {
+            override fun focusLost(e: FocusEvent?) {
+                state.registerHelper.reset(c.statusLabel, restoreStatus)
+            }
+        }
+        c.queryField.addFocusListener(focusResetListener)
+        c.globField.addFocusListener(focusResetListener)
+
+        val keyListener = object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                handleKeyPress(e, c, state, popup, openSelected, exportToFindWindow, runSearchNow)
+            }
+        }
+        c.queryField.addKeyListener(keyListener)
+        c.globField.addKeyListener(keyListener)
+
+        c.list.addListSelectionListener {
+            if (!it.valueIsAdjusting) {
+                updatePreview(c.list.selectedValue, c)
+            }
+        }
+        c.list.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2) openSelected(SearchOpenTarget.CURRENT)
+            }
+        })
+    }
+
+    private fun handleKeyPress(
+        e: KeyEvent,
+        c: SearchControls,
+        state: SearchState,
+        popup: JBPopup,
+        openSelected: (SearchOpenTarget) -> Unit,
+        exportToFindWindow: () -> Unit,
+        runSearchNow: () -> Unit,
+    ) {
+        if (e.isConsumed || state.registerHelper.isPending) return
+        if (handleAltToggle(e, c, state, runSearchNow)) return
+        if (handleActionKey(e, c, popup, openSelected, exportToFindWindow)) return
+        if (handleNavigationKey(e, c)) return
+    }
+
+    private fun handleAltToggle(
+        e: KeyEvent,
+        c: SearchControls,
+        state: SearchState,
+        runSearchNow: () -> Unit,
+    ): Boolean {
+        if (!e.isAltDown) return false
+        val toggled = when (e.keyCode) {
+            KeyEvent.VK_C -> {
+                state.caseMode = state.caseMode.next()
+                true
+            }
+
+            KeyEvent.VK_R -> {
+                state.isRegex = !state.isRegex
+                true
+            }
+
+            KeyEvent.VK_W -> {
+                state.wholeWord = !state.wholeWord
+                true
+            }
+
+            else -> false
+        }
+        if (toggled) {
+            updateChips(c, state)
+            runSearchNow()
+            e.consume()
+        }
+        return toggled
+    }
+
+    private fun handleActionKey(
+        e: KeyEvent,
+        c: SearchControls,
+        popup: JBPopup,
+        openSelected: (SearchOpenTarget) -> Unit,
+        exportToFindWindow: () -> Unit,
+    ): Boolean = when {
+        e.keyCode == KeyEvent.VK_TAB -> {
+            val next = if (e.source === c.queryField) c.globField else c.queryField
+            next.requestFocusInWindow()
+            e.consume()
+            true
+        }
+
+        e.keyCode == KeyEvent.VK_ENTER -> {
+            openSelected(SearchOpenTarget.CURRENT)
+            e.consume()
+            true
+        }
+
+        e.keyCode == KeyEvent.VK_ESCAPE -> {
+            popup.cancel()
+            e.consume()
+            true
+        }
+
+        e.isControlDown && e.keyCode == KeyEvent.VK_V -> {
+            openSelected(SearchOpenTarget.VERTICAL_SPLIT)
+            e.consume()
+            true
+        }
+
+        e.isControlDown && e.keyCode == KeyEvent.VK_S -> {
+            openSelected(SearchOpenTarget.HORIZONTAL_SPLIT)
+            e.consume()
+            true
+        }
+
+        e.isControlDown && e.keyCode == KeyEvent.VK_G -> {
+            exportToFindWindow()
+            e.consume()
+            true
+        }
+
+        else -> false
+    }
+
+    private fun handleNavigationKey(e: KeyEvent, c: SearchControls): Boolean {
+        val isDown = e.keyCode == KeyEvent.VK_DOWN ||
+            (e.isControlDown && (e.keyCode == KeyEvent.VK_N || e.keyCode == KeyEvent.VK_J))
+        val isUp = e.keyCode == KeyEvent.VK_UP ||
+            (e.isControlDown && (e.keyCode == KeyEvent.VK_P || e.keyCode == KeyEvent.VK_K))
+        return when {
+            isDown -> {
+                moveSelection(c, 1)
+                e.consume()
+                true
+            }
+
+            isUp -> {
+                moveSelection(c, -1)
+                e.consume()
+                true
+            }
+
+            e.keyCode == KeyEvent.VK_PAGE_DOWN -> {
+                moveSelection(c, PAGE_STEP)
+                e.consume()
+                true
+            }
+
+            e.keyCode == KeyEvent.VK_PAGE_UP -> {
+                moveSelection(c, -PAGE_STEP)
+                e.consume()
+                true
+            }
+
+            e.keyCode == KeyEvent.VK_HOME -> {
+                setSelection(c, 0)
+                e.consume()
+                true
+            }
+
+            e.keyCode == KeyEvent.VK_END -> {
+                setSelection(c, c.listModel.size - 1)
+                e.consume()
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    private fun moveSelection(c: SearchControls, delta: Int) {
+        if (c.listModel.size == 0) return
+        setSelection(c, c.list.selectedIndex + delta)
+    }
+
+    private fun setSelection(c: SearchControls, index: Int) {
+        if (c.listModel.size == 0) return
+        val bounded = index.coerceIn(0, c.listModel.size - 1)
+        c.list.selectedIndex = bounded
+        c.list.ensureIndexIsVisible(bounded)
+        updatePreview(c.list.selectedValue, c)
+    }
+
+    private fun openMatch(project: Project, editor: Editor, match: GlobalSearchMatch, target: SearchOpenTarget) {
+        val vertical = target == SearchOpenTarget.VERTICAL_SPLIT
+        val split = target != SearchOpenTarget.CURRENT
+        val opener = fileOpener
+        if (opener != null) {
+            opener(editor, match, split, vertical)
+            return
+        }
+        HelixKeyHandler.recordJump(editor)
+        val line = (match.lineNumber - 1).coerceAtLeast(0)
+        val col = (match.column - 1).coerceAtLeast(0)
+        if (!split) {
+            OpenFileDescriptor(project, match.file, line, col).navigate(true)
+            return
+        }
+        val splitAction = if (vertical) "SplitVertically" else "SplitHorizontally"
+        HelixActionDelegate.executeAction(splitAction, editor)
+        ApplicationManager.getApplication().invokeLater {
+            if (!project.isDisposed && match.file.isValid) {
+                OpenFileDescriptor(project, match.file, line, col).navigate(true)
+                FileEditorManager.getInstance(project).selectedTextEditor
+            }
+        }
+    }
+}

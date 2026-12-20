@@ -372,6 +372,10 @@
                 class="jp.titze.intellij.helix.editor.HelixDiagnosticsPickerAction">
         </action>
 
+        <action id="jp.titze.intellij.helix.globalSearchPicker"
+                class="jp.titze.intellij.helix.editor.HelixGlobalSearchPickerAction">
+        </action>
+
         <action id="jp.titze.intellij.helix.commandPalette"
                 class="jp.titze.intellij.helix.editor.HelixCommandPaletteAction">
         </action>

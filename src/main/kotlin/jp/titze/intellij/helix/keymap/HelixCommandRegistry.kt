@@ -19,6 +19,7 @@ import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.motion.HelixViewMotions
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -29,6 +30,7 @@ import jp.titze.intellij.helix.toolwindow.HelixWindowFocusNavigator
 import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
+import jp.titze.intellij.helix.ui.HelixGlobalSearchPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixSearchManager
 import jp.titze.intellij.helix.ui.HelixUndotreePopup
@@ -646,10 +648,19 @@ object HelixCommandRegistry {
                 HelixActionDelegate.executeAction("RecentFiles", ed)
             }
         }
-        register("global_search", "Global search", "FindInPath") { ed, _ ->
+        register(
+            "global_search",
+            "Global search",
+            "jp.titze.intellij.helix.globalSearchPicker",
+        ) { ed, _ ->
             HelixSpaceKeymap.lastPickerChar = '/'
             HelixKeyHandler.recordJump(ed)
-            HelixActionDelegate.executeAction("FindInPath", ed)
+            if (HelixSettings.instance.globalSearchPickerMode == HelixGlobalSearchPickerMode.HELIX_NATIVE) {
+                HelixGlobalSearchPopup.show(ed)
+                true
+            } else {
+                HelixActionDelegate.executeAction("FindInPath", ed)
+            }
         }
         register("jumplist_picker", "Jumplist picker") { ed, _ ->
             HelixSpaceKeymap.lastPickerChar = 'j'
