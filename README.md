@@ -779,8 +779,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:earlier [time|count]` / `:undo-earlier [time|count]` &rarr; Move backward in history (`Alt+u`, or e.g. `:earlier 5m`, `:earlier 3`)
 - `:later [time|count]` / `:redo-later [time|count]` &rarr; Move forward in history (`Alt+U`, or e.g. `:later 5m`, `:later 3`)
 - `:undotree` / `:undo-tree` / `:undo-timeline` &rarr; Open keyboard undo timeline & inline diff preview (`space + U`)
-- `:reload` / `:e!` &rarr; Reload file from disk (`SynchronizeCurrentFile`)
-- `:reload-all` / `:rla` &rarr; Synchronize / reload all buffers from disk
+- `:reload` / `:rl` &rarr; Discard unsaved changes and reload current buffer from disk
+- `:reload-all` / `:rla` &rarr; Discard unsaved changes and reload all open buffers from disk
 - `:write-quit-all` / `:wqa` / `:xa` (and `!` aliases `:q!`, `:qa!`, `:wq!`, `:wqa!`) &rarr; Save all modified files and close all tabs
 - `:character-info` / `:char` &rarr; Show Unicode codepoint and UTF-8 bytes for the character at the caret
 - `:open` / `:edit` / `:e [file]` / `:file-picker` &rarr; Open fuzzy file picker (`GotoFile`) or open file by path

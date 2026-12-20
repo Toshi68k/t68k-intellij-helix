@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
@@ -228,6 +229,79 @@ object HelixFileOperations {
 
         HelixDirectoryManager.setStatus(editor, HelixBundle.message("status.file.deleted", deletedName))
         return true
+    }
+
+    fun reloadCurrentBuffer(editor: Editor): Boolean {
+        val docManager = FileDocumentManager.getInstance()
+        val document = editor.document
+        val vFile = docManager.getFile(document)
+        if (vFile == null || !vFile.isValid) {
+            HelixDirectoryManager.setStatus(editor, HelixBundle.message("status.file.noBackingFile"))
+            return false
+        }
+
+        val fileName = vFile.name
+        vFile.refresh(false, false)
+        if (!vFile.isValid) {
+            HelixDirectoryManager.setStatus(editor, HelixBundle.message("status.file.notFound", fileName))
+            return false
+        }
+
+        return try {
+            runWithWriteAccess {
+                docManager.reloadFromDisk(document, editor.project)
+            }
+            HelixDirectoryManager.setStatus(editor, HelixBundle.message("status.file.reloaded", fileName))
+            true
+        } catch (ex: IOException) {
+            HelixDirectoryManager.setStatus(
+                editor,
+                HelixBundle.message("status.file.reloadFailed", ex.message ?: fileName),
+            )
+            false
+        }
+    }
+
+    fun reloadAllBuffers(editor: Editor): Int {
+        val project = editor.project
+        if (project == null) {
+            return if (reloadCurrentBuffer(editor)) 1 else 0
+        }
+
+        val docManager = FileDocumentManager.getInstance()
+        val openFiles = FileEditorManager.getInstance(project).openFiles.toMutableSet()
+        docManager.getFile(editor.document)?.let { openFiles.add(it) }
+
+        val documentsToReload = openFiles.mapNotNull { vFile ->
+            val doc = if (vFile.isValid) docManager.getCachedDocument(vFile) else null
+            if (doc != null) {
+                vFile.refresh(false, false)
+                if (vFile.isValid) doc else null
+            } else {
+                null
+            }
+        }
+
+        if (documentsToReload.isNotEmpty()) {
+            runWithWriteAccess {
+                for (doc in documentsToReload) {
+                    docManager.reloadFromDisk(doc, project)
+                }
+            }
+        }
+
+        val count = documentsToReload.size
+        HelixDirectoryManager.setStatus(editor, HelixBundle.message("status.file.reloadedAll", count))
+        return count
+    }
+
+    private fun runWithWriteAccess(action: () -> Unit) {
+        val app = ApplicationManager.getApplication()
+        if (app.isWriteAccessAllowed) {
+            action()
+        } else {
+            app.runWriteAction(action)
+        }
     }
 
     fun makeDirectory(editor: Editor, rawDirArg: String): Boolean {

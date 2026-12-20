@@ -4475,7 +4475,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixCommands.execute("rsort", sortEditor)
         sortEditor.document.text shouldBe "cherry\nbanana\napple"
 
-        // :wqa, :q!, :qa!, :rla delegate to expected IDE actions
+        // :wqa, :q!, :qa! delegate to expected IDE actions
         val executed = mutableListOf<String>()
         HelixActionDelegate.actionExecutor = { actionId, _ ->
             executed.add(actionId)
@@ -4484,12 +4484,82 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         try {
             HelixCommands.execute("q!", sortEditor)
             HelixCommands.execute("qa!", sortEditor)
-            HelixCommands.execute("rla", sortEditor)
             HelixCommands.execute("wqa", sortEditor)
             com.intellij.util.ui.UIUtil.dispatchAllInvocationEvents()
-            executed shouldBe listOf("CloseContent", "CloseAllEditors", "Synchronize", "SaveAll", "CloseAllEditors")
+            executed shouldBe listOf("CloseContent", "CloseAllEditors", "SaveAll", "CloseAllEditors")
         } finally {
             HelixActionDelegate.actionExecutor = null
+        }
+    }
+
+    fun testReloadAndReloadAllFollowHelix() {
+        val docManager = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+        val tempDir = java.nio.file.Files.createTempDirectory("helix_reload_test_").toRealPath().toFile()
+        com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess.allowRootAccess(testRootDisposable, tempDir.canonicalPath)
+        val ioFile1 = java.io.File(tempDir, "reload_one.txt")
+        val ioFile2 = java.io.File(tempDir, "reload_two.txt")
+        try {
+            ioFile1.writeText("disk-one")
+            ioFile2.writeText("disk-two")
+            val lfs = com.intellij.openapi.vfs.LocalFileSystem.getInstance()
+            val file1 = lfs.refreshAndFindFileByIoFile(ioFile1)!!
+            val file2 = lfs.refreshAndFindFileByIoFile(ioFile2)!!
+
+            myFixture.openFileInEditor(file1)
+            val editor1 = myFixture.editor
+            myFixture.openFileInEditor(file2)
+            val editor2 = myFixture.editor
+            val doc1 = editor1.document
+            val doc2 = editor2.document
+
+            // Strict Helix: :e! and :reload! are not registered
+            val allNamesAndAliases = HelixCommands.COMMANDS.flatMap { listOf(it.name) + it.aliases }.toSet()
+            allNamesAndAliases.contains("rl") shouldBe true
+            allNamesAndAliases.contains("rla") shouldBe true
+            allNamesAndAliases.contains("e!") shouldBe false
+            allNamesAndAliases.contains("reload!") shouldBe false
+
+            // :reload discards unsaved edits on current buffer
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc2.setText("unsaved-two")
+            }
+            docManager.isDocumentUnsaved(doc2) shouldBe true
+            HelixCommands.execute("reload", editor2)
+            doc2.text shouldBe "disk-two"
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+
+            // :rl picks up external disk modification even when buffer has unsaved edits
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc2.setText("unsaved-two-again")
+            }
+            ioFile2.writeText("external-two")
+            HelixCommands.execute("rl", editor2)
+            doc2.text shouldBe "external-two"
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+
+            // :reload-all and :rla discard unsaved changes across all open buffers
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc1.setText("unsaved-one")
+                doc2.setText("unsaved-two-third")
+            }
+            ioFile1.writeText("external-one")
+            HelixCommands.execute("reload-all", editor2)
+            doc1.text shouldBe "external-one"
+            doc2.text shouldBe "external-two"
+            docManager.isDocumentUnsaved(doc1) shouldBe false
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc1.setText("dirty-one")
+                doc2.setText("dirty-two")
+            }
+            HelixCommands.execute("rla", editor2)
+            doc1.text shouldBe "external-one"
+            doc2.text shouldBe "external-two"
+            docManager.isDocumentUnsaved(doc1) shouldBe false
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+        } finally {
+            tempDir.deleteRecursively()
         }
     }
 }
