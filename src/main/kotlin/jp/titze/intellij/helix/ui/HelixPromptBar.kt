@@ -74,6 +74,11 @@ class HelixPromptBar(private val editor: Editor) :
     internal val inputField: JBTextField
         get() = textField
     private val statusLabel = JBLabel()
+    internal val statusText: String
+        get() = statusLabel.text
+    private val registerHelper = HelixPromptRegisterHelper()
+    internal val isRegisterPromptPending: Boolean
+        get() = registerHelper.isPending
 
     private var currentType: HelixPromptType = HelixPromptType.SEARCH
     private var currentCount: Int = 1
@@ -141,8 +146,13 @@ class HelixPromptBar(private val editor: Editor) :
             override fun changedUpdate(e: DocumentEvent?) = onInputChanged()
         })
 
+        registerHelper.attach(textField, statusLabel, { editor }) {
+            restoreStatusAfterRegisterPrompt()
+        }
+
         textField.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
+                if (e.isConsumed) return
                 when {
                     e.keyCode == KeyEvent.VK_ENTER -> {
                         commitAndClose()
@@ -214,6 +224,7 @@ class HelixPromptBar(private val editor: Editor) :
     private fun isPureCtrl(e: KeyEvent): Boolean = e.isControlDown && !e.isMetaDown && !e.isAltDown
 
     private fun shouldSkipIdeKeyDispatcher(e: KeyEvent): Boolean {
+        if (registerHelper.shouldSkipIdeKeyDispatcher(e)) return true
         if (isCancelKey(e) || isHistoryUp(e) || isHistoryDown(e)) return true
         return !e.isMetaDown && e.keyCode in PROMPT_TEXT_EDIT_KEYS
     }
@@ -241,6 +252,7 @@ class HelixPromptBar(private val editor: Editor) :
 
         isUpdatingPreview = true
         lastPreviewQuery = null
+        registerHelper.reset(statusLabel)
         textField.text = ""
         statusLabel.text = ""
         isUpdatingPreview = false
@@ -392,8 +404,14 @@ class HelixPromptBar(private val editor: Editor) :
         statusLabel.foreground = if (matches > 0) MATCH_SUCCESS_FG else MATCH_WARN_FG
     }
 
+    private fun restoreStatusAfterRegisterPrompt() {
+        lastPreviewQuery = null
+        updatePreview()
+    }
+
     fun commitAndClose() {
         stopPreviewTimer()
+        registerHelper.reset(statusLabel)
         HelixRegexPreviewHighlighter.clear(editor)
         val query = textField.text
         val type = currentType
@@ -432,6 +450,7 @@ class HelixPromptBar(private val editor: Editor) :
 
     fun cancelAndClose() {
         stopPreviewTimer()
+        registerHelper.reset(statusLabel)
         HelixRegexPreviewHighlighter.clear(editor)
         historyNavigator.reset()
         if (!editor.isDisposed) {
@@ -518,6 +537,15 @@ class HelixPromptBar(private val editor: Editor) :
 
             val bar = getOrCreate(editor)
             bar.show(type, count)
+        }
+
+        fun cancelRegisterPrompt(editor: Editor): Boolean {
+            val hostEditor = HelixStateManager.resolveHostEditor(editor)
+            if (hostEditor.isDisposed) return false
+            val bar = hostEditor.getUserData(PROMPT_BAR_KEY) ?: return false
+            if (!bar.isVisible || !bar.isRegisterPromptPending) return false
+            bar.registerHelper.reset(bar.statusLabel) { bar.restoreStatusAfterRegisterPrompt() }
+            return true
         }
 
         fun cancelActivePrompt(editor: Editor): Boolean {

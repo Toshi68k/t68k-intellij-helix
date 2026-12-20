@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.ide.KeyboardAwareFocusOwner
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.ui.CollectionListModel
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -18,6 +19,7 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretUtils
+import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.command.HelixCommandPopup
 import jp.titze.intellij.helix.command.HelixCommands
@@ -31,6 +33,7 @@ import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixSpaceKeymap
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
 import jp.titze.intellij.helix.motion.HelixMotionHistory
+import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.register.HelixYankSourceKind
@@ -53,6 +56,7 @@ import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
 import jp.titze.intellij.helix.ui.HelixListUI
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixPromptBar
+import jp.titze.intellij.helix.ui.HelixPromptRegisterHelper
 import jp.titze.intellij.helix.ui.HelixPromptType
 import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
@@ -3423,6 +3427,80 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
     fun testCommandPopupInputFieldDisablesFocusTraversal() {
         val textField = HelixCommandPopup.createCommandInputField()
         textField.focusTraversalKeysEnabled.shouldBeFalse()
+    }
+
+    fun testCommandPopupCtrlRInsertsRegistersAndSkipsIdeDispatcher() {
+        myFixture.configureByText("CommandTarget.kt", "content")
+        val editor = myFixture.editor
+        val prevSearch = HelixSearchActions.lastSearchPattern
+        HelixRegisterManager.clear()
+        HelixSearchActions.lastSearchPattern = "searchTerm"
+        HelixRegisterManager.set('"', HelixRegisterEntry("first\nsecond\n"))
+
+        try {
+            val helper = HelixPromptRegisterHelper()
+            val textField = HelixCommandPopup.createCommandInputField(helper)
+            val statusLabel = HelixCommandPopup.createCommandStatusLabel()
+            helper.attach(textField, statusLabel, { editor }) { statusLabel.text = "" }
+
+            val aware = textField as KeyboardAwareFocusOwner
+            val ctrlR = java.awt.event.KeyEvent(
+                textField,
+                java.awt.event.KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                java.awt.event.InputEvent.CTRL_DOWN_MASK,
+                java.awt.event.KeyEvent.VK_R,
+                '\u0012',
+            )
+            aware.skipKeyEventDispatcher(ctrlR).shouldBeTrue()
+
+            textField.keyListeners.forEach { it.keyPressed(ctrlR) }
+            helper.isPending.shouldBeTrue()
+            statusLabel.text shouldBe "reg?"
+
+            val slashTyped = java.awt.event.KeyEvent(
+                textField,
+                java.awt.event.KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                0,
+                java.awt.event.KeyEvent.VK_UNDEFINED,
+                '/',
+            )
+            textField.keyListeners.forEach { it.keyTyped(slashTyped) }
+            helper.isPending.shouldBeFalse()
+            statusLabel.text shouldBe ""
+            textField.text shouldBe "searchTerm"
+
+            textField.text = "open "
+            textField.caretPosition = textField.text.length
+            textField.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val pctTyped = java.awt.event.KeyEvent(
+                textField,
+                java.awt.event.KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                java.awt.event.InputEvent.SHIFT_DOWN_MASK,
+                java.awt.event.KeyEvent.VK_UNDEFINED,
+                '%',
+            )
+            textField.keyListeners.forEach { it.keyTyped(pctTyped) }
+            textField.text shouldBe "open CommandTarget.kt"
+
+            textField.text = ""
+            textField.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val quoteTyped = java.awt.event.KeyEvent(
+                textField,
+                java.awt.event.KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                java.awt.event.InputEvent.SHIFT_DOWN_MASK,
+                java.awt.event.KeyEvent.VK_UNDEFINED,
+                '"',
+            )
+            textField.keyListeners.forEach { it.keyTyped(quoteTyped) }
+            textField.text shouldBe "first second"
+        } finally {
+            HelixSearchActions.lastSearchPattern = prevSearch
+            HelixRegisterManager.clear()
+        }
     }
 
     fun testCommandPopupTabCompletionEntersParameterMode() {

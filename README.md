@@ -46,7 +46,7 @@ combining the authentic Helix selection-first workflow with native IntelliJ IDEA
       yanking selections.
 - **Command Palette (`:`)**: Lightweight command prompt supporting standard Helix buffer commands (`:w`, `:q`,
   `:wq`, `:wa`, `:qa`, `:vsp`, `:sp`, `:format`, `:increment`, `:decrement`, `:toggle-helix`, `:config-open`,
-  `:config-reload`, `:set-option`).
+  `:config-reload`, `:set-option`) and `Ctrl+r <reg>` register insertion.
 - **Configurable Keymaps & Editor Options (`intellij.toml` / `config.toml`)**: Authentic Helix key rebinding and
   `[editor]` configuration via `~/.config/helix/intellij.toml` (or fallback `~/.config/helix/config.toml` / custom path).
   Dedicated `intellij.toml` protects your CLI Helix setup while supporting direct IntelliJ actions (`:action <ActionId>`),
@@ -376,6 +376,10 @@ Helix Keymap provides a full modal register subsystem with authentic multi-caret
 - **Live Register Preview in Which-Key**: Pressing `"` in Normal/Select mode or `Ctrl+r` in Insert mode pops up
   a live Which-Key overlay showing real-time snippets (`[L]`, `[N sel]`, single-line flattened text up to 36 chars)
   for all populated registers, eliminating guesswork before striking a key.
+- **Prompt & Command-Palette Register Insertion (`Ctrl+r <reg>`)**: Inside any inline prompt (`/`, `?`, `s`, `S`,
+  `Alt+k`, `Alt+K`, `|`, `!`, `Alt+|`, `$`) or the `:` Command Palette, press `Ctrl+r` (showing `reg?`) followed by any
+  register key (`"`, `/`, `%`, `0`–`9`, `a`–`z`, `+`, etc.) to insert its single-line-flattened contents at the prompt
+  caret; press <kbd>Esc</kbd> / `Ctrl+c` / `Ctrl+[` to disarm `reg?` without losing your typed input.
 - **Yank History Ring & Post-Paste Cycling (`space + "` / `:yank-history` / `Ctrl+p` & `Ctrl+n`)**:
   Recent yanks are stored in a session history ring across open files (default 50 entries, preserving linewise
   markers, source filenames, and multi-caret piece lists; optional local persistence across IDE restarts can be

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Prompt & Command-Palette Register Insertion (`Ctrl+r <reg>`)**:
+  - Added `Ctrl+r <reg>` support inside the inline prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, `|`, `!`, `Alt+|`, `$`) and the `:` Command Palette to insert any register's contents (`"/`, `"%`, `""`, `"0`–`"9`, `"a`–`"z`, `"+`, etc.) directly at the prompt caret, showing a `reg?` indicator while waiting for the register key, flattening multi-line text for single-line input, and disarming on <kbd>Esc</kbd> / <kbd>Ctrl+c</kbd> / <kbd>Ctrl+[</kbd> without discarding already-typed input.
+
 ## [0.13.0] - 2026-12-18
 
 ### Added
