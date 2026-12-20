@@ -376,7 +376,7 @@ object HelixCommands {
                 }
             }
 
-            "rla", "reload-all", "reload_all" -> HelixActionDelegate.executeAction("Synchronize", editor)
+            "rla", "reload-all", "reload_all" -> HelixFileOperations.reloadAllBuffers(editor)
 
             "vsp" -> HelixActionDelegate.executeAction("SplitVertically", editor)
 

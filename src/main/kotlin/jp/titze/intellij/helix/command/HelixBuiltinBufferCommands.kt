@@ -5,6 +5,7 @@ package jp.titze.intellij.helix.command
 
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
+import jp.titze.intellij.helix.action.HelixFileOperations
 
 internal object HelixBuiltinBufferCommands {
 
@@ -43,15 +44,19 @@ internal object HelixBuiltinBufferCommands {
         HelixCommandItem("cquit", listOf("cq"), "Close active editor tab") { editor ->
             HelixActionDelegate.executeAction("CloseContent", editor)
         },
-        HelixCommandItem("reload", emptyList(), "Synchronize / reload buffer from disk") { editor ->
-            HelixActionDelegate.executeAction("Synchronize", editor)
+        HelixCommandItem(
+            "reload",
+            listOf("rl"),
+            "Discard unsaved changes and reload current buffer from disk",
+        ) { editor ->
+            HelixFileOperations.reloadCurrentBuffer(editor)
         },
         HelixCommandItem(
             "reload-all",
             listOf("rla", "reload_all"),
-            "Synchronize / reload all buffers from disk",
+            "Discard unsaved changes and reload all open buffers from disk",
         ) { editor ->
-            HelixActionDelegate.executeAction("Synchronize", editor)
+            HelixFileOperations.reloadAllBuffers(editor)
         },
         HelixCommandItem(
             "character-info",
