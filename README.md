@@ -558,7 +558,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + F`               | `file_picker_in_current_directory`         | —                                            | Open fuzzy file picker in current buffer's directory   |
 | `space + b`               | `buffer_picker`                            | `jp.titze.intellij.helix.bufferPicker`       | Open Helix buffer picker (open splits + recent files, `Ctrl+d` close; configurable to `RecentFiles`) |
 | `space + B`               | `recent_locations`                         | `RecentLocations`                            | Open recent visited and edited locations picker        |
-| `space + /`               | `global_search`                            | `FindInPath`                                 | Live project-wide text search (live grep) with preview |
+| `space + /`               | `global_search`                            | `jp.titze.intellij.helix.globalSearchPicker` / `FindInPath` | Helix Global Search Picker (live grep with preview, glob filter, `Ctrl+v`/`Ctrl+s` splits, `Ctrl+g` Find window; opt-out to `FindInPath`) |
 | `space + j`               | `jumplist_picker`                          | —                                            | Open interactive jumplist picker popup                 |
 | `space + U`               | `undotree`                                 | —                                            | Open keyboard undo timeline & inline diff preview (`LocalHistory` + `UndoManager`) |
 | `space + e`               | `file_explorer`                            | `ActivateProjectToolWindow`                  | Open / toggle project file explorer tool window        |
@@ -800,7 +800,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:scratchpad-project` / `:scratchpad-vsplit` / `:scratchpad-hsplit` &rarr; Open or toggle the project scratchpad or open the global scratchpad in a vertical/horizontal split
 - `:scratchpad-append` / `:scratchpad-project-append` &rarr; Append active selections (or current line) as a language-fenced Markdown code block to the global or project scratchpad without leaving your current tab
 - `:reopen-closed-tab` / `:reopen` &rarr; Reopen last closed editor tab (`ReopenClosedTab`)
-- `:find` &rarr; Find in project files (`FindInPath`)
+- `:grep` / `:global-search` / `:rg` &rarr; Open Helix Global Search Picker (live project-wide grep with preview, globs, splits, and `Ctrl+g` Find window export)
+- `:find` &rarr; Find in project files (Helix Global Search Picker or legacy `FindInPath`)
 - `:commit-undo-checkpoint` / `:checkpoint` &rarr; Commit undo checkpoint to break typing history
 - `:toggle-helix` &rarr; Toggle Helix modal editing globally on or off
 - `:set-option <key> <value>` / `:set <key> <value>` (or `:set <key>=<value>`) &rarr; Set runtime or editor option
@@ -828,6 +829,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
   (also `:set-option buffer-picker helix|ide` or `:set-buffer-picker-helix` / `:set-buffer-picker-ide`)
 - `:toggle-diagnostics-picker` / `:diagnostics-picker-mode` &rarr; Toggle `space + d` between Helix File Diagnostics Picker and legacy `ShowErrorDescription`
   (also `:set-option diagnostics-picker helix|ide` or `:set-diagnostics-picker-helix` / `:set-diagnostics-picker-ide`)
+- `:toggle-global-search-picker` / `:search-picker-mode` &rarr; Toggle `space + /` between Helix Global Search Picker and legacy `FindInPath`
+  (also `:set-global-search-picker-helix` / `:set-global-search-picker-ide`)
 - `:jumps` &rarr; Open interactive jumplist picker
 - `:reg` / `:registers` &rarr; Open interactive registers picker popup
 - `:yank-history` / `:yh` / `:yanks` &rarr; Open yank history ring picker with multi-line & multi-caret preview (`space + "`)

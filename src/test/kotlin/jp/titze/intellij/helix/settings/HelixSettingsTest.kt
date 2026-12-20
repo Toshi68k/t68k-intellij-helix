@@ -1092,6 +1092,36 @@ class HelixSettingsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testGlobalSearchPickerSettingsPanelAndPersistence() {
+        val settings = HelixSettings.instance
+        settings.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+        val panel = HelixBehaviorPanel()
+        try {
+            panel.reset(settings)
+            panel.isModified(settings).shouldBeFalse()
+            panel.helixGlobalSearchPickerRadio?.isSelected shouldBe true
+            panel.ideFindInPathPickerRadio?.isSelected shouldBe false
+
+            panel.ideFindInPathPickerRadio?.isSelected = true
+            panel.isModified(settings).shouldBeTrue()
+            panel.apply(settings)
+            settings.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            panel.isModified(settings).shouldBeFalse()
+
+            val savedState = settings.state
+            savedState.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH.name
+            settings.loadState(savedState)
+            settings.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+
+            panel.helixGlobalSearchPickerRadio?.isSelected = true
+            panel.apply(settings)
+            settings.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+        } finally {
+            settings.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+            panel.disposeUIResources()
+        }
+    }
+
     fun testHelixNative012UpgradeNoticeGuardsAndLegacyActions() {
         val originalProvider = HelixSettings.pluginVersionProvider
         val settings = HelixSettings.instance

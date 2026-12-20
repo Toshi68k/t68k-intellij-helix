@@ -17,6 +17,7 @@ import jp.titze.intellij.helix.register.HelixRegisterItem
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -51,6 +52,13 @@ object HelixWhichKeyMenus {
             } else {
                 "Diagnostic at caret (legacy)" to "ShowErrorDescription"
             }
+            val isHelixGlobalSearch =
+                HelixSettings.instance.globalSearchPickerMode == HelixGlobalSearchPickerMode.HELIX_NATIVE
+            val (searchDesc, searchAction) = if (isHelixGlobalSearch) {
+                "Global search picker" to "jp.titze.intellij.helix.globalSearchPicker"
+            } else {
+                "Global search (FindInPath)" to "FindInPath"
+            }
             return listOf(
                 WhichKeyItem("b", bDesc, "buffer_picker", bAction),
                 WhichKeyItem("B", "Recent locations picker", "recent_locations", "RecentLocations"),
@@ -65,7 +73,7 @@ object HelixWhichKeyMenus {
                 ),
                 WhichKeyItem(".", "Buffer directory explorer", "buffer_dir_picker", "SelectInProjectView"),
                 WhichKeyItem("g", "Changed file picker", "changed_file_picker", "ActivateVersionControlToolWindow"),
-                WhichKeyItem("/", "Global search", "global_search", "FindInPath"),
+                WhichKeyItem("/", searchDesc, "global_search", searchAction),
                 WhichKeyItem("s", "Symbol picker", "symbol_picker", "FileStructurePopup"),
                 WhichKeyItem("S", "Workspace symbol picker", "workspace_symbol_picker", "GotoSymbol"),
                 WhichKeyItem("d", dDesc, "diagnostics_picker", dAction),

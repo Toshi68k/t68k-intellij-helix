@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Helix-Native Global Search Picker (`Space + /`, `:grep`)**:
+  - Added a floating, Helix-themed live project search card on `Space + /` and `:grep` (aliases `:global-search`, `:rg`), completing the picker suite alongside `Space + b` (Buffer) and `Space + d` (Diagnostics).
+  - Streams project-wide matches with a `±3`-line context preview pane, clickable and hotkey-bound toggles for **case mode** (`Alt+c`: smart / sensitive / insensitive), **regex** (`Alt+r`), and **whole word** (`Alt+w`), plus a `Tab`-focused file-glob and path filter (e.g. `*.kt`, `!*Test.kt`, `src/`).
+  - Supports <kbd>Enter</kbd> to jump, <kbd>Ctrl+v</kbd> / <kbd>Ctrl+s</kbd> to open in a vertical or horizontal split, <kbd>Ctrl+g</kbd> to send all results to IntelliJ's **Find Results** tool window, `Ctrl+r <reg>` register insertion in both the query and glob fields, and automatic `Space + '` last-picker replay (restoring your previous query and toggles).
+  - Includes an opt-out **Global Search Picker** setting under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus `:toggle-global-search-picker`, `:set-global-search-picker-helix`, and `:set-global-search-picker-ide`) to fall back to IntelliJ's native `FindInPath` dialog.
 - **Opt-In Vim-Compatibility Ex Commands & Gated `:s` / `:%s` Substitution**:
   - Added a **Compatibility (Opt-in Vim Ex Commands)** toggle under **Settings → Tools → Helix Keymap → Behavior & Navigation** (also controllable via `:set-option vim-compat-commands=true|false` and `:toggle-option vim-compat-commands`), defaulting to **off** to keep command mode strictly Helix-first.
   - Added a one-click upgrade notification (targeting `0.14.0`) that lets existing users re-enable Vim-compatibility Ex commands or jump straight to Behavior settings.
