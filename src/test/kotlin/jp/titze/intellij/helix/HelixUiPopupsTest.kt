@@ -3444,12 +3444,12 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             helper.attach(textField, statusLabel, { editor }) { statusLabel.text = "" }
 
             val aware = textField as KeyboardAwareFocusOwner
-            val ctrlR = java.awt.event.KeyEvent(
+            val ctrlR = KeyEvent(
                 textField,
-                java.awt.event.KeyEvent.KEY_PRESSED,
+                KeyEvent.KEY_PRESSED,
                 System.currentTimeMillis(),
-                java.awt.event.InputEvent.CTRL_DOWN_MASK,
-                java.awt.event.KeyEvent.VK_R,
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_R,
                 '\u0012',
             )
             aware.skipKeyEventDispatcher(ctrlR).shouldBeTrue()
@@ -3458,12 +3458,12 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             helper.isPending.shouldBeTrue()
             statusLabel.text shouldBe "reg?"
 
-            val slashTyped = java.awt.event.KeyEvent(
+            val slashTyped = KeyEvent(
                 textField,
-                java.awt.event.KeyEvent.KEY_TYPED,
+                KeyEvent.KEY_TYPED,
                 System.currentTimeMillis(),
                 0,
-                java.awt.event.KeyEvent.VK_UNDEFINED,
+                KeyEvent.VK_UNDEFINED,
                 '/',
             )
             textField.keyListeners.forEach { it.keyTyped(slashTyped) }
@@ -3474,12 +3474,12 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             textField.text = "open "
             textField.caretPosition = textField.text.length
             textField.keyListeners.forEach { it.keyPressed(ctrlR) }
-            val pctTyped = java.awt.event.KeyEvent(
+            val pctTyped = KeyEvent(
                 textField,
-                java.awt.event.KeyEvent.KEY_TYPED,
+                KeyEvent.KEY_TYPED,
                 System.currentTimeMillis(),
-                java.awt.event.InputEvent.SHIFT_DOWN_MASK,
-                java.awt.event.KeyEvent.VK_UNDEFINED,
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
                 '%',
             )
             textField.keyListeners.forEach { it.keyTyped(pctTyped) }
@@ -3487,12 +3487,12 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
 
             textField.text = ""
             textField.keyListeners.forEach { it.keyPressed(ctrlR) }
-            val quoteTyped = java.awt.event.KeyEvent(
+            val quoteTyped = KeyEvent(
                 textField,
-                java.awt.event.KeyEvent.KEY_TYPED,
+                KeyEvent.KEY_TYPED,
                 System.currentTimeMillis(),
-                java.awt.event.InputEvent.SHIFT_DOWN_MASK,
-                java.awt.event.KeyEvent.VK_UNDEFINED,
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
                 '"',
             )
             textField.keyListeners.forEach { it.keyTyped(quoteTyped) }
