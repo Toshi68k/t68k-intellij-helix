@@ -39,6 +39,7 @@ object HelixUpgradeNotices {
     const val NOTIFICATION_GROUP_ID = "Helix Keymap"
     private const val ESCAPE_NOTICE_TARGET_VERSION = "0.11.0"
     private const val HELIX_NATIVE_012_VERSION = "0.12.0"
+    private const val VIM_COMPAT_014_VERSION = "0.14.0"
     private val ESC_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("esc") }
     private val UPPER_Q_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("Q") }
     private val LOWER_Q_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("q") }
@@ -72,6 +73,14 @@ object HelixUpgradeNotices {
             content = { HelixBundle.message("notification.upgrade.pickers012.content") },
             shouldShow = ::shouldShowPickersNotice,
             createActions = ::createPickersActions,
+        ),
+        HelixUpgradeNotice(
+            id = "vim-compat-commands-off-0.14.0",
+            showIfLowerThan = VIM_COMPAT_014_VERSION,
+            title = { HelixBundle.message("notification.upgrade.vimCompat.title") },
+            content = { HelixBundle.message("notification.upgrade.vimCompat.content") },
+            shouldShow = { !HelixSettings.instance.vimCompatCommands },
+            createActions = ::createVimCompatActions,
         ),
     )
 
@@ -162,6 +171,24 @@ object HelixUpgradeNotices {
         },
         createOpenBehaviorSettingsAction(
             HelixBundle.message("notification.upgrade.pickers012.action.settings"),
+            project,
+            notification,
+        ),
+    )
+
+    private fun createVimCompatActions(project: Project, notification: Notification): List<AnAction> = listOf(
+        NotificationAction.createSimpleExpiring(
+            HelixBundle.message("notification.upgrade.vimCompat.action.enable"),
+        ) {
+            HelixSettings.instance.vimCompatCommands = true
+            notification.expire()
+            if (!project.isDisposed) {
+                WindowManager.getInstance().getStatusBar(project)?.info =
+                    HelixBundle.message("notification.upgrade.vimCompat.switched")
+            }
+        },
+        createOpenBehaviorSettingsAction(
+            HelixBundle.message("notification.upgrade.vimCompat.action.settings"),
             project,
             notification,
         ),

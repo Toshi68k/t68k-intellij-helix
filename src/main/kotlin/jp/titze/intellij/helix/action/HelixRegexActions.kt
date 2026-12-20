@@ -11,6 +11,7 @@ enum class HelixRegexPreviewKind {
     SPLIT,
     KEEP,
     REMOVE,
+    SUBSTITUTE,
 }
 
 data class HelixRegexPreviewResult(
@@ -463,6 +464,9 @@ object HelixRegexActions {
 
             HelixRegexPreviewKind.REMOVE ->
                 computeFilterPreview(text, textLen, regex, false, baseSnapshot, maxCount)
+
+            HelixRegexPreviewKind.SUBSTITUTE ->
+                HelixRegexPreviewResult(kind, emptyList(), emptyList(), 0, isValidRegex = true)
         }
     }
 

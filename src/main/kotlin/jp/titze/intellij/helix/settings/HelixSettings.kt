@@ -140,6 +140,7 @@ class HelixSettingsState {
     var yankHistoryPersistToDisk: Boolean = false
     var yankHistorySkipSecrets: Boolean = true
     var pasteCycleEnabled: Boolean = true
+    var vimCompatCommands: Boolean = false
     var enableWhichKeyPopups: Boolean = true
     var whichKeyHintMode: String = WhichKeyHintMode.HELIX_COMMAND.name
     var whichKeyColumnLayout: String = WhichKeyColumnLayout.AUTO.name
@@ -427,6 +428,12 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         get() = myState.pasteCycleEnabled
         set(value) {
             myState.pasteCycleEnabled = value
+        }
+
+    var vimCompatCommands: Boolean
+        get() = myState.vimCompatCommands
+        set(value) {
+            myState.vimCompatCommands = value
         }
 
     var enableWhichKeyPopups: Boolean

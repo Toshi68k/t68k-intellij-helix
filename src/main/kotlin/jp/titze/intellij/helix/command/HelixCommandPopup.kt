@@ -8,6 +8,8 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.ui.popup.JBPopupListener
+import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
@@ -15,9 +17,12 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import jp.titze.intellij.helix.HelixBundle
 import jp.titze.intellij.helix.action.HelixReadAction
+import jp.titze.intellij.helix.action.HelixRegexSubstitutionEngine
+import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.ui.HelixListUI
 import jp.titze.intellij.helix.ui.HelixPopupList
 import jp.titze.intellij.helix.ui.HelixPromptRegisterHelper
+import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
 import jp.titze.intellij.helix.ui.HelixTheme
 import java.awt.BorderLayout
 import java.awt.Component
@@ -207,7 +212,34 @@ object HelixCommandPopup {
             .setShowShadow(true)
             .createPopup()
 
+        popup.addListener(object : JBPopupListener {
+            override fun onClosed(event: LightweightWindowEvent) {
+                if (!editor.isDisposed) {
+                    HelixRegexPreviewHighlighter.clear(editor)
+                }
+            }
+        })
+
         var lastQuery: String? = null
+
+        fun updateSubstitutionPreview(query: String) {
+            if (!HelixSettings.instance.vimCompatCommands ||
+                !HelixRegexSubstitutionEngine.isSubstitutionPrefix(query)
+            ) {
+                HelixRegexPreviewHighlighter.clear(editor)
+                statusLabel.text = ""
+                return
+            }
+            val sub = HelixRegexSubstitutionEngine.parse(query, allowIncomplete = true)
+            if (sub == null) {
+                HelixRegexPreviewHighlighter.clear(editor)
+                statusLabel.text = ""
+                return
+            }
+            val preview = HelixRegexSubstitutionEngine.computePreview(editor, sub)
+            HelixRegexPreviewHighlighter.update(editor, preview)
+            statusLabel.text = if (preview.isValidRegex) "${preview.matchCount} match(es)" else "invalid regex"
+        }
 
         fun updateFilter() {
             val query = textField.text.trim().removePrefix(":")
@@ -217,6 +249,7 @@ object HelixCommandPopup {
             if (!listModel.isEmpty) {
                 list.selectedIndex = 0
             }
+            updateSubstitutionPreview(query)
         }
 
         textField.document.addDocumentListener(object : DocumentListener {
@@ -225,7 +258,9 @@ object HelixCommandPopup {
             override fun changedUpdate(e: DocumentEvent?) = updateFilter()
         })
 
-        fun shouldExecuteDirectly(query: String): Boolean = query.contains(' ') || query.startsWith('!')
+        fun shouldExecuteDirectly(query: String): Boolean = query.contains(' ') ||
+            query.startsWith('!') ||
+            (HelixSettings.instance.vimCompatCommands && HelixRegexSubstitutionEngine.isSubstitutionPrefix(query))
 
         fun runChosenCommand() {
             val query = textField.text.trim().removePrefix(":")
