@@ -25,7 +25,10 @@ data class HelixKeyStroke(
             return false
         }
         if (keyChar != null && other.keyChar != null) {
-            return matchesKeyChar(other)
+            if (matchesKeyChar(other)) {
+                return true
+            }
+            return isAltLetterFallbackMatch(other)
         }
         if (!hasSameModifiers(other)) {
             return false
@@ -38,6 +41,26 @@ data class HelixKeyStroke(
 
     private fun hasSameBaseModifiers(other: HelixKeyStroke): Boolean =
         isCtrl == other.isCtrl && isAlt == other.isAlt && isMeta == other.isMeta
+
+    private fun isAltLetterFallbackMatch(other: HelixKeyStroke): Boolean {
+        val c1 = keyChar ?: return false
+        val c2 = other.keyChar ?: return false
+        if (!isPureAltLetterMatch(other)) return false
+        val c1Ascii = c1.isAsciiLetter()
+        val c2Ascii = c2.isAsciiLetter()
+        if (c1Ascii == c2Ascii) return false
+        val shift1 = isShift || (c1Ascii && c1.isUpperCase())
+        val shift2 = other.isShift || (c2Ascii && c2.isUpperCase())
+        return shift1 == shift2
+    }
+
+    private fun isPureAltLetterMatch(other: HelixKeyStroke): Boolean {
+        val isPureAlt = isAlt && !isCtrl && !isMeta
+        val isMatchingLetter = keyCode in KeyEvent.VK_A..KeyEvent.VK_Z && keyCode == other.keyCode
+        return isPureAlt && isMatchingLetter
+    }
+
+    private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
 
     private fun matchesKeyChar(other: HelixKeyStroke): Boolean {
         val c1 = keyChar ?: return false
