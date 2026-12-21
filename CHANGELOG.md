@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-21
+
+### Fixed
+
+- **Custom `Alt`, `Alt+Shift`, and Navigation Keymap Overrides**:
+  - Fixed custom `[keys.normal]`, `[keys.select]`, and `[keys.insert]` bindings in `intellij.toml` for `Alt` / `Alt+Shift` chords (such as `A-S-down` and `A-S-up`), arrow keys, `Home`/`End`, and `PageUp`/`PageDown` being bypassed in favor of hardcoded defaults or falling through to IntelliJ shortcuts.
+  - Fixed custom `Alt+letter` bindings on macOS when Option remaps the typed character (for example, `Alt+o` producing `ø`).
+
 ## [0.13.0] - 2026-12-18
 
 ### Added
