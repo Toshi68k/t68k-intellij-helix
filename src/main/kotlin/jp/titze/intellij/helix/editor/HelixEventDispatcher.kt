@@ -130,7 +130,9 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         if (HelixPromptBar.isPromptActive(editor)) {
             if (isPromptCancelKey(e)) {
                 return HelixReadAction.runWriteIntent {
-                    HelixPromptBar.cancelActivePrompt(editor)
+                    if (!HelixPromptBar.cancelRegisterPrompt(editor)) {
+                        HelixPromptBar.cancelActivePrompt(editor)
+                    }
                     e.consume()
                     true
                 }

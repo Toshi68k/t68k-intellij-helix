@@ -112,6 +112,11 @@ enum class HelixDiagnosticsPickerMode(val displayName: String) {
     IDE_ERROR_DESCRIPTION("IDE Error Description (Legacy: delegates Space+d to IntelliJ ShowErrorDescription)"),
 }
 
+enum class HelixGlobalSearchPickerMode(val displayName: String) {
+    HELIX_NATIVE("Helix Global Search Picker (Default: live search card with preview, globs, and splits)"),
+    IDE_FIND_IN_PATH("IDE Find in Files (Legacy: delegates Space+/ to IntelliJ FindInPath)"),
+}
+
 class HelixSettingsState {
     var searchUiMode: String = HelixSearchUiMode.STOCK_HELIX.name
     var lineNavigationMode: String = HelixLineNavigationMode.HELIX_STANDARD.name
@@ -119,6 +124,7 @@ class HelixSettingsState {
     var macroRecordingMode: String = HelixMacroRecordingMode.HELIX_NATIVE.name
     var bufferPickerMode: String = HelixBufferPickerMode.HELIX_NATIVE.name
     var diagnosticsPickerMode: String = HelixDiagnosticsPickerMode.HELIX_NATIVE.name
+    var globalSearchPickerMode: String = HelixGlobalSearchPickerMode.HELIX_NATIVE.name
     var lineNumberMode: String = HelixLineNumberMode.IDE_DEFAULT.name
     var scratchSplitMode: String = HelixScratchSplitMode.INTERACTIVE.name
     var jumpListMaxEntries: Int = HelixSettings.DEFAULT_JUMP_LIST_MAX_ENTRIES
@@ -140,6 +146,7 @@ class HelixSettingsState {
     var yankHistoryPersistToDisk: Boolean = false
     var yankHistorySkipSecrets: Boolean = true
     var pasteCycleEnabled: Boolean = true
+    var vimCompatCommands: Boolean = false
     var enableWhichKeyPopups: Boolean = true
     var whichKeyHintMode: String = WhichKeyHintMode.HELIX_COMMAND.name
     var whichKeyColumnLayout: String = WhichKeyColumnLayout.AUTO.name
@@ -248,6 +255,16 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         }
         set(value) {
             myState.diagnosticsPickerMode = value.name
+        }
+
+    var globalSearchPickerMode: HelixGlobalSearchPickerMode
+        get() = try {
+            HelixGlobalSearchPickerMode.valueOf(myState.globalSearchPickerMode)
+        } catch (_: Exception) {
+            HelixGlobalSearchPickerMode.HELIX_NATIVE
+        }
+        set(value) {
+            myState.globalSearchPickerMode = value.name
         }
 
     var scratchSplitMode: HelixScratchSplitMode
@@ -427,6 +444,12 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         get() = myState.pasteCycleEnabled
         set(value) {
             myState.pasteCycleEnabled = value
+        }
+
+    var vimCompatCommands: Boolean
+        get() = myState.vimCompatCommands
+        set(value) {
+            myState.vimCompatCommands = value
         }
 
     var enableWhichKeyPopups: Boolean

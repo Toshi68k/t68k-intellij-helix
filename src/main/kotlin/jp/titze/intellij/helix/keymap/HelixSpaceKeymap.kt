@@ -10,6 +10,7 @@ import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.harpoon.HelixHarpoonService
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
@@ -17,6 +18,7 @@ import jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher
 import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
+import jp.titze.intellij.helix.ui.HelixGlobalSearchPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixUndotreePopup
 import jp.titze.intellij.helix.ui.HelixYankHistoryPopup
@@ -52,10 +54,7 @@ internal object HelixSpaceKeymap {
                 HelixActionDelegate.executeAction("RecentLocations", editor)
             }
 
-            '/' -> {
-                HelixKeyHandler.recordJump(editor)
-                HelixActionDelegate.executeAction("FindInPath", editor)
-            }
+            '/' -> openGlobalSearchPicker(editor)
 
             'j' -> {
                 HelixJumplistPopup.show(editor)
@@ -230,4 +229,14 @@ internal object HelixSpaceKeymap {
         } else {
             HelixActionDelegate.executeAction("ShowErrorDescription", editor)
         }
+
+    private fun openGlobalSearchPicker(editor: Editor): Boolean {
+        HelixKeyHandler.recordJump(editor)
+        return if (HelixSettings.instance.globalSearchPickerMode == HelixGlobalSearchPickerMode.HELIX_NATIVE) {
+            HelixGlobalSearchPopup.show(editor)
+            true
+        } else {
+            HelixActionDelegate.executeAction("FindInPath", editor)
+        }
+    }
 }

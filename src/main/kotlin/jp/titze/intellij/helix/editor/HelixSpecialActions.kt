@@ -23,6 +23,7 @@ import jp.titze.intellij.helix.toolwindow.HelixToolWindowSwitcher
 import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
+import jp.titze.intellij.helix.ui.HelixGlobalSearchPopup
 import jp.titze.intellij.helix.ui.HelixHarpoonPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
@@ -343,6 +344,13 @@ class HelixDiagnosticsPickerAction : HelixEditorAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return
         HelixDiagnosticsPickerPopup.show(editor)
+    }
+}
+
+class HelixGlobalSearchPickerAction : HelixEditorAction() {
+    override fun actionPerformed(e: AnActionEvent) {
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
+        HelixGlobalSearchPopup.show(editor)
     }
 }
 

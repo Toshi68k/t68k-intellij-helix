@@ -49,6 +49,9 @@ class HelixBehaviorPanel {
     internal var helixDiagnosticsPickerRadio: JBRadioButton? = null
     internal var ideErrorDescriptionPickerRadio: JBRadioButton? = null
 
+    internal var helixGlobalSearchPickerRadio: JBRadioButton? = null
+    internal var ideFindInPathPickerRadio: JBRadioButton? = null
+
     private var stockHelixRadio: JBRadioButton? = null
     private var popupRadio: JBRadioButton? = null
     private var promptHistorySpinner: JBIntSpinner? = null
@@ -69,6 +72,8 @@ class HelixBehaviorPanel {
     internal var pasteCycleEnabledCheckBox: JBCheckBox? = null
     internal var clearYankHistoryButton: JButton? = null
     internal var yankHistoryStatusLabel: JBLabel? = null
+
+    internal var vimCompatCommandsCheckBox: JBCheckBox? = null
 
     private val overridesChangeListener: () -> Unit = {
         reset()
@@ -95,6 +100,8 @@ class HelixBehaviorPanel {
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createDiagnosticsPickerGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createGlobalSearchPickerGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createSearchGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createScratchSplitGroup())
@@ -102,6 +109,8 @@ class HelixBehaviorPanel {
         contentBox.add(createJumpListGroup())
         contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
         contentBox.add(createYankHistoryGroup())
+        contentBox.add(Box.createVerticalStrut(JBUI.scale(20)))
+        contentBox.add(createVimCompatGroup())
 
         val wrapper = JPanel(BorderLayout())
         wrapper.add(contentBox, BorderLayout.NORTH)
@@ -272,6 +281,37 @@ class HelixBehaviorPanel {
         optionsPanel.add(ideErrorDesc)
 
         val helpLabel = JBLabel(HelixBundle.message("settings.diagnosticsPicker.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 6))
+        inner.border = JBUI.Borders.emptyLeft(8)
+        inner.add(optionsPanel, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
+    private fun createGlobalSearchPickerGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.globalSearchPicker.title")), BorderLayout.NORTH)
+
+        val radioGroup = ButtonGroup()
+        val helixNative = JBRadioButton(HelixBundle.message("settings.globalSearchPicker.mode.helix"))
+        val ideFindInPath = JBRadioButton(HelixBundle.message("settings.globalSearchPicker.mode.ide"))
+        helixGlobalSearchPickerRadio = helixNative
+        ideFindInPathPickerRadio = ideFindInPath
+        radioGroup.add(helixNative)
+        radioGroup.add(ideFindInPath)
+
+        val optionsPanel = JPanel(GridLayout(2, 1, 0, 6))
+        optionsPanel.border = JBUI.Borders.emptyLeft(12)
+        optionsPanel.add(helixNative)
+        optionsPanel.add(ideFindInPath)
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.globalSearchPicker.help"))
         helpLabel.font = JBUI.Fonts.smallFont()
         helpLabel.foreground = UIUtil.getContextHelpForeground()
         helpLabel.border = JBUI.Borders.empty(8, 12, 0, 0)
@@ -515,6 +555,27 @@ class HelixBehaviorPanel {
         return group
     }
 
+    private fun createVimCompatGroup(): JPanel {
+        val group = JPanel(BorderLayout(0, 10))
+        group.add(TitledSeparator(HelixBundle.message("settings.vimCompat.title")), BorderLayout.NORTH)
+
+        val checkBox = JBCheckBox(HelixBundle.message("settings.vimCompat.enable"))
+        vimCompatCommandsCheckBox = checkBox
+
+        val helpLabel = JBLabel(HelixBundle.message("settings.vimCompat.help"))
+        helpLabel.font = JBUI.Fonts.smallFont()
+        helpLabel.foreground = UIUtil.getContextHelpForeground()
+        helpLabel.border = JBUI.Borders.empty(6, 22, 0, 0)
+
+        val inner = JPanel(BorderLayout(0, 4))
+        inner.border = JBUI.Borders.emptyLeft(12)
+        inner.add(checkBox, BorderLayout.NORTH)
+        inner.add(helpLabel, BorderLayout.CENTER)
+
+        group.add(inner, BorderLayout.CENTER)
+        return group
+    }
+
     private fun getSelectedScratchSplitMode(): HelixScratchSplitMode = if (scratchBufferRadio?.isSelected == true) {
         HelixScratchSplitMode.EMPTY_BUFFER
     } else {
@@ -560,17 +621,26 @@ class HelixBehaviorPanel {
             HelixDiagnosticsPickerMode.HELIX_NATIVE
         }
 
+    private fun getSelectedGlobalSearchPickerMode(): HelixGlobalSearchPickerMode =
+        if (ideFindInPathPickerRadio?.isSelected == true) {
+            HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+        } else {
+            HelixGlobalSearchPickerMode.HELIX_NATIVE
+        }
+
     fun isModified(settings: HelixSettings = HelixSettings.instance): Boolean {
         val lineNavModified = getSelectedLineNavigationMode() != settings.lineNavigationMode
         val escapeModeModified = !HelixEffectiveSettings.isOverridden("escape-mode") &&
             getSelectedEscapeMode() != settings.escapeMode
         val macroModeModified = getSelectedMacroRecordingMode() != settings.macroRecordingMode
         val pickerModesModified = getSelectedBufferPickerMode() != settings.bufferPickerMode ||
-            getSelectedDiagnosticsPickerMode() != settings.diagnosticsPickerMode
+            getSelectedDiagnosticsPickerMode() != settings.diagnosticsPickerMode ||
+            getSelectedGlobalSearchPickerMode() != settings.globalSearchPickerMode
         val searchModified = isSearchModified(settings)
         val scratchOrJumpModified = getSelectedScratchSplitMode() != settings.scratchSplitMode ||
             jumpListSpinner?.number != settings.jumpListMaxEntries
         val yankHistoryModified = isYankHistoryModified(settings)
+        val vimCompatModified = vimCompatCommandsCheckBox?.isSelected != settings.vimCompatCommands
         return listOf(
             lineNavModified,
             escapeModeModified,
@@ -579,6 +649,7 @@ class HelixBehaviorPanel {
             searchModified,
             scratchOrJumpModified,
             yankHistoryModified,
+            vimCompatModified,
         ).any { it }
     }
 
@@ -609,6 +680,7 @@ class HelixBehaviorPanel {
         settings.macroRecordingMode = getSelectedMacroRecordingMode()
         settings.bufferPickerMode = getSelectedBufferPickerMode()
         settings.diagnosticsPickerMode = getSelectedDiagnosticsPickerMode()
+        settings.globalSearchPickerMode = getSelectedGlobalSearchPickerMode()
         settings.searchUiMode = getSelectedSearchUiMode()
         promptHistorySpinner?.let {
             settings.promptHistoryMaxEntries = it.number
@@ -627,6 +699,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.let { settings.yankHistorySkipSecrets = it.isSelected }
         yankHistoryPersistToDiskCheckBox?.let { settings.yankHistoryPersistToDisk = it.isSelected }
         pasteCycleEnabledCheckBox?.let { settings.pasteCycleEnabled = it.isSelected }
+        vimCompatCommandsCheckBox?.let { settings.vimCompatCommands = it.isSelected }
         HelixYankHistoryService.instanceOrNull()?.apply {
             if (settings.yankHistorySkipSecrets) {
                 purgeSkippedEntries()
@@ -664,6 +737,11 @@ class HelixBehaviorPanel {
         ideErrorDescriptionPickerRadio?.isSelected =
             (settings.diagnosticsPickerMode == HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION)
 
+        helixGlobalSearchPickerRadio?.isSelected =
+            (settings.globalSearchPickerMode == HelixGlobalSearchPickerMode.HELIX_NATIVE)
+        ideFindInPathPickerRadio?.isSelected =
+            (settings.globalSearchPickerMode == HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH)
+
         stockHelixRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.STOCK_HELIX)
         popupRadio?.isSelected = (settings.searchUiMode == HelixSearchUiMode.POPUP)
         promptHistorySpinner?.value = settings.promptHistoryMaxEntries
@@ -684,6 +762,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.isSelected = settings.yankHistorySkipSecrets
         yankHistoryPersistToDiskCheckBox?.isSelected = settings.yankHistoryPersistToDisk
         pasteCycleEnabledCheckBox?.isSelected = settings.pasteCycleEnabled
+        vimCompatCommandsCheckBox?.isSelected = settings.vimCompatCommands
         updateYankHistoryStatus()
     }
 
@@ -710,6 +789,8 @@ class HelixBehaviorPanel {
         ideRecentFilesPickerRadio = null
         helixDiagnosticsPickerRadio = null
         ideErrorDescriptionPickerRadio = null
+        helixGlobalSearchPickerRadio = null
+        ideFindInPathPickerRadio = null
         stockHelixRadio = null
         popupRadio = null
         promptHistorySpinner = null
@@ -727,6 +808,7 @@ class HelixBehaviorPanel {
         pasteCycleEnabledCheckBox = null
         clearYankHistoryButton = null
         yankHistoryStatusLabel = null
+        vimCompatCommandsCheckBox = null
         HelixEffectiveSettings.removeChangeListener(overridesChangeListener)
     }
 }

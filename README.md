@@ -46,7 +46,7 @@ combining the authentic Helix selection-first workflow with native IntelliJ IDEA
       yanking selections.
 - **Command Palette (`:`)**: Lightweight command prompt supporting standard Helix buffer commands (`:w`, `:q`,
   `:wq`, `:wa`, `:qa`, `:vsp`, `:sp`, `:format`, `:increment`, `:decrement`, `:toggle-helix`, `:config-open`,
-  `:config-reload`, `:set-option`).
+  `:config-reload`, `:set-option`) and `Ctrl+r <reg>` register insertion.
 - **Configurable Keymaps & Editor Options (`intellij.toml` / `config.toml`)**: Authentic Helix key rebinding and
   `[editor]` configuration via `~/.config/helix/intellij.toml` (or fallback `~/.config/helix/config.toml` / custom path).
   Dedicated `intellij.toml` protects your CLI Helix setup while supporting direct IntelliJ actions (`:action <ActionId>`),
@@ -376,6 +376,10 @@ Helix Keymap provides a full modal register subsystem with authentic multi-caret
 - **Live Register Preview in Which-Key**: Pressing `"` in Normal/Select mode or `Ctrl+r` in Insert mode pops up
   a live Which-Key overlay showing real-time snippets (`[L]`, `[N sel]`, single-line flattened text up to 36 chars)
   for all populated registers, eliminating guesswork before striking a key.
+- **Prompt & Command-Palette Register Insertion (`Ctrl+r <reg>`)**: Inside any inline prompt (`/`, `?`, `s`, `S`,
+  `Alt+k`, `Alt+K`, `|`, `!`, `Alt+|`, `$`) or the `:` Command Palette, press `Ctrl+r` (showing `reg?`) followed by any
+  register key (`"`, `/`, `%`, `0`–`9`, `a`–`z`, `+`, etc.) to insert its single-line-flattened contents at the prompt
+  caret; press <kbd>Esc</kbd> / `Ctrl+c` / `Ctrl+[` to disarm `reg?` without losing your typed input.
 - **Yank History Ring & Post-Paste Cycling (`space + "` / `:yank-history` / `Ctrl+p` & `Ctrl+n`)**:
   Recent yanks are stored in a session history ring across open files (default 50 entries, preserving linewise
   markers, source filenames, and multi-caret piece lists; optional local persistence across IDE restarts can be
@@ -554,7 +558,7 @@ pressed. Code folding is available via `:fold`, `:unfold`, `:fold-all`, and `:un
 | `space + F`               | `file_picker_in_current_directory`         | —                                            | Open fuzzy file picker in current buffer's directory   |
 | `space + b`               | `buffer_picker`                            | `jp.titze.intellij.helix.bufferPicker`       | Open Helix buffer picker (open splits + recent files, `Ctrl+d` close; configurable to `RecentFiles`) |
 | `space + B`               | `recent_locations`                         | `RecentLocations`                            | Open recent visited and edited locations picker        |
-| `space + /`               | `global_search`                            | `FindInPath`                                 | Live project-wide text search (live grep) with preview |
+| `space + /`               | `global_search`                            | `jp.titze.intellij.helix.globalSearchPicker` / `FindInPath` | Helix Global Search Picker (live grep with preview, glob filter, `Ctrl+v`/`Ctrl+s` splits, `Ctrl+g` Find window; opt-out to `FindInPath`) |
 | `space + j`               | `jumplist_picker`                          | —                                            | Open interactive jumplist picker popup                 |
 | `space + U`               | `undotree`                                 | —                                            | Open keyboard undo timeline & inline diff preview (`LocalHistory` + `UndoManager`) |
 | `space + e`               | `file_explorer`                            | `ActivateProjectToolWindow`                  | Open / toggle project file explorer tool window        |
@@ -775,8 +779,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:earlier [time|count]` / `:undo-earlier [time|count]` &rarr; Move backward in history (`Alt+u`, or e.g. `:earlier 5m`, `:earlier 3`)
 - `:later [time|count]` / `:redo-later [time|count]` &rarr; Move forward in history (`Alt+U`, or e.g. `:later 5m`, `:later 3`)
 - `:undotree` / `:undo-tree` / `:undo-timeline` &rarr; Open keyboard undo timeline & inline diff preview (`space + U`)
-- `:reload` / `:e!` &rarr; Reload file from disk (`SynchronizeCurrentFile`)
-- `:reload-all` / `:rla` &rarr; Synchronize / reload all buffers from disk
+- `:reload` / `:rl` &rarr; Discard unsaved changes and reload current buffer from disk
+- `:reload-all` / `:rla` &rarr; Discard unsaved changes and reload all open buffers from disk
 - `:write-quit-all` / `:wqa` / `:xa` (and `!` aliases `:q!`, `:qa!`, `:wq!`, `:wqa!`) &rarr; Save all modified files and close all tabs
 - `:character-info` / `:char` &rarr; Show Unicode codepoint and UTF-8 bytes for the character at the caret
 - `:open` / `:edit` / `:e [file]` / `:file-picker` &rarr; Open fuzzy file picker (`GotoFile`) or open file by path
@@ -796,7 +800,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
 - `:scratchpad-project` / `:scratchpad-vsplit` / `:scratchpad-hsplit` &rarr; Open or toggle the project scratchpad or open the global scratchpad in a vertical/horizontal split
 - `:scratchpad-append` / `:scratchpad-project-append` &rarr; Append active selections (or current line) as a language-fenced Markdown code block to the global or project scratchpad without leaving your current tab
 - `:reopen-closed-tab` / `:reopen` &rarr; Reopen last closed editor tab (`ReopenClosedTab`)
-- `:find` &rarr; Find in project files (`FindInPath`)
+- `:grep` / `:global-search` / `:rg` &rarr; Open Helix Global Search Picker (live project-wide grep with preview, globs, splits, and `Ctrl+g` Find window export)
+- `:find` &rarr; Find in project files (Helix Global Search Picker or legacy `FindInPath`)
 - `:commit-undo-checkpoint` / `:checkpoint` &rarr; Commit undo checkpoint to break typing history
 - `:toggle-helix` &rarr; Toggle Helix modal editing globally on or off
 - `:set-option <key> <value>` / `:set <key> <value>` (or `:set <key>=<value>`) &rarr; Set runtime or editor option
@@ -824,6 +829,8 @@ its parameters while keeping syntax hints visible, <kbd>Enter</kbd> to execute):
   (also `:set-option buffer-picker helix|ide` or `:set-buffer-picker-helix` / `:set-buffer-picker-ide`)
 - `:toggle-diagnostics-picker` / `:diagnostics-picker-mode` &rarr; Toggle `space + d` between Helix File Diagnostics Picker and legacy `ShowErrorDescription`
   (also `:set-option diagnostics-picker helix|ide` or `:set-diagnostics-picker-helix` / `:set-diagnostics-picker-ide`)
+- `:toggle-global-search-picker` / `:search-picker-mode` &rarr; Toggle `space + /` between Helix Global Search Picker and legacy `FindInPath`
+  (also `:set-global-search-picker-helix` / `:set-global-search-picker-ide`)
 - `:jumps` &rarr; Open interactive jumplist picker
 - `:reg` / `:registers` &rarr; Open interactive registers picker popup
 - `:yank-history` / `:yh` / `:yanks` &rarr; Open yank history ring picker with multi-line & multi-caret preview (`space + "`)

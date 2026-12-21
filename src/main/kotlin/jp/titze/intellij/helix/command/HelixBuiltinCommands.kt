@@ -18,11 +18,13 @@ import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixStateManager
 import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
+import jp.titze.intellij.helix.ui.HelixGlobalSearchPopup
 import jp.titze.intellij.helix.ui.HelixJumplistPopup
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
@@ -776,8 +778,25 @@ internal object HelixBuiltinCommands {
         ) { editor ->
             HelixDiagnosticsPickerPopup.show(editor)
         },
-        HelixCommandItem("find", emptyList(), "Find in project files (FindInPath)") { editor ->
-            HelixActionDelegate.executeAction("FindInPath", editor)
+        HelixCommandItem(
+            "grep",
+            listOf("global-search", "rg"),
+            "Open Helix global search picker",
+        ) { editor ->
+            HelixKeyHandler.recordJump(editor)
+            HelixGlobalSearchPopup.show(editor)
+        },
+        HelixCommandItem(
+            "find",
+            emptyList(),
+            "Find in project files (Global Search Picker or FindInPath)",
+        ) { editor ->
+            HelixKeyHandler.recordJump(editor)
+            if (HelixSettings.instance.globalSearchPickerMode == HelixGlobalSearchPickerMode.HELIX_NATIVE) {
+                HelixGlobalSearchPopup.show(editor)
+            } else {
+                HelixActionDelegate.executeAction("FindInPath", editor)
+            }
         },
         HelixCommandItem("buffer-close", listOf("bc", "bclose"), "Close active editor tab") { editor ->
             HelixActionDelegate.executeAction("CloseContent", editor)

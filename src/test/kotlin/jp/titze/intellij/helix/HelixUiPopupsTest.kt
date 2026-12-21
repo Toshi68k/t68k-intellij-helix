@@ -3,6 +3,7 @@
 
 package jp.titze.intellij.helix
 
+import com.intellij.ide.KeyboardAwareFocusOwner
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.ui.CollectionListModel
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -18,6 +19,7 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretUtils
+import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.action.HelixVisualToggleActions
 import jp.titze.intellij.helix.command.HelixCommandPopup
 import jp.titze.intellij.helix.command.HelixCommands
@@ -31,12 +33,19 @@ import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixSpaceKeymap
 import jp.titze.intellij.helix.keymap.HelixWindowKeymap
 import jp.titze.intellij.helix.motion.HelixMotionHistory
+import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.register.HelixYankSourceKind
+import jp.titze.intellij.helix.search.GlobalSearchBatch
+import jp.titze.intellij.helix.search.GlobalSearchMatch
+import jp.titze.intellij.helix.search.GlobalSearchOptions
+import jp.titze.intellij.helix.search.HelixProjectSearchService
+import jp.titze.intellij.helix.search.SearchCaseMode
 import jp.titze.intellij.helix.settings.HelixBufferPickerMode
 import jp.titze.intellij.helix.settings.HelixDiagnosticsPickerMode
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.settings.HelixGlobalSearchPickerMode
 import jp.titze.intellij.helix.settings.HelixLineNavigationMode
 import jp.titze.intellij.helix.settings.HelixLineNumberMode
 import jp.titze.intellij.helix.settings.HelixScratchSplitMode
@@ -50,9 +59,11 @@ import jp.titze.intellij.helix.ui.FileDiagnosticItem
 import jp.titze.intellij.helix.ui.HelixBufferPickerPopup
 import jp.titze.intellij.helix.ui.HelixDiagnosticsPickerPopup
 import jp.titze.intellij.helix.ui.HelixDirectoryFilePickerPopup
+import jp.titze.intellij.helix.ui.HelixGlobalSearchPopup
 import jp.titze.intellij.helix.ui.HelixListUI
 import jp.titze.intellij.helix.ui.HelixMacrosPopup
 import jp.titze.intellij.helix.ui.HelixPromptBar
+import jp.titze.intellij.helix.ui.HelixPromptRegisterHelper
 import jp.titze.intellij.helix.ui.HelixPromptType
 import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
 import jp.titze.intellij.helix.ui.HelixRegistersPopup
@@ -78,6 +89,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixKeymapManager.resetToDefaults()
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
         HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
         HelixSettings.instance.yankHistoryIncludeDeletes = false
         HelixSettings.instance.pasteCycleEnabled = true
@@ -86,6 +98,9 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixGlobalSearchPopup.isShowing = false
+        HelixGlobalSearchPopup.fileOpener = null
+        HelixProjectSearchService.resetForTesting()
         HelixYankHistoryPopup.isShowing = false
         HelixSpaceKeymap.lastPickerChar = null
         HelixWhichKeyPopup.hide()
@@ -102,10 +117,14 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixBufferPickerPopup.bufferCloser = null
         HelixDiagnosticsPickerPopup.isShowing = false
         HelixDiagnosticsPickerPopup.diagnosticJumper = null
+        HelixGlobalSearchPopup.isShowing = false
+        HelixGlobalSearchPopup.fileOpener = null
+        HelixProjectSearchService.resetForTesting()
         HelixYankHistoryPopup.isShowing = false
         HelixSpaceKeymap.lastPickerChar = null
         HelixSettings.instance.bufferPickerMode = HelixBufferPickerMode.HELIX_NATIVE
         HelixSettings.instance.diagnosticsPickerMode = HelixDiagnosticsPickerMode.HELIX_NATIVE
+        HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
         HelixSettings.instance.yankHistoryMaxEntries = HelixSettings.DEFAULT_YANK_HISTORY_MAX_ENTRIES
         HelixSettings.instance.yankHistoryIncludeDeletes = false
         HelixSettings.instance.pasteCycleEnabled = true
@@ -958,8 +977,14 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixCommandPopup.executeCommand("b", editor)
             executedActions.last() shouldBe "RecentFiles"
 
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
             HelixCommandPopup.executeCommand("find", editor)
             executedActions.last() shouldBe "FindInPath"
+
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+            HelixCommandPopup.executeCommand("find", editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+            HelixGlobalSearchPopup.isShowing = false
 
             val bufCmd = HelixCommandPopup.COMMANDS.first { it.name == "buffer" }
             bufCmd.matches("b").shouldBeTrue()
@@ -2104,17 +2129,19 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         myFixture.configureByText("test.txt", "sample")
         val editor = myFixture.editor
         val executedActions = mutableListOf<String>()
+        val prevVimCompat = HelixSettings.instance.vimCompatCommands
         HelixActionDelegate.actionExecutor = { id, _ ->
             executedActions.add(id)
             true
         }
 
         try {
-            // :reset-diff-change and aliases
+            // :reset-diff-change and aliases (diffget/diffg require opt-in Vim compat)
             executedActions.clear()
             HelixCommands.execute("reset-diff-change", editor)
             executedActions shouldBe listOf("Vcs.RollbackChangedLines")
 
+            HelixSettings.instance.vimCompatCommands = true
             executedActions.clear()
             HelixCommands.execute("diffget", editor)
             executedActions shouldBe listOf("Vcs.RollbackChangedLines")
@@ -2122,6 +2149,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             executedActions.clear()
             HelixCommands.execute("diffg", editor)
             executedActions shouldBe listOf("Vcs.RollbackChangedLines")
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
 
             // :reflow and aliases
             executedActions.clear()
@@ -2142,6 +2170,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixSpaceKeymap.handle('E', editor).shouldBeTrue()
             executedActions shouldBe listOf("SelectInProjectView")
         } finally {
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
             HelixActionDelegate.actionExecutor = null
         }
     }
@@ -2169,11 +2198,13 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         myFixture.configureByText("test.txt", "sample text")
         val editor = myFixture.editor
         val executedActions = mutableListOf<String>()
+        val prevVimCompat = HelixSettings.instance.vimCompatCommands
         HelixActionDelegate.actionExecutor = { id, _ ->
             executedActions.add(id)
             true
         }
         try {
+            HelixSettings.instance.vimCompatCommands = true
             executedActions.clear()
             HelixCommands.execute("update", editor)
             executedActions shouldBe listOf("SaveAll")
@@ -2190,6 +2221,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             HelixCommands.execute("xit", editor)
             executedActions shouldBe listOf("SaveAll", "CloseContent")
         } finally {
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
             HelixActionDelegate.actionExecutor = null
         }
     }
@@ -3425,6 +3457,80 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         textField.focusTraversalKeysEnabled.shouldBeFalse()
     }
 
+    fun testCommandPopupCtrlRInsertsRegistersAndSkipsIdeDispatcher() {
+        myFixture.configureByText("CommandTarget.kt", "content")
+        val editor = myFixture.editor
+        val prevSearch = HelixSearchActions.lastSearchPattern
+        HelixRegisterManager.clear()
+        HelixSearchActions.lastSearchPattern = "searchTerm"
+        HelixRegisterManager.set('"', HelixRegisterEntry("first\nsecond\n"))
+
+        try {
+            val helper = HelixPromptRegisterHelper()
+            val textField = HelixCommandPopup.createCommandInputField(helper)
+            val statusLabel = HelixCommandPopup.createCommandStatusLabel()
+            helper.attach(textField, statusLabel, { editor }) { statusLabel.text = "" }
+
+            val aware = textField as KeyboardAwareFocusOwner
+            val ctrlR = KeyEvent(
+                textField,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_R,
+                '\u0012',
+            )
+            aware.skipKeyEventDispatcher(ctrlR).shouldBeTrue()
+
+            textField.keyListeners.forEach { it.keyPressed(ctrlR) }
+            helper.isPending.shouldBeTrue()
+            statusLabel.text shouldBe "reg?"
+
+            val slashTyped = KeyEvent(
+                textField,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_UNDEFINED,
+                '/',
+            )
+            textField.keyListeners.forEach { it.keyTyped(slashTyped) }
+            helper.isPending.shouldBeFalse()
+            statusLabel.text shouldBe ""
+            textField.text shouldBe "searchTerm"
+
+            textField.text = "open "
+            textField.caretPosition = textField.text.length
+            textField.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val pctTyped = KeyEvent(
+                textField,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
+                '%',
+            )
+            textField.keyListeners.forEach { it.keyTyped(pctTyped) }
+            textField.text shouldBe "open CommandTarget.kt"
+
+            textField.text = ""
+            textField.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val quoteTyped = KeyEvent(
+                textField,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
+                '"',
+            )
+            textField.keyListeners.forEach { it.keyTyped(quoteTyped) }
+            textField.text shouldBe "first second"
+        } finally {
+            HelixSearchActions.lastSearchPattern = prevSearch
+            HelixRegisterManager.clear()
+        }
+    }
+
     fun testCommandPopupTabCompletionEntersParameterMode() {
         val dropEvery = HelixCommands.COMMANDS.first { it.name == "drop-every" }
 
@@ -4397,7 +4503,7 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         HelixCommands.execute("rsort", sortEditor)
         sortEditor.document.text shouldBe "cherry\nbanana\napple"
 
-        // :wqa, :q!, :qa!, :rla delegate to expected IDE actions
+        // :wqa, :q!, :qa! delegate to expected IDE actions
         val executed = mutableListOf<String>()
         HelixActionDelegate.actionExecutor = { actionId, _ ->
             executed.add(actionId)
@@ -4406,12 +4512,300 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         try {
             HelixCommands.execute("q!", sortEditor)
             HelixCommands.execute("qa!", sortEditor)
-            HelixCommands.execute("rla", sortEditor)
             HelixCommands.execute("wqa", sortEditor)
             com.intellij.util.ui.UIUtil.dispatchAllInvocationEvents()
-            executed shouldBe listOf("CloseContent", "CloseAllEditors", "Synchronize", "SaveAll", "CloseAllEditors")
+            executed shouldBe listOf("CloseContent", "CloseAllEditors", "SaveAll", "CloseAllEditors")
         } finally {
             HelixActionDelegate.actionExecutor = null
         }
+    }
+
+    fun testReloadAndReloadAllFollowHelix() {
+        val docManager = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+        val tempDir = java.nio.file.Files.createTempDirectory("helix_reload_test_").toRealPath().toFile()
+        com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess.allowRootAccess(testRootDisposable, tempDir.canonicalPath)
+        val ioFile1 = java.io.File(tempDir, "reload_one.txt")
+        val ioFile2 = java.io.File(tempDir, "reload_two.txt")
+        try {
+            ioFile1.writeText("disk-one")
+            ioFile2.writeText("disk-two")
+            val lfs = com.intellij.openapi.vfs.LocalFileSystem.getInstance()
+            val file1 = lfs.refreshAndFindFileByIoFile(ioFile1)!!
+            val file2 = lfs.refreshAndFindFileByIoFile(ioFile2)!!
+
+            myFixture.openFileInEditor(file1)
+            val editor1 = myFixture.editor
+            myFixture.openFileInEditor(file2)
+            val editor2 = myFixture.editor
+            val doc1 = editor1.document
+            val doc2 = editor2.document
+
+            // Strict Helix: :e! and :reload! are not registered
+            val allNamesAndAliases = HelixCommands.COMMANDS.flatMap { listOf(it.name) + it.aliases }.toSet()
+            allNamesAndAliases.contains("rl") shouldBe true
+            allNamesAndAliases.contains("rla") shouldBe true
+            allNamesAndAliases.contains("e!") shouldBe false
+            allNamesAndAliases.contains("reload!") shouldBe false
+
+            // :reload discards unsaved edits on current buffer
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc2.setText("unsaved-two")
+            }
+            docManager.isDocumentUnsaved(doc2) shouldBe true
+            HelixCommands.execute("reload", editor2)
+            doc2.text shouldBe "disk-two"
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+
+            // :rl picks up external disk modification even when buffer has unsaved edits
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc2.setText("unsaved-two-again")
+            }
+            ioFile2.writeText("external-two")
+            HelixCommands.execute("rl", editor2)
+            doc2.text shouldBe "external-two"
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+
+            // :reload-all and :rla discard unsaved changes across all open buffers
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc1.setText("unsaved-one")
+                doc2.setText("unsaved-two-third")
+            }
+            ioFile1.writeText("external-one")
+            HelixCommands.execute("reload-all", editor2)
+            doc1.text shouldBe "external-one"
+            doc2.text shouldBe "external-two"
+            docManager.isDocumentUnsaved(doc1) shouldBe false
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
+                doc1.setText("dirty-one")
+                doc2.setText("dirty-two")
+            }
+            HelixCommands.execute("rla", editor2)
+            doc1.text shouldBe "external-one"
+            doc2.text shouldBe "external-two"
+            docManager.isDocumentUnsaved(doc1) shouldBe false
+            docManager.isDocumentUnsaved(doc2) shouldBe false
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    fun testVimCompatCommandGating() {
+        myFixture.configureByText("vim_compat.txt", "hello\n")
+        val editor = myFixture.editor
+        val executed = mutableListOf<String>()
+        val prevVimCompat = HelixSettings.instance.vimCompatCommands
+        HelixActionDelegate.actionExecutor = { id, _ ->
+            executed.add(id)
+            true
+        }
+        try {
+            HelixSettings.instance.vimCompatCommands = false
+
+            // Vim-only aliases are ignored when disabled
+            for (cmd in listOf("u", "update", "only", "clo", "wmaximize", "diffget", "diffg")) {
+                HelixCommands.execute(cmd, editor)
+            }
+            executed shouldBe emptyList()
+
+            // Standard Helix commands stay active
+            HelixCommands.execute("w", editor)
+            HelixCommands.execute("unsplit", editor)
+            HelixCommands.execute("close-split", editor)
+            HelixCommands.execute("reset-diff-change", editor)
+            executed shouldBe listOf("SaveAll", "UnsplitAll", "Unsplit", "Vcs.RollbackChangedLines")
+
+            // Toggle option enables Vim-only aliases
+            executed.clear()
+            HelixCommands.execute("toggle-option vim-compat-commands", editor)
+            HelixSettings.instance.vimCompatCommands.shouldBeTrue()
+
+            HelixCommands.execute("u", editor)
+            HelixCommands.execute("only", editor)
+            HelixCommands.execute("clo", editor)
+            HelixCommands.execute("wmaximize", editor)
+            HelixCommands.execute("diffget", editor)
+            executed shouldBe listOf(
+                "SaveAll",
+                "UnsplitAll",
+                "Unsplit",
+                "MaximizeEditorInSplit",
+                "Vcs.RollbackChangedLines",
+            )
+
+            HelixCommands.execute("set-option vim-compat-commands=false", editor)
+            HelixSettings.instance.vimCompatCommands.shouldBeFalse()
+        } finally {
+            HelixActionDelegate.actionExecutor = null
+            HelixSettings.instance.vimCompatCommands = prevVimCompat
+        }
+    }
+
+    fun testGlobalSearchPickerRoutingReplayAndToggleCommands() {
+        myFixture.configureByText("SearchSample.kt", "alpha\nbeta\nGamma\ndelta\n")
+        val editor = myFixture.editor
+        val executedActions = mutableListOf<String>()
+        val prevExecutor = HelixActionDelegate.actionExecutor
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executedActions.add(actionId)
+            true
+        }
+        try {
+            // Default HELIX_NATIVE: Space + / opens HelixGlobalSearchPopup and tracks lastPickerChar
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+            val spaceItem = HelixWhichKeyMenus.spaceItems.first { it.key == "/" }
+            spaceItem.intelliJAction shouldBe "jp.titze.intellij.helix.globalSearchPicker"
+
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('/', editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+            HelixSpaceKeymap.lastPickerChar shouldBe '/'
+            executedActions.isEmpty().shouldBeTrue()
+
+            // Space + ' replays Space + /
+            HelixGlobalSearchPopup.isShowing = false
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('\'', editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+
+            // :grep opens HelixGlobalSearchPopup directly
+            HelixGlobalSearchPopup.isShowing = false
+            HelixCommands.execute("grep", editor)
+            HelixGlobalSearchPopup.isShowing.shouldBeTrue()
+
+            // Toggle commands switch to legacy FindInPath and back
+            HelixGlobalSearchPopup.isShowing = false
+            HelixCommands.execute("toggle-global-search-picker", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            HelixWhichKeyMenus.spaceItems.first { it.key == "/" }.intelliJAction shouldBe "FindInPath"
+
+            HelixKeyHandler.handleKey(' ', editor)
+            HelixKeyHandler.handleKey('/', editor)
+            executedActions.last() shouldBe "FindInPath"
+            HelixGlobalSearchPopup.isShowing.shouldBeFalse()
+
+            HelixCommands.execute("set-global-search-picker-helix", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+            HelixCommands.execute("set-global-search-picker-ide", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            HelixCommands.execute("toggle-global-search-picker", editor)
+            HelixSettings.instance.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.HELIX_NATIVE
+        } finally {
+            HelixGlobalSearchPopup.isShowing = false
+            HelixActionDelegate.actionExecutor = prevExecutor
+        }
+    }
+
+    fun testProjectSearchServiceFilteringSmartCaseAndContextSnippet() {
+        val file = myFixture.configureByText(
+            "Sample.kt",
+            "line1\nline2\nline3\ntargetMatch here\nline5\nline6\nline7\n",
+        ).virtualFile
+
+        // Smart case resolution
+        GlobalSearchOptions(query = "hello", caseMode = SearchCaseMode.SMART).resolveCaseSensitive().shouldBeFalse()
+        GlobalSearchOptions(query = "Hello", caseMode = SearchCaseMode.SMART).resolveCaseSensitive().shouldBeTrue()
+        GlobalSearchOptions(query = "hello", caseMode = SearchCaseMode.SENSITIVE).resolveCaseSensitive().shouldBeTrue()
+        GlobalSearchOptions(query = "Hello", caseMode = SearchCaseMode.INSENSITIVE)
+            .resolveCaseSensitive().shouldBeFalse()
+
+        // File glob and path prefix parsing
+        val parsed = HelixProjectSearchService.parseFileFilter("*.kt, !*Test.kt, src/main/")
+        parsed.fileMasks shouldBe "*.kt,!*Test.kt"
+        parsed.pathPrefixes shouldBe listOf("src/main/")
+
+        HelixProjectSearchService.matchesPathFilter("src/main/Foo.kt", parsed.pathPrefixes).shouldBeTrue()
+        HelixProjectSearchService.matchesPathFilter("src/test/FooTest.kt", parsed.pathPrefixes).shouldBeFalse()
+        HelixProjectSearchService.matchesPathFilter("src/main/gen/Foo.kt", listOf("!gen/")).shouldBeFalse()
+
+        // Context snippet extraction
+        val snippet = HelixProjectSearchService.loadContextSnippet(file, lineNumber = 4, contextRadius = 2)
+        snippet.startLine shouldBe 2
+        snippet.matchLineIndex shouldBe 2
+        snippet.lines shouldBe listOf("line2", "line3", "targetMatch here", "line5", "line6")
+
+        // Search runner hook validates invalid regex error path and batch forwarding
+        var capturedBatch: GlobalSearchBatch? = null
+        HelixProjectSearchService.startSearch(
+            project,
+            GlobalSearchOptions(query = "[unclosed", isRegex = true),
+        ) { batch -> capturedBatch = batch }
+        capturedBatch.shouldNotBeNull()
+        capturedBatch?.errorMessage.shouldNotBeNull()
+        capturedBatch?.isDone shouldBe true
+
+        val dummyMatch = GlobalSearchMatch(
+            file = file,
+            fileName = file.name,
+            relativePath = "Sample.kt",
+            lineNumber = 4,
+            column = 1,
+            matchStartInLine = 0,
+            matchEndInLine = 11,
+            lineText = "targetMatch here",
+        )
+        HelixProjectSearchService.searchRunner = { _, _, gen, onBatch ->
+            onBatch(GlobalSearchBatch(gen, listOf(dummyMatch), isTruncated = false, isDone = true))
+        }
+        HelixProjectSearchService.startSearch(project, GlobalSearchOptions(query = "targetMatch")) { batch ->
+            capturedBatch = batch
+        }
+        capturedBatch?.matches shouldBe listOf(dummyMatch)
+    }
+
+    fun testGlobalSearchPopupCtrlRRegisterInsertion() {
+        myFixture.configureByText("RegSearch.kt", "hello world\n")
+        val editor = myFixture.editor
+        HelixRegisterManager.set('a', HelixRegisterEntry("needle\nvalue"))
+
+        val helper = HelixPromptRegisterHelper()
+        val field = HelixGlobalSearchPopup.createRegisterAwareField("", helper)
+        val statusLabel = com.intellij.ui.components.JBLabel("")
+        var restored = 0
+        helper.attach(field, statusLabel, { editor }) { restored++ }
+
+        val ctrlR = KeyEvent(
+            field,
+            KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            InputEvent.CTRL_DOWN_MASK,
+            KeyEvent.VK_R,
+            '\u0012',
+        )
+        (field as KeyboardAwareFocusOwner).skipKeyEventDispatcher(ctrlR).shouldBeTrue()
+        field.keyListeners.forEach { it.keyPressed(ctrlR) }
+        helper.isPending.shouldBeTrue()
+        statusLabel.text shouldBe HelixBundle.message("prompt.register.pending")
+
+        val regKeyTyped = KeyEvent(
+            field,
+            KeyEvent.KEY_TYPED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_UNDEFINED,
+            'a',
+        )
+        field.keyListeners.forEach { it.keyTyped(regKeyTyped) }
+        helper.isPending.shouldBeFalse()
+        field.text shouldBe "needle value"
+        restored shouldBe 1
+
+        // Esc while armed only disarms reg?
+        field.keyListeners.forEach { it.keyPressed(ctrlR) }
+        helper.isPending.shouldBeTrue()
+        val escEvent = KeyEvent(
+            field,
+            KeyEvent.KEY_PRESSED,
+            System.currentTimeMillis(),
+            0,
+            KeyEvent.VK_ESCAPE,
+            KeyEvent.CHAR_UNDEFINED,
+        )
+        field.keyListeners.forEach { it.keyPressed(escEvent) }
+        helper.isPending.shouldBeFalse()
+        escEvent.isConsumed.shouldBeTrue()
+        field.text shouldBe "needle value"
+        restored shouldBe 2
     }
 }

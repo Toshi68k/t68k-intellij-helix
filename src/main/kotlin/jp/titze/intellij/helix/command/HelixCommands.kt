@@ -11,6 +11,7 @@ import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixFileOperations
 import jp.titze.intellij.helix.action.HelixReflowActions
+import jp.titze.intellij.helix.action.HelixRegexSubstitutionEngine
 import jp.titze.intellij.helix.action.HelixScratchpadActions
 import jp.titze.intellij.helix.action.HelixShellActions
 import jp.titze.intellij.helix.action.HelixSplitActions
@@ -127,29 +128,38 @@ data class HelixCommandItem(
 
 object HelixCommands {
 
+    private val VIM_COMPAT_COMMANDS =
+        setOf("u", "update", "xit", "exit", "only", "clo", "wmaximize", "diffget", "diffg")
+
     val COMMANDS = HelixBuiltinCommands.LIST
 
     fun filterCommands(query: String): List<HelixCommandItem> {
+        val visibleCommands = if (HelixSettings.instance.vimCompatCommands) {
+            COMMANDS
+        } else {
+            COMMANDS.filterNot { it.name.lowercase() in VIM_COMPAT_COMMANDS }
+        }
         val q = query.trim().removePrefix(":")
-        if (q.isEmpty()) return COMMANDS
+        if (q.isEmpty()) return visibleCommands
         val qLower = q.lowercase()
-        val fullMatches = filterCommandsNormalized(qLower)
+        val fullMatches = filterCommandsNormalized(visibleCommands, qLower)
         if (fullMatches.isNotEmpty() || !qLower.contains(' ')) {
             return fullMatches
         }
         val baseToken = qLower.substringBefore(' ')
-        if (baseToken.isEmpty()) return COMMANDS
-        return filterCommandsNormalized(baseToken)
+        if (baseToken.isEmpty()) return visibleCommands
+        return filterCommandsNormalized(visibleCommands, baseToken)
     }
 
-    private fun filterCommandsNormalized(qLower: String): List<HelixCommandItem> = COMMANDS
-        .mapNotNull { cmd ->
-            if (!cmd.matchesNormalized(qLower)) return@mapNotNull null
-            val score = cmd.matchScoreNormalized(qLower)
-            if (score != Int.MAX_VALUE) cmd to score else null
-        }
-        .sortedBy { it.second }
-        .map { it.first }
+    private fun filterCommandsNormalized(commands: List<HelixCommandItem>, qLower: String): List<HelixCommandItem> =
+        commands
+            .mapNotNull { cmd ->
+                if (!cmd.matchesNormalized(qLower)) return@mapNotNull null
+                val score = cmd.matchScoreNormalized(qLower)
+                if (score != Int.MAX_VALUE) cmd to score else null
+            }
+            .sortedBy { it.second }
+            .map { it.first }
 
     fun execute(cmd: String, editor: Editor) {
         val cleanCmd = cmd.trim().removePrefix(":")
@@ -157,6 +167,10 @@ object HelixCommands {
         val parts = cleanCmd.split(Regex("\\s+"), limit = 2)
         val baseCmd = parts[0].lowercase()
         val arg = if (parts.size > 1) parts[1].trim() else ""
+
+        if (!HelixSettings.instance.vimCompatCommands && baseCmd in VIM_COMPAT_COMMANDS) {
+            return
+        }
 
         if (executeSpecialCommand(cleanCmd, baseCmd, arg, editor)) {
             return
@@ -184,7 +198,7 @@ object HelixCommands {
             return
         }
 
-        // Fallbacks for standard vim/helix commands
+        // Fallbacks for standard Helix commands (and opt-in Vim compatibility aliases)
         executeFallbackCommand(cleanCmd, editor)
     }
 
@@ -342,6 +356,7 @@ object HelixCommands {
         if (executeVcsCommand(cleanCmd, editor)) return
         if (executeRefactorFallbackCommand(cleanCmd, editor)) return
         if (executeLegacySettingFallback(cleanCmd)) return
+        if (HelixSettings.instance.vimCompatCommands && executeVimCompatCommand(cleanCmd, editor)) return
 
         when (cleanCmd) {
             "jumps" -> HelixJumplistPopup.show(editor)
@@ -354,14 +369,12 @@ object HelixCommands {
 
             "q", "q!", "quit", "quit!" -> HelixActionDelegate.executeAction("CloseContent", editor)
 
-            "wq", "wq!", "write-quit!", "x", "exit", "xit" -> {
+            "wq", "wq!", "write-quit!", "x" -> {
                 HelixActionDelegate.executeAction("SaveAll", editor)
                 ApplicationManager.getApplication().invokeLater {
                     HelixActionDelegate.executeAction("CloseContent", editor)
                 }
             }
-
-            "u", "update" -> HelixActionDelegate.executeAction("SaveAll", editor)
 
             "yank-join", "yank_join" -> HelixActions.yankJoined(editor)
 
@@ -376,20 +389,20 @@ object HelixCommands {
                 }
             }
 
-            "rla", "reload-all", "reload_all" -> HelixActionDelegate.executeAction("Synchronize", editor)
+            "rla", "reload-all", "reload_all" -> HelixFileOperations.reloadAllBuffers(editor)
 
             "vsp" -> HelixActionDelegate.executeAction("SplitVertically", editor)
 
             "sp" -> HelixActionDelegate.executeAction("SplitHorizontally", editor)
 
-            "unsplit", "only" -> HelixActionDelegate.executeAction("UnsplitAll", editor)
+            "unsplit" -> HelixActionDelegate.executeAction("UnsplitAll", editor)
 
-            "wmaximize", "maximize" -> {
+            "maximize" -> {
                 HelixActionDelegate.executeAction("MaximizeEditorInSplit", editor) ||
                     HelixActionDelegate.executeAction("HideAllWindows", editor)
             }
 
-            "close-split", "close", "clo" -> {
+            "close-split", "close" -> {
                 HelixActionDelegate.executeAction("Unsplit", editor) ||
                     HelixActionDelegate.executeAction("CloseContent", editor)
             }
@@ -515,8 +528,53 @@ object HelixCommands {
         return true
     }
 
+    private fun executeVimCompatCommand(cleanCmd: String, editor: Editor): Boolean = when (cleanCmd) {
+        "u", "update" -> {
+            HelixActionDelegate.executeAction("SaveAll", editor)
+            true
+        }
+
+        "exit", "xit" -> {
+            HelixActionDelegate.executeAction("SaveAll", editor)
+            ApplicationManager.getApplication().invokeLater {
+                HelixActionDelegate.executeAction("CloseContent", editor)
+            }
+            true
+        }
+
+        "only" -> {
+            HelixActionDelegate.executeAction("UnsplitAll", editor)
+            true
+        }
+
+        "wmaximize" -> {
+            HelixActionDelegate.executeAction("MaximizeEditorInSplit", editor) ||
+                HelixActionDelegate.executeAction("HideAllWindows", editor)
+            true
+        }
+
+        "clo" -> {
+            HelixActionDelegate.executeAction("Unsplit", editor) ||
+                HelixActionDelegate.executeAction("CloseContent", editor)
+            true
+        }
+
+        else -> false
+    }
+
     private fun executeVcsCommand(cleanCmd: String, editor: Editor): Boolean = when (cleanCmd) {
-        "diffget", "diffg", "reset-diff-change", "reset_diff_change",
+        "diffget", "diffg" -> {
+            if (!HelixSettings.instance.vimCompatCommands) {
+                false
+            } else {
+                if (HelixEditorEligibility.ensureWritable(editor)) {
+                    HelixActionDelegate.executeAction("Vcs.RollbackChangedLines", editor)
+                }
+                true
+            }
+        }
+
+        "reset-diff-change", "reset_diff_change",
         "rollback-hunk", "rollback_hunk", "revert-hunk", "revert_hunk",
         -> {
             if (HelixEditorEligibility.ensureWritable(editor)) {
@@ -643,6 +701,22 @@ object HelixCommands {
         if (baseCmd in listOf("toggle-option", "toggle") && arg.isNotEmpty()) {
             executeToggleOption(arg, editor)
             return true
+        }
+        return executeSubstitutionOrShellCommand(cleanCmd, baseCmd, arg, editor)
+    }
+
+    private fun executeSubstitutionOrShellCommand(
+        cleanCmd: String,
+        baseCmd: String,
+        arg: String,
+        editor: Editor,
+    ): Boolean {
+        if (HelixSettings.instance.vimCompatCommands && HelixRegexSubstitutionEngine.isSubstitutionPrefix(cleanCmd)) {
+            val sub = HelixRegexSubstitutionEngine.parse(cleanCmd, allowIncomplete = false)
+            if (sub != null) {
+                HelixRegexSubstitutionEngine.apply(editor, sub)
+                return true
+            }
         }
         return executeShellCommand(baseCmd, arg, editor)
     }
@@ -802,6 +876,13 @@ object HelixCommands {
                 (mode == HelixDiagnosticsPickerMode.IDE_ERROR_DESCRIPTION && cand in listOf("ide", "tooltip"))
         }
 
+        "vim-compat-commands", "vim-compat", "vim.compat" -> {
+            val enabled = HelixSettings.instance.vimCompatCommands
+            val cand = candidate.lowercase()
+            (enabled && cand in listOf("true", "on", "1")) ||
+                (!enabled && cand in listOf("false", "off", "0"))
+        }
+
         else -> false
     }
 
@@ -901,6 +982,22 @@ object HelixCommands {
                 }
             }
 
+            "vim-compat-commands", "vim-compat", "vim.compat" -> {
+                when (normVal) {
+                    in listOf("true", "on", "1") -> {
+                        HelixSettings.instance.vimCompatCommands = true
+                        true
+                    }
+
+                    in listOf("false", "off", "0") -> {
+                        HelixSettings.instance.vimCompatCommands = false
+                        true
+                    }
+
+                    else -> false
+                }
+            }
+
             else -> false
         }
     }
@@ -956,6 +1053,11 @@ object HelixCommands {
                     } else {
                         HelixDiagnosticsPickerMode.HELIX_NATIVE
                     }
+                true
+            }
+
+            "vim-compat-commands", "vim-compat", "vim.compat" -> {
+                HelixSettings.instance.vimCompatCommands = !HelixSettings.instance.vimCompatCommands
                 true
             }
 

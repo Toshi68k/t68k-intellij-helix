@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Helix-Native Global Search Picker (`Space + /`, `:grep`)**:
+  - Added a floating, Helix-themed live project search card on `Space + /` and `:grep` (aliases `:global-search`, `:rg`), completing the picker suite alongside `Space + b` (Buffer) and `Space + d` (Diagnostics).
+  - Streams project-wide matches with a `±3`-line context preview pane, clickable and hotkey-bound toggles for **case mode** (`Alt+c`: smart / sensitive / insensitive), **regex** (`Alt+r`), and **whole word** (`Alt+w`), plus a `Tab`-focused file-glob and path filter (e.g. `*.kt`, `!*Test.kt`, `src/`).
+  - Supports <kbd>Enter</kbd> to jump, <kbd>Ctrl+v</kbd> / <kbd>Ctrl+s</kbd> to open in a vertical or horizontal split, <kbd>Ctrl+g</kbd> to send all results to IntelliJ's **Find Results** tool window, `Ctrl+r <reg>` register insertion in both the query and glob fields, and automatic `Space + '` last-picker replay (restoring your previous query and toggles).
+  - Includes an opt-out **Global Search Picker** setting under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus `:toggle-global-search-picker`, `:set-global-search-picker-helix`, and `:set-global-search-picker-ide`) to fall back to IntelliJ's native `FindInPath` dialog.
+- **Opt-In Vim-Compatibility Ex Commands & Gated `:s` / `:%s` Substitution**:
+  - Added a **Compatibility (Opt-in Vim Ex Commands)** toggle under **Settings → Tools → Helix Keymap → Behavior & Navigation** (also controllable via `:set-option vim-compat-commands=true|false` and `:toggle-option vim-compat-commands`), defaulting to **off** to keep command mode strictly Helix-first.
+  - Added a one-click upgrade notification (targeting `0.14.0`) that lets existing users re-enable Vim-compatibility Ex commands or jump straight to Behavior settings.
+  - When enabled, adds capture-group regex substitution (`:s/pattern/replacement/[gi]` for active selections/current lines and `:%s/pattern/replacement/[gi]` for the whole buffer) with delimiter flexibility, escaped delimiters (`\/`), `$1`/`${name}`/`$0` (and `\1`/`&`) backreferences, multi-caret scoping, and non-destructive live preview in the command popup.
+- **Prompt & Command-Palette Register Insertion (`Ctrl+r <reg>`)**:
+  - Added `Ctrl+r <reg>` support inside the inline prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, `|`, `!`, `Alt+|`, `$`) and the `:` Command Palette to insert any register's contents (`"/`, `"%`, `""`, `"0`–`"9`, `"a`–`"z`, `"+`, etc.) directly at the prompt caret, showing a `reg?` indicator while waiting for the register key, flattening multi-line text for single-line input, and disarming on <kbd>Esc</kbd> / <kbd>Ctrl+c</kbd> / <kbd>Ctrl+[</kbd> without discarding already-typed input.
+
+### Changed
+
+- **Vim-Only Ex Aliases Now Opt-In**:
+  - Gated Vim-only Ex command aliases (`:u`, `:update`, `:xit`, `:exit`, `:only`, `:clo`, `:wmaximize`, `:diffget`, `:diffg`) behind the new opt-in **Vim-Compatibility Ex Commands** setting (default `off`). Standard Helix commands (`:w`, `:q`, `:wq`, `:b`, `:bn`, `:bp`, `:sp`, `:vsp`, `:unsplit`, `:close-split`, `:maximize`, `:reset-diff-change`, etc.) remain always enabled.
+- **Strict Helix Buffer Reload (`:reload` / `:rl`, `:reload-all` / `:rla`)**:
+  - Updated `:reload` (with new Helix alias `:rl`) and `:reload-all` (`:rla`) to discard unsaved edits and reload buffers directly from disk, matching upstream Helix behavior instead of only running an IDE file-system synchronize.
+
 ## [0.13.1] - 2026-12-21
 
 ### Fixed

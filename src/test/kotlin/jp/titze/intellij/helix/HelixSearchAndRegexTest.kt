@@ -24,10 +24,14 @@ import jp.titze.intellij.helix.action.HelixActions
 import jp.titze.intellij.helix.action.HelixCaretSnapshot
 import jp.titze.intellij.helix.action.HelixRegexActions
 import jp.titze.intellij.helix.action.HelixRegexPreviewKind
+import jp.titze.intellij.helix.action.HelixRegexSubstitutionEngine
 import jp.titze.intellij.helix.action.HelixSearchActions
+import jp.titze.intellij.helix.command.HelixCommands
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.register.HelixRegisterEntry
+import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -1346,6 +1350,233 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
         } finally {
             HelixRegexPreviewHighlighter.clear(editor)
             bar.cancelAndClose()
+        }
+    }
+
+    fun testPromptBarCtrlRInsertsSearchBufferAndDefaultRegisters() {
+        myFixture.configureByText("hello.kt", "alpha needle gamma")
+        val editor = myFixture.editor
+        val prevSearch = HelixSearchActions.lastSearchPattern
+        HelixRegisterManager.clear()
+        HelixSearchActions.lastSearchPattern = "needle"
+        HelixRegisterManager.set('"', HelixRegisterEntry("line1\nline2\n"))
+
+        val bar = HelixPromptBar.getOrCreate(editor)
+        try {
+            bar.show(HelixPromptType.SEARCH)
+            val field = bar.inputField
+            val aware = field as KeyboardAwareFocusOwner
+            val ctrlR = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.CTRL_DOWN_MASK,
+                KeyEvent.VK_R,
+                '\u0012',
+            )
+            aware.skipKeyEventDispatcher(ctrlR).shouldBeTrue()
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            bar.isRegisterPromptPending.shouldBeTrue()
+            bar.statusText shouldBe "reg?"
+
+            // '/' register
+            val slashPressed = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_SLASH,
+                '/',
+            )
+            val slashTyped = KeyEvent(
+                field,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_UNDEFINED,
+                '/',
+            )
+            field.keyListeners.forEach { it.keyPressed(slashPressed) }
+            field.keyListeners.forEach { it.keyTyped(slashTyped) }
+            bar.isRegisterPromptPending.shouldBeFalse()
+            field.text shouldBe "needle"
+
+            // Shift modifier alone must not disarm C-r before '"' register
+            field.text = ""
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val shiftPressed = KeyEvent(
+                field,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_SHIFT,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            field.keyListeners.forEach { it.keyPressed(shiftPressed) }
+            bar.isRegisterPromptPending.shouldBeTrue()
+
+            val quoteTyped = KeyEvent(
+                field,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
+                '"',
+            )
+            field.keyListeners.forEach { it.keyTyped(quoteTyped) }
+            bar.isRegisterPromptPending.shouldBeFalse()
+            field.text shouldBe "line1 line2"
+
+            // '%' register (current buffer name)
+            field.text = ""
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            val pctTyped = KeyEvent(
+                field,
+                KeyEvent.KEY_TYPED,
+                System.currentTimeMillis(),
+                InputEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_UNDEFINED,
+                '%',
+            )
+            field.keyListeners.forEach { it.keyTyped(pctTyped) }
+            field.text shouldBe "hello.kt"
+
+            // Escape while armed disarms C-r first without closing prompt; second Escape closes prompt
+            field.keyListeners.forEach { it.keyPressed(ctrlR) }
+            bar.isRegisterPromptPending.shouldBeTrue()
+            val dispatcher = HelixEventDispatcher()
+            val esc = KeyEvent(
+                bar,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ESCAPE,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(esc).shouldBeTrue()
+            bar.isRegisterPromptPending.shouldBeFalse()
+            HelixPromptBar.isPromptActive(editor).shouldBeTrue()
+            field.text shouldBe "hello.kt"
+
+            val esc2 = KeyEvent(
+                bar,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ESCAPE,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(esc2).shouldBeTrue()
+            HelixPromptBar.isPromptActive(editor).shouldBeFalse()
+        } finally {
+            HelixSearchActions.lastSearchPattern = prevSearch
+            HelixRegisterManager.clear()
+            HelixRegexPreviewHighlighter.clear(editor)
+            bar.cancelAndClose()
+        }
+    }
+
+    fun testSubstitutionGatedWhenVimCompatDisabled() {
+        myFixture.configureByText("sub_gated.txt", "foo foo\nbar baz\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val prev = HelixSettings.instance.vimCompatCommands
+        try {
+            HelixSettings.instance.vimCompatCommands = false
+            HelixCommands.execute("%s/foo/qux/g", editor)
+            doc.text shouldBe "foo foo\nbar baz\n"
+            HelixCommands.execute("s/foo/qux/g", editor)
+            doc.text shouldBe "foo foo\nbar baz\n"
+        } finally {
+            HelixSettings.instance.vimCompatCommands = prev
+            HelixRegexPreviewHighlighter.clear(editor)
+        }
+    }
+
+    fun testSubstitutionCaptureGroupsFlagsAndPreview() {
+        myFixture.configureByText("sub_capture.txt", "foo bar foo\nFoo baz\npath/to/file\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val prev = HelixSettings.instance.vimCompatCommands
+        try {
+            HelixSettings.instance.vimCompatCommands = true
+
+            // First match only on current line without g flag
+            editor.caretModel.moveToOffset(0)
+            HelixCommands.execute("s/foo/ONE/", editor)
+            doc.text shouldBe "ONE bar foo\nFoo baz\npath/to/file\n"
+
+            // Global replacement on current line
+            HelixCommands.execute("s/foo/TWO/g", editor)
+            doc.text shouldBe "ONE bar TWO\nFoo baz\npath/to/file\n"
+
+            // Capture group with $1, \1, & and alternate delimiter #
+            HelixCommands.execute("%s#\\b(ONE|TWO)\\b#[$1|\\1|&]#g", editor)
+            doc.text shouldBe "[ONE|ONE|ONE] bar [TWO|TWO|TWO]\nFoo baz\npath/to/file\n"
+
+            // Case-insensitive flag i
+            HelixCommands.execute("%s/foo/HIT/gi", editor)
+            doc.text shouldBe "[ONE|ONE|ONE] bar [TWO|TWO|TWO]\nHIT baz\npath/to/file\n"
+
+            // Escaped delimiter \/
+            HelixCommands.execute("%s/path\\/to\\/file/a\\/b/g", editor)
+            doc.text shouldBe "[ONE|ONE|ONE] bar [TWO|TWO|TWO]\nHIT baz\na/b\n"
+
+            // Invalid regex safety (no exception, no mutation)
+            val beforeInvalid = doc.text
+            val invalidSub = HelixRegexSubstitutionEngine.parse("%s/([unclosed/x/g").shouldNotBeNull()
+            val invalidPreview = HelixRegexSubstitutionEngine.computePreview(editor, invalidSub)
+            invalidPreview.isValidRegex.shouldBeFalse()
+            HelixCommands.execute("%s/([unclosed/x/g", editor)
+            doc.text shouldBe beforeInvalid
+
+            // Live preview highlight lifecycle
+            val previewSub = HelixRegexSubstitutionEngine.parse("%s/baz/QUX/g", allowIncomplete = true)
+                .shouldNotBeNull()
+            val preview = HelixRegexSubstitutionEngine.computePreview(editor, previewSub)
+            preview.isValidRegex.shouldBeTrue()
+            preview.matchCount shouldBe 1
+            HelixRegexPreviewHighlighter.update(editor, preview)
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeTrue()
+            HelixRegexPreviewHighlighter.clear(editor)
+            HelixRegexPreviewHighlighter.hasActiveHighlighters(editor).shouldBeFalse()
+        } finally {
+            HelixSettings.instance.vimCompatCommands = prev
+            HelixRegexPreviewHighlighter.clear(editor)
+        }
+    }
+
+    fun testSubstitutionMultiCaretScopedSelection() {
+        myFixture.configureByText("sub_multi.txt", "cat dog\ncat bird\ncat fish\n")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val prev = HelixSettings.instance.vimCompatCommands
+        try {
+            HelixSettings.instance.vimCompatCommands = true
+            val line1Start = doc.getLineStartOffset(0)
+            val line1End = doc.getLineEndOffset(0)
+            val line3Start = doc.getLineStartOffset(2)
+            val line3End = doc.getLineEndOffset(2)
+            editor.caretModel.setCaretsAndSelections(
+                listOf(
+                    com.intellij.openapi.editor.CaretState(
+                        editor.offsetToLogicalPosition(line1End),
+                        editor.offsetToLogicalPosition(line1Start),
+                        editor.offsetToLogicalPosition(line1End),
+                    ),
+                    com.intellij.openapi.editor.CaretState(
+                        editor.offsetToLogicalPosition(line3End),
+                        editor.offsetToLogicalPosition(line3Start),
+                        editor.offsetToLogicalPosition(line3End),
+                    ),
+                ),
+            )
+
+            HelixCommands.execute("s/cat/fox/g", editor)
+            doc.text shouldBe "fox dog\ncat bird\nfox fish\n"
+        } finally {
+            HelixSettings.instance.vimCompatCommands = prev
+            HelixRegexPreviewHighlighter.clear(editor)
         }
     }
 }

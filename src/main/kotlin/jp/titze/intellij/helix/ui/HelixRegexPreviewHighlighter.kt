@@ -127,7 +127,7 @@ object HelixRegexPreviewHighlighter {
         when (kind) {
             HelixRegexPreviewKind.SPLIT -> addSplitDelimiterHighlighters(markupModel, docLength, ranges, out)
 
-            HelixRegexPreviewKind.KEEP, HelixRegexPreviewKind.REMOVE ->
+            HelixRegexPreviewKind.KEEP, HelixRegexPreviewKind.REMOVE, HelixRegexPreviewKind.SUBSTITUTE ->
                 addDiscardHighlighters(markupModel, docLength, ranges, out)
 
             HelixRegexPreviewKind.SELECT -> Unit
