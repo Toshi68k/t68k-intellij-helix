@@ -233,7 +233,10 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 if (!isPasteCycleCommand(step.command)) {
                     state.clearPasteSession()
                 }
-                HelixCommandRegistry.execute(step.command, editor, count)
+                HelixReadAction.runWriteSafe(editor) {
+                    HelixCommandRegistry.execute(step.command, editor, count)
+                }
+                true
             }
 
             is HelixKeymapResult.Branch -> {
@@ -266,7 +269,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         isAlt: Boolean,
     ): Boolean = when {
         isCtrl -> handleCtrlInsertShortcut(e, editor, state)
-        isAlt -> handleAltInsertShortcut(e, editor)
+        isAlt -> handleAltInsertShortcut(e, editor, state)
         else -> false
     }
 
@@ -401,18 +404,21 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
     private fun handleCtrlInsertShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean =
         dispatchCtrlTrieShortcut(e, editor, state, HelixKeyContext.INSERT)
 
-    private fun handleAltInsertShortcut(e: KeyEvent, editor: Editor): Boolean = when {
-        e.keyCode == KeyEvent.VK_BACK_SPACE -> {
-            HelixActions.deleteWordBackward(editor)
-            true
-        }
+    private fun handleAltInsertShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
+        if (dispatchCustomTrieShortcut(e, editor, state)) return true
+        return when {
+            e.keyCode == KeyEvent.VK_BACK_SPACE -> {
+                HelixActions.deleteWordBackward(editor)
+                true
+            }
 
-        isAltForwardDelete(e) -> {
-            HelixActions.deleteWordForward(editor)
-            true
-        }
+            isAltForwardDelete(e) -> {
+                HelixActions.deleteWordForward(editor)
+                true
+            }
 
-        else -> false
+            else -> false
+        }
     }
 
     private fun isAltForwardDelete(e: KeyEvent): Boolean = e.keyCode == KeyEvent.VK_DELETE || isAltD(e)
@@ -536,10 +542,20 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
             return false
         }
 
-        return executeResolvedCtrlStep(step, editor, state, pending, stroke)
+        return executeResolvedTrieStep(step, editor, state, pending, stroke)
     }
 
-    private fun executeResolvedCtrlStep(
+    private fun dispatchCustomTrieShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
+        val stroke = HelixKeyStroke.fromKeyEvent(e)
+        val pending = state.pendingSequence
+        if (!HelixKeymapManager.isCustomStep(state.mode, pending, stroke, editor.project)) {
+            return false
+        }
+        val step = HelixKeymapManager.resolveStep(state.mode, pending, stroke, editor.project)
+        return executeResolvedTrieStep(step, editor, state, pending, stroke)
+    }
+
+    private fun executeResolvedTrieStep(
         step: HelixKeymapResult,
         editor: Editor,
         state: HelixEditorState,
@@ -555,7 +571,9 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
             if (!isPasteCycleCommand(step.command)) {
                 state.clearPasteSession()
             }
-            HelixCommandRegistry.execute(step.command, editor, count)
+            HelixReadAction.runWriteSafe(editor) {
+                HelixCommandRegistry.execute(step.command, editor, count)
+            }
             true
         }
 
@@ -585,6 +603,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 else -> false
             }
         }
+        if (dispatchCustomTrieShortcut(e, editor, state)) return true
 
         return when (e.keyCode) {
             KeyEvent.VK_PAGE_DOWN -> {
@@ -649,6 +668,7 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
     }
 
     private fun handleAltShortcut(e: KeyEvent, editor: Editor, state: HelixEditorState): Boolean {
+        if (dispatchCustomTrieShortcut(e, editor, state)) return true
         if (handleAltShellShortcut(e, editor)) return true
         if (handleAltAstShortcut(e, editor)) return true
         if (handleAltSelectionShortcut(e, editor, state)) return true

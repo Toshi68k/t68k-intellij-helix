@@ -1579,4 +1579,190 @@ class HelixKeymapTest : BasePlatformTestCase() {
         )
         result.errors.any { it.contains("Conflict:") && it.contains("shadowed") }.shouldBeTrue()
     }
+
+    fun testCustomAltShiftArrowMacrosOverrideDefaults() {
+        val tempFile = File.createTempFile("helix-test-alt-shift-arrows", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                A-S-down = ["extend_to_line_bounds", "delete_selection", "paste_after"]
+                A-S-up = ["extend_to_line_bounds", "delete_selection", "move_line_up", "paste_before"]
+                """.trimIndent(),
+            )
+            HelixConfigLoader.loadConfig(tempFile).errors.isEmpty().shouldBeTrue()
+
+            myFixture.configureByText("test.txt", "one\ntwo\nthree\n")
+            val editor = myFixture.editor
+            val dispatcher = HelixEventDispatcher()
+            val altShift = KeyEvent.ALT_DOWN_MASK or KeyEvent.SHIFT_DOWN_MASK
+
+            // Move line 1 ("two") down with A-S-down
+            editor.caretModel.moveToOffset(editor.document.getLineStartOffset(1))
+            val altShiftDown = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                altShift,
+                KeyEvent.VK_DOWN,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(altShiftDown).shouldBeTrue()
+            editor.document.text shouldBe "one\nthree\ntwo\n"
+
+            // Move line 2 ("two") back up with A-S-up
+            editor.caretModel.moveToOffset(editor.document.getLineStartOffset(2))
+            val altShiftUp = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                altShift,
+                KeyEvent.VK_UP,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(altShiftUp).shouldBeTrue()
+            editor.document.text shouldBe "one\ntwo\nthree\n"
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    fun testCustomAltNoOpOverridesHardcodedSelectAllChildren() {
+        val tempFile = File.createTempFile("helix-test-alt-noop", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                A-S-down = "no_op"
+                """.trimIndent(),
+            )
+            HelixConfigLoader.loadConfig(tempFile).errors.isEmpty().shouldBeTrue()
+
+            myFixture.configureByText("Test.kt", "fun main() {\n    println(1)\n    println(2)\n}\n")
+            val editor = myFixture.editor
+            editor.caretModel.moveToOffset(editor.document.getLineStartOffset(1) + 4)
+            val dispatcher = HelixEventDispatcher()
+
+            val altShiftDown = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                KeyEvent.ALT_DOWN_MASK or KeyEvent.SHIFT_DOWN_MASK,
+                KeyEvent.VK_DOWN,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(altShiftDown).shouldBeTrue()
+            editor.caretModel.allCarets.size shouldBe 1
+            editor.caretModel.primaryCaret.hasSelection().shouldBeFalse()
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    fun testCustomAltLetterNavigationAndInsertOverrides() {
+        val tempFile = File.createTempFile("helix-test-custom-overrides", ".toml")
+        val executedActions = mutableListOf<String>()
+        HelixActionDelegate.actionExecutor = { actionId, _ ->
+            executedActions.add(actionId)
+            true
+        }
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                A-o = ":action CustomAltO"
+                down = ":action CustomDown"
+
+                [keys.insert]
+                A-d = ":action CustomInsertAltD"
+                """.trimIndent(),
+            )
+            HelixConfigLoader.loadConfig(tempFile).errors.isEmpty().shouldBeTrue()
+
+            myFixture.configureByText("test.txt", "alpha\nbeta\n")
+            val editor = myFixture.editor
+            val state = HelixStateManager.getOrCreate(editor)
+            val dispatcher = HelixEventDispatcher()
+
+            // macOS Option-remapped char ('ø' with VK_O) still matches custom A-o override
+            val altO = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                KeyEvent.ALT_DOWN_MASK,
+                KeyEvent.VK_O,
+                'ø',
+            )
+            dispatcher.dispatch(altO).shouldBeTrue()
+
+            // Custom no-modifier arrow override in Normal mode
+            val down = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_DOWN,
+                KeyEvent.CHAR_UNDEFINED,
+            )
+            dispatcher.dispatch(down).shouldBeTrue()
+
+            // Custom Alt override in Insert mode
+            state.setMode(HelixMode.INSERT)
+            val insertAltD = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                KeyEvent.ALT_DOWN_MASK,
+                KeyEvent.VK_D,
+                'd',
+            )
+            dispatcher.dispatch(insertAltD).shouldBeTrue()
+
+            executedActions shouldBe listOf("CustomAltO", "CustomDown", "CustomInsertAltD")
+        } finally {
+            HelixActionDelegate.actionExecutor = null
+            tempFile.delete()
+        }
+    }
+
+    fun testCustomAltShiftArrowMacroDefersInWriteUnsafeContext() {
+        val tempFile = File.createTempFile("helix-test-alt-shift-write-safe", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                A-S-down = ["extend_to_line_bounds", "delete_selection", "paste_after"]
+                """.trimIndent(),
+            )
+            HelixConfigLoader.loadConfig(tempFile).errors.isEmpty().shouldBeTrue()
+
+            myFixture.configureByText("test.txt", "one\ntwo\nthree\n")
+            val editor = myFixture.editor
+            editor.caretModel.moveToOffset(editor.document.getLineStartOffset(1))
+            val dispatcher = HelixEventDispatcher()
+
+            jp.titze.intellij.helix.action.HelixReadAction.writingAllowedOverride = { false }
+            try {
+                val altShiftDown = KeyEvent(
+                    editor.contentComponent,
+                    KeyEvent.KEY_PRESSED,
+                    System.currentTimeMillis(),
+                    KeyEvent.ALT_DOWN_MASK or KeyEvent.SHIFT_DOWN_MASK,
+                    KeyEvent.VK_DOWN,
+                    KeyEvent.CHAR_UNDEFINED,
+                )
+                dispatcher.dispatch(altShiftDown).shouldBeTrue()
+                altShiftDown.isConsumed.shouldBeTrue()
+                // Document mutation must be deferred until a write-safe EDT invocation
+                editor.document.text shouldBe "one\ntwo\nthree\n"
+
+                com.intellij.testFramework.PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+                editor.document.text shouldBe "one\nthree\ntwo\n"
+            } finally {
+                jp.titze.intellij.helix.action.HelixReadAction.writingAllowedOverride = null
+            }
+        } finally {
+            tempFile.delete()
+        }
+    }
 }
