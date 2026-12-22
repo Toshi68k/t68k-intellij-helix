@@ -1326,6 +1326,55 @@ class HelixSettingsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testGlobalSearchUpgradeNoticeGuardsAndLegacyAction() {
+        val settings = HelixSettings.instance
+        val previousMode = settings.globalSearchPickerMode
+        val project = myFixture.project
+        try {
+            settings.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+            val notice = HelixUpgradeNotices.notices.first { it.id == "global-search-helix-native-0.14.0" }
+            HelixUpgradeNotices.collectApplicable("0.13.0", "0.14.0").any { it.id == notice.id }.shouldBeTrue()
+            HelixUpgradeNotices.collectApplicable("0.14.0", "0.15.0").any { it.id == notice.id }.shouldBeFalse()
+
+            // Default: HELIX_NATIVE and space / mapped to global_search
+            notice.shouldShow(project).shouldBeTrue()
+
+            // Opted out to IDE Find in Files
+            settings.globalSearchPickerMode = HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            notice.shouldShow(project).shouldBeFalse()
+            settings.globalSearchPickerMode = HelixGlobalSearchPickerMode.HELIX_NATIVE
+
+            // Remapped space /
+            HelixKeymapManager.bind(HelixMode.NORMAL, "space /", "file_picker")
+            notice.shouldShow(project).shouldBeFalse()
+            HelixKeymapManager.resetToDefaults()
+            notice.shouldShow(project).shouldBeTrue()
+
+            // Trigger primary action -> switches to IDE_FIND_IN_PATH and expires notification
+            val notification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                notice.title(),
+                notice.content(),
+                NotificationType.INFORMATION,
+            )
+            val actions = notice.createActions(project, notification)
+            actions.map { it.templatePresentation.text } shouldBe listOf(
+                HelixBundle.message("notification.upgrade.globalSearch.action.ide"),
+                HelixBundle.message("notification.upgrade.globalSearch.action.settings"),
+            )
+            val event = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) notification else null
+            }
+            actions.first().actionPerformed(event)
+            settings.globalSearchPickerMode shouldBe HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            notification.isExpired.shouldBeTrue()
+        } finally {
+            settings.globalSearchPickerMode = previousMode
+            HelixKeymapManager.resetToDefaults()
+            HelixUpgradeNotices.notificationDisplayer = null
+        }
+    }
+
     fun testSelectBehaviorTabBeforeAndAfterCreateComponent() {
         val configurable = HelixConfigurable()
         try {
