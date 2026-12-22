@@ -46,6 +46,7 @@ class HelixAppearancePanel {
     private var cursorShapeNormalNotice: HelixOverrideNoticePanel? = null
     private var cursorShapeInsertNotice: HelixOverrideNoticePanel? = null
     private var cursorShapeSelectNotice: HelixOverrideNoticePanel? = null
+    private var alignBlockCursorOnSelectionCheckBox: JBCheckBox? = null
 
     internal var lineNumberModeComboBox: ComboBox<HelixLineNumberMode>? = null
     internal var lineNumberNotice: HelixOverrideNoticePanel? = null
@@ -258,6 +259,15 @@ class HelixAppearancePanel {
             gbc.weightx = 0.0
             gbc.insets = JBUI.emptyInsets()
             add(selectNotice, gbc)
+
+            val alignBlockCursorCb = JBCheckBox(HelixBundle.message("settings.cursorShape.alignBlockCursor"))
+            alignBlockCursorOnSelectionCheckBox = alignBlockCursorCb
+            gbc.gridx = 0
+            gbc.gridy = 6
+            gbc.gridwidth = 2
+            gbc.weightx = 1.0
+            gbc.insets = JBUI.insets(6, 0, 2, 0)
+            add(alignBlockCursorCb, gbc)
         }
 
         val helpLabel = JBLabel(HelixBundle.message("settings.cursorShape.help"))
@@ -472,7 +482,8 @@ class HelixAppearancePanel {
             (
                 !HelixEffectiveSettings.isOverridden("cursor-shape.select") &&
                     (cursorShapeSelectComboBox?.selectedItem as? HelixCursorShape) != settings.cursorShapeSelect
-                )
+                ) ||
+            alignBlockCursorOnSelectionCheckBox?.isSelected != settings.alignBlockCursorOnSelection
         val whichKeyModified = enableWhichKeyCheckBox?.isSelected != settings.enableWhichKeyPopups ||
             getSelectedWhichKeyHintMode() != settings.whichKeyHintMode ||
             getSelectedWhichKeyColumnLayout() != settings.whichKeyColumnLayout ||
@@ -503,6 +514,7 @@ class HelixAppearancePanel {
         if (!HelixEffectiveSettings.isOverridden("cursor-shape.select")) {
             (cursorShapeSelectComboBox?.selectedItem as? HelixCursorShape)?.let { settings.cursorShapeSelect = it }
         }
+        alignBlockCursorOnSelectionCheckBox?.let { settings.alignBlockCursorOnSelection = it.isSelected }
         enableWhichKeyCheckBox?.let { settings.enableWhichKeyPopups = it.isSelected }
         settings.whichKeyHintMode = getSelectedWhichKeyHintMode()
         settings.whichKeyColumnLayout = getSelectedWhichKeyColumnLayout()
@@ -546,6 +558,8 @@ class HelixAppearancePanel {
         cursorShapeSelectComboBox?.isEnabled = !cssOverridden
         cursorShapeSelectComboBox?.selectedItem = HelixEffectiveSettings.cursorShapeSelect
 
+        alignBlockCursorOnSelectionCheckBox?.isSelected = settings.alignBlockCursorOnSelection
+
         enableWhichKeyCheckBox?.isSelected = settings.enableWhichKeyPopups
         whichKeyHelixCommandRadio?.isSelected = (settings.whichKeyHintMode == WhichKeyHintMode.HELIX_COMMAND)
         whichKeyIntelliJActionRadio?.isSelected = (settings.whichKeyHintMode == WhichKeyHintMode.INTELLIJ_ACTION)
@@ -570,6 +584,7 @@ class HelixAppearancePanel {
         cursorShapeNormalNotice = null
         cursorShapeInsertNotice = null
         cursorShapeSelectNotice = null
+        alignBlockCursorOnSelectionCheckBox = null
         lineNumberModeComboBox = null
         lineNumberNotice = null
         enableWhichKeyCheckBox = null

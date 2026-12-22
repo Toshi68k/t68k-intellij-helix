@@ -21,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Helix-Style Cursor Alignment on Forward Selections (Default On)**:
+  - In Normal and Select modes, cell-based cursors (`block` and `underline`) now render on the last character *inside* forward selections (e.g., on the trailing space after `w`, `W`, `f`, `t`, and `v -> w`) instead of after the selection, matching upstream Helix while preserving caret behavior and respecting your IDE blink settings.
+  - Added a toggle (**Align block cursor on last selected character (Helix style)**) under **Settings → Tools → Helix Keymap → Appearance** and a one-time `0.14.0` upgrade notification to switch back to IntelliJ-style placement with one click.
+  - Entering Select mode (`v`) from a collapsed caret now selects the character under the caret immediately, matching Helix's single-character selection model.
 - **Vim-Only Ex Aliases Now Opt-In**:
   - Gated Vim-only Ex command aliases (`:u`, `:update`, `:xit`, `:exit`, `:only`, `:clo`, `:wmaximize`, `:diffget`, `:diffg`) behind the new opt-in **Vim-Compatibility Ex Commands** setting (default `off`). Standard Helix commands (`:w`, `:q`, `:wq`, `:b`, `:bn`, `:bp`, `:sp`, `:vsp`, `:unsplit`, `:close-split`, `:maximize`, `:reset-diff-change`, etc.) remain always enabled.
 - **Strict Helix Buffer Reload (`:reload` / `:rl`, `:reload-all` / `:rla`)**:

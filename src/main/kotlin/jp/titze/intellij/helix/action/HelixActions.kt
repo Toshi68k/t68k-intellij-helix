@@ -12,6 +12,7 @@ import com.intellij.openapi.util.TextRange
 import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.editor.HelixInsertEntryMode
 import jp.titze.intellij.helix.editor.HelixInsertTracker
+import jp.titze.intellij.helix.motion.HelixMotionUtils
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
 
@@ -356,6 +357,17 @@ object HelixActions {
         if (state.mode == HelixMode.SELECT) {
             state.setMode(HelixMode.NORMAL)
         } else {
+            val docLen = editor.document.textLength
+            if (docLen > 0) {
+                editor.caretModel.runForEachCaret { caret ->
+                    if (!caret.hasSelection() && caret.offset < docLen) {
+                        val start = caret.offset
+                        caret.moveToOffset(start)
+                        caret.setSelection(null, start, null, start + 1)
+                        HelixMotionUtils.recordAnchor(caret, start)
+                    }
+                }
+            }
             state.setMode(HelixMode.SELECT)
         }
     }

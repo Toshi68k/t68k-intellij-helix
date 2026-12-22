@@ -22,6 +22,7 @@ import com.intellij.ui.ColorUtil
 import jp.titze.intellij.helix.editor.HelixLineNumberManager
 import jp.titze.intellij.helix.settings.HelixCursorShape
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
+import jp.titze.intellij.helix.ui.HelixExclusiveBlockCursorHighlighter
 import jp.titze.intellij.helix.ui.HelixPrimarySelectionHighlighter
 import jp.titze.intellij.helix.ui.HelixTheme
 import java.awt.Color
@@ -96,6 +97,7 @@ object HelixStateManager {
                 if (hostEditor.isDisposed) return
                 get(hostEditor)?.let { clearPasteSessionIfExternal(it) }
                 refreshPrimaryHighlightIfNeeded(hostEditor)
+                refreshExclusiveBlockCursorIfNeeded(hostEditor)
                 refreshCursorColumnIfNeeded(hostEditor)
             }
         }
@@ -108,6 +110,7 @@ object HelixStateManager {
         val selectionListener = object : SelectionListener {
             override fun selectionChanged(e: SelectionEvent) {
                 refreshPrimaryHighlightIfNeeded(hostEditor)
+                refreshExclusiveBlockCursorIfNeeded(hostEditor)
             }
         }
         val parentDisposable: Disposable? = (hostEditor as? Disposable)
@@ -139,6 +142,21 @@ object HelixStateManager {
         }
     }
 
+    private fun refreshExclusiveBlockCursorIfNeeded(hostEditor: Editor) {
+        if (hostEditor.isDisposed) return
+        val s = get(hostEditor) ?: return
+        val useOverlay = HelixExclusiveBlockCursorHighlighter.shouldUseOverlay(hostEditor, s.mode)
+        if (!useOverlay && !HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(hostEditor)) {
+            return
+        }
+        val shape = cursorShapeFor(s.mode)
+        val tintColor = tintColorFor(s.mode)
+        val visualShape = visualShapeFor(shape)
+        val thickness = thicknessFor(shape)
+        applyCaretVisualAttributes(hostEditor, s.mode, tintColor, visualShape, thickness)
+        HelixExclusiveBlockCursorHighlighter.update(hostEditor, s.mode)
+    }
+
     private fun refreshCursorColumnIfNeeded(hostEditor: Editor) {
         if (hostEditor.isDisposed) return
         if (HelixEffectiveSettings.getEffectiveCursorcolumn(hostEditor.project) == true ||
@@ -161,40 +179,18 @@ object HelixStateManager {
         }
 
         if (hostEditor.isDisposed) return
-        val shape = when (mode) {
-            HelixMode.NORMAL -> HelixEffectiveSettings.cursorShapeNormal
-            HelixMode.INSERT -> HelixEffectiveSettings.cursorShapeInsert
-            HelixMode.SELECT -> HelixEffectiveSettings.cursorShapeSelect
-        }
+        val shape = cursorShapeFor(mode)
 
         hostEditor.settings.isBlockCursor = (shape == HelixCursorShape.BLOCK)
 
-        val tintColor = if (HelixEffectiveSettings.cursorTint) {
-            when (mode) {
-                HelixMode.NORMAL -> HelixTheme.MODE_NOR_CARET
-                HelixMode.INSERT -> HelixTheme.MODE_INS_CARET
-                HelixMode.SELECT -> HelixTheme.MODE_SEL_CARET
-            }
-        } else {
-            null
-        }
+        val tintColor = tintColorFor(mode)
+        val visualShape = visualShapeFor(shape)
+        val thickness = thicknessFor(shape)
 
-        val visualShape = when (shape) {
-            HelixCursorShape.BLOCK -> CaretVisualAttributes.Shape.BLOCK
-            HelixCursorShape.BAR -> CaretVisualAttributes.Shape.BAR
-            HelixCursorShape.UNDERLINE -> CaretVisualAttributes.Shape.UNDERSCORE
-            HelixCursorShape.HIDDEN -> CaretVisualAttributes.Shape.BAR
-        }
-        val thickness = when (shape) {
-            HelixCursorShape.BLOCK -> THICKNESS_BLOCK
-            HelixCursorShape.BAR -> THICKNESS_BAR
-            HelixCursorShape.UNDERLINE -> THICKNESS_UNDERLINE
-            HelixCursorShape.HIDDEN -> THICKNESS_HIDDEN
-        }
-
-        applyCaretVisualAttributes(hostEditor, tintColor, visualShape, thickness)
+        applyCaretVisualAttributes(hostEditor, mode, tintColor, visualShape, thickness)
         updateCursorColor(hostEditor, mode)
         HelixPrimarySelectionHighlighter.update(hostEditor, mode)
+        HelixExclusiveBlockCursorHighlighter.update(hostEditor, mode)
         jp.titze.intellij.helix.ui.HelixCursorColumnHighlighter.update(hostEditor)
         HelixLineNumberManager.applyLineNumbers(hostEditor, mode)
         if (!hostEditor.isDisposed) {
@@ -202,8 +198,39 @@ object HelixStateManager {
         }
     }
 
+    private fun cursorShapeFor(mode: HelixMode): HelixCursorShape = when (mode) {
+        HelixMode.NORMAL -> HelixEffectiveSettings.cursorShapeNormal
+        HelixMode.INSERT -> HelixEffectiveSettings.cursorShapeInsert
+        HelixMode.SELECT -> HelixEffectiveSettings.cursorShapeSelect
+    }
+
+    private fun tintColorFor(mode: HelixMode): Color? = if (HelixEffectiveSettings.cursorTint) {
+        when (mode) {
+            HelixMode.NORMAL -> HelixTheme.MODE_NOR_CARET
+            HelixMode.INSERT -> HelixTheme.MODE_INS_CARET
+            HelixMode.SELECT -> HelixTheme.MODE_SEL_CARET
+        }
+    } else {
+        null
+    }
+
+    private fun visualShapeFor(shape: HelixCursorShape): CaretVisualAttributes.Shape = when (shape) {
+        HelixCursorShape.BLOCK -> CaretVisualAttributes.Shape.BLOCK
+        HelixCursorShape.BAR -> CaretVisualAttributes.Shape.BAR
+        HelixCursorShape.UNDERLINE -> CaretVisualAttributes.Shape.UNDERSCORE
+        HelixCursorShape.HIDDEN -> CaretVisualAttributes.Shape.BAR
+    }
+
+    private fun thicknessFor(shape: HelixCursorShape): Float = when (shape) {
+        HelixCursorShape.BLOCK -> THICKNESS_BLOCK
+        HelixCursorShape.BAR -> THICKNESS_BAR
+        HelixCursorShape.UNDERLINE -> THICKNESS_UNDERLINE
+        HelixCursorShape.HIDDEN -> THICKNESS_HIDDEN
+    }
+
     private fun applyCaretVisualAttributes(
         hostEditor: Editor,
+        mode: HelixMode,
         tintColor: Color?,
         visualShape: CaretVisualAttributes.Shape,
         thickness: Float,
@@ -211,28 +238,50 @@ object HelixStateManager {
         val caretModel = hostEditor.caretModel
         val isMultiCaret = caretModel.caretCount > 1
         val primaryCaret = caretModel.primaryCaret
-        val primaryAttributes = CaretVisualAttributes(
-            tintColor,
-            if (isMultiCaret) CaretVisualAttributes.Weight.HEAVY else CaretVisualAttributes.Weight.NORMAL,
-            visualShape,
-            thickness,
-        )
+        val primaryWeight = if (isMultiCaret) {
+            CaretVisualAttributes.Weight.HEAVY
+        } else {
+            CaretVisualAttributes.Weight.NORMAL
+        }
+        val secondaryColor = if (isMultiCaret) computeSecondaryCaretColor(hostEditor, tintColor) else tintColor
+        val useOverlay = HelixExclusiveBlockCursorHighlighter.shouldUseOverlay(hostEditor, mode)
+
+        val primaryAttributes = CaretVisualAttributes(tintColor, primaryWeight, visualShape, thickness)
         val secondaryAttributes = if (isMultiCaret) {
-            CaretVisualAttributes(
-                computeSecondaryCaretColor(hostEditor, tintColor),
-                CaretVisualAttributes.Weight.THIN,
-                visualShape,
-                thickness,
-            )
+            CaretVisualAttributes(secondaryColor, CaretVisualAttributes.Weight.THIN, visualShape, thickness)
         } else {
             primaryAttributes
         }
+        val hiddenPrimaryAttributes = CaretVisualAttributes(
+            tintColor,
+            primaryWeight,
+            CaretVisualAttributes.Shape.BAR,
+            THICKNESS_HIDDEN,
+        )
+        val hiddenSecondaryAttributes = if (isMultiCaret) {
+            CaretVisualAttributes(
+                secondaryColor,
+                CaretVisualAttributes.Weight.THIN,
+                CaretVisualAttributes.Shape.BAR,
+                THICKNESS_HIDDEN,
+            )
+        } else {
+            hiddenPrimaryAttributes
+        }
+
         caretModel.allCarets.forEach { caret ->
-            caret.visualAttributes = if (caret == primaryCaret) primaryAttributes else secondaryAttributes
+            val isPrimary = caret == primaryCaret
+            val hideNative = useOverlay && HelixExclusiveBlockCursorHighlighter.isExclusiveForwardSelection(caret)
+            caret.visualAttributes = when {
+                hideNative && isPrimary -> hiddenPrimaryAttributes
+                hideNative -> hiddenSecondaryAttributes
+                isPrimary -> primaryAttributes
+                else -> secondaryAttributes
+            }
         }
     }
 
-    private fun computeSecondaryCaretColor(editor: Editor, tintColor: Color?): Color? {
+    internal fun computeSecondaryCaretColor(editor: Editor, tintColor: Color?): Color? {
         val scheme = try {
             editor.colorsScheme
         } catch (_: UnsupportedOperationException) {

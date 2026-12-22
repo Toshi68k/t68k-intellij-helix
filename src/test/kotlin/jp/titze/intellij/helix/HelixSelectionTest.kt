@@ -22,11 +22,13 @@ import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.motion.HelixMotions
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixCursorShape
 import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
 import jp.titze.intellij.helix.state.HelixStateManager
+import jp.titze.intellij.helix.ui.HelixExclusiveBlockCursorHighlighter
 import jp.titze.intellij.helix.ui.HelixPrimarySelectionHighlighter
 import jp.titze.intellij.helix.ui.HelixWhichKeyMenus
 import java.awt.event.KeyEvent
@@ -40,6 +42,7 @@ class HelixSelectionTest : BasePlatformTestCase() {
         HelixEffectiveSettings.clearAllOverrides()
         HelixSettings.instance.searchSmartCase = true
         HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
+        HelixSettings.instance.alignBlockCursorOnSelection = true
     }
 
     override fun tearDown() {
@@ -48,6 +51,7 @@ class HelixSelectionTest : BasePlatformTestCase() {
         HelixEffectiveSettings.clearAllOverrides()
         HelixSettings.instance.searchSmartCase = true
         HelixSettings.instance.escapeMode = HelixEscapeMode.HELIX_STANDARD
+        HelixSettings.instance.alignBlockCursorOnSelection = true
         super.tearDown()
     }
 
@@ -2372,6 +2376,177 @@ class HelixSelectionTest : BasePlatformTestCase() {
         // Deactivating Helix clears the highlight
         HelixEditorEligibility.deactivate(editor)
         HelixPrimarySelectionHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+    }
+
+    fun testExclusiveBlockCursorOverlayOnWordMotionAndToggle() {
+        myFixture.configureByText("test.txt", "This is some example text")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        HelixStateManager.getOrCreate(editor)
+        caret.moveToOffset(0)
+
+        // Move with 'w' until "example " is selected
+        repeat(4) { HelixMotions.moveNextWordStart(editor) }
+        caret.selectedText shouldBe "example "
+        // Logical caret offset stays at selectionEnd (exclusive)
+        caret.offset shouldBe caret.selectionEnd
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_HIDDEN
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BAR
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+        HelixExclusiveBlockCursorHighlighter.isCursorVisible(editor).shouldBeTrue()
+        HelixExclusiveBlockCursorHighlighter.getActiveBlockOffsets(editor) shouldBe listOf(caret.selectionEnd - 1)
+        editor.document.charsSequence[caret.selectionEnd - 1] shouldBe ' '
+
+        // Turning off the setting immediately restores native block cursor
+        HelixSettings.instance.alignBlockCursorOnSelection = false
+        HelixEditorEligibility.refreshAllEditors()
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BLOCK
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BLOCK
+
+        // Re-enabling restores the overlay
+        HelixSettings.instance.alignBlockCursorOnSelection = true
+        HelixEditorEligibility.refreshAllEditors()
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_HIDDEN
+
+        // Collapsing selection (';') clears overlay and restores native block cursor
+        HelixMotions.collapseSelection(editor)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BLOCK
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BLOCK
+    }
+
+    fun testExclusiveBlockCursorOverlaySkipsInclusiveBackwardInsertAndBarShapes() {
+        myFixture.configureByText("test.txt", "This is some example text")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+        caret.moveToOffset(0)
+
+        // Inclusive 'e' places caret at selectionEnd - 1 already -> no overlay needed
+        HelixMotions.moveWordEnd(editor)
+        caret.offset shouldBe caret.selectionEnd - 1
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BLOCK
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BLOCK
+
+        // Backward 'b' selection -> no overlay needed
+        HelixMotions.moveNextWordStart(editor)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+        HelixMotions.movePrevWordStart(editor)
+        caret.offset shouldBe caret.selectionStart
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BLOCK
+
+        // Insert mode clears overlay
+        HelixMotions.moveNextWordStart(editor)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+        state.setMode(HelixMode.INSERT)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BAR
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BAR
+
+        // Non-block cursor shape in Normal mode does not activate overlay
+        state.setMode(HelixMode.NORMAL)
+        HelixEffectiveSettings.setSessionOverride("cursor-shape.normal", HelixCursorShape.BAR)
+        HelixStateManager.updateCursor(editor, state.mode)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BAR
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BAR
+    }
+
+    fun testExclusiveBlockCursorOverlayMultiCaretAndDeactivate() {
+        myFixture.configureByText("test.txt", "alpha beta gamma\nalpha beta gamma")
+        val editor = myFixture.editor
+        val caretModel = editor.caretModel
+        HelixStateManager.getOrCreate(editor)
+
+        val primary = caretModel.primaryCaret
+        primary.moveToOffset(6)
+        primary.setSelection(0, 6) // "alpha " exclusive forward
+
+        val secondary = caretModel.addCaret(editor.offsetToVisualPosition(17), false)
+        secondary.shouldNotBeNull()
+        secondary.moveToOffset(17)
+        secondary.removeSelection() // collapsed caret
+
+        HelixStateManager.updateCursor(editor, HelixMode.NORMAL)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+        HelixExclusiveBlockCursorHighlighter.getActiveBlockOffsets(editor) shouldBe listOf(5)
+        primary.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_HIDDEN
+        primary.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.HEAVY
+        secondary.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BLOCK
+        secondary.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BLOCK
+        secondary.visualAttributes.weight shouldBe CaretVisualAttributes.Weight.THIN
+
+        HelixEditorEligibility.deactivate(editor)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+    }
+
+    fun testExclusiveBlockCursorOverlaySupportsUnderlineInSelectMode() {
+        myFixture.configureByText("test.txt", "this is what ?")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+        caret.moveToOffset(0)
+
+        HelixEffectiveSettings.setSessionOverride("cursor-shape.select", HelixCursorShape.UNDERLINE)
+        HelixActions.toggleSelectMode(editor)
+        state.mode shouldBe HelixMode.SELECT
+        HelixMotions.moveNextWordStart(editor)
+
+        caret.selectedText shouldBe "this "
+        caret.offset shouldBe caret.selectionEnd
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_HIDDEN
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeTrue()
+        HelixExclusiveBlockCursorHighlighter.isCursorVisible(editor).shouldBeTrue()
+        HelixExclusiveBlockCursorHighlighter.getActiveBlockOffsets(editor) shouldBe listOf(caret.selectionEnd - 1)
+        editor.document.charsSequence[caret.selectionEnd - 1] shouldBe ' '
+
+        // Switching select cursor shape to BAR disables the overlay
+        HelixEffectiveSettings.setSessionOverride("cursor-shape.select", HelixCursorShape.BAR)
+        HelixStateManager.updateCursor(editor, state.mode)
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+        caret.visualAttributes.shape shouldBe CaretVisualAttributes.Shape.BAR
+        caret.visualAttributes.thickness shouldBe HelixStateManager.THICKNESS_BAR
+    }
+
+    fun testToggleSelectModeSelectsCharUnderCollapsedCaret() {
+        myFixture.configureByText("test.txt", "this is what ?")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+        val state = HelixStateManager.getOrCreate(editor)
+        caret.moveToOffset(0)
+        caret.removeSelection()
+
+        // Entering SELECT mode selects the char under the caret
+        HelixActions.toggleSelectMode(editor)
+        state.mode shouldBe HelixMode.SELECT
+        caret.hasSelection().shouldBeTrue()
+        caret.selectedText shouldBe "t"
+        caret.offset shouldBe 0
+        HelixExclusiveBlockCursorHighlighter.hasActiveHighlight(editor).shouldBeFalse()
+
+        // Extending with 'w' selects "this "
+        HelixMotions.moveNextWordStart(editor)
+        caret.selectedText shouldBe "this "
+        caret.offset shouldBe 5
+
+        // Re-entering SELECT mode with an existing selection preserves it
+        HelixActions.toggleSelectMode(editor)
+        state.mode shouldBe HelixMode.NORMAL
+        HelixActions.toggleSelectMode(editor)
+        state.mode shouldBe HelixMode.SELECT
+        caret.selectedText shouldBe "this "
+
+        // Entering SELECT mode at EOF does not throw or select
+        HelixActions.enterNormalMode(editor)
+        caret.removeSelection()
+        caret.moveToOffset(editor.document.textLength)
+        HelixActions.toggleSelectMode(editor)
+        state.mode shouldBe HelixMode.SELECT
+        caret.hasSelection().shouldBeFalse()
     }
 
     fun testCycleQuotesFullRotationAndCommands() {
