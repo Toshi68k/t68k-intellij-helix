@@ -38,6 +38,7 @@ import jp.titze.intellij.helix.register.HelixRegisterManager
 import jp.titze.intellij.helix.register.HelixYankHistoryService
 import jp.titze.intellij.helix.register.HelixYankSourceKind
 import jp.titze.intellij.helix.search.GlobalSearchBatch
+import jp.titze.intellij.helix.search.GlobalSearchContextSnippet
 import jp.titze.intellij.helix.search.GlobalSearchMatch
 import jp.titze.intellij.helix.search.GlobalSearchOptions
 import jp.titze.intellij.helix.search.HelixProjectSearchService
@@ -4807,5 +4808,104 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         escEvent.isConsumed.shouldBeTrue()
         field.text shouldBe "needle value"
         restored shouldBe 2
+    }
+
+    fun testGlobalSearchPopupFocusTraversalAndListNavigation() {
+        val helper = HelixPromptRegisterHelper()
+        val field = HelixGlobalSearchPopup.createRegisterAwareField("", helper)
+        // Must be false so Swing does not swallow Tab before KeyListener sees it
+        field.focusTraversalKeysEnabled.shouldBeFalse()
+
+        // 2-element focus ring (empty results list): query <-> glob
+        HelixGlobalSearchPopup.resolveNextFocusIndex(0, 2, reverse = false) shouldBe 1
+        HelixGlobalSearchPopup.resolveNextFocusIndex(1, 2, reverse = false) shouldBe 0
+        HelixGlobalSearchPopup.resolveNextFocusIndex(0, 2, reverse = true) shouldBe 1
+        HelixGlobalSearchPopup.resolveNextFocusIndex(1, 2, reverse = true) shouldBe 0
+
+        // 3-element focus ring (non-empty results list): query -> glob -> list -> query
+        HelixGlobalSearchPopup.resolveNextFocusIndex(0, 3, reverse = false) shouldBe 1
+        HelixGlobalSearchPopup.resolveNextFocusIndex(1, 3, reverse = false) shouldBe 2
+        HelixGlobalSearchPopup.resolveNextFocusIndex(2, 3, reverse = false) shouldBe 0
+        HelixGlobalSearchPopup.resolveNextFocusIndex(0, 3, reverse = true) shouldBe 2
+        HelixGlobalSearchPopup.resolveNextFocusIndex(2, 3, reverse = true) shouldBe 1
+        HelixGlobalSearchPopup.resolveNextFocusIndex(1, 3, reverse = true) shouldBe 0
+
+        // Guard for empty count
+        HelixGlobalSearchPopup.resolveNextFocusIndex(0, 0, reverse = false) shouldBe 0
+
+        fun keyPressed(code: Int, modifiers: Int = 0): KeyEvent =
+            KeyEvent(field, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), modifiers, code, KeyEvent.CHAR_UNDEFINED)
+
+        fun keyTyped(ch: Char, modifiers: Int = 0): KeyEvent =
+            KeyEvent(field, KeyEvent.KEY_TYPED, System.currentTimeMillis(), modifiers, KeyEvent.VK_UNDEFINED, ch)
+
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(keyPressed(KeyEvent.VK_J)).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(keyPressed(KeyEvent.VK_K)).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(keyPressed(KeyEvent.VK_G)).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(
+            keyPressed(KeyEvent.VK_G, InputEvent.SHIFT_DOWN_MASK),
+        ).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(
+            keyPressed(KeyEvent.VK_J, InputEvent.SHIFT_DOWN_MASK),
+        ).shouldBeFalse()
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(
+            keyPressed(KeyEvent.VK_J, InputEvent.CTRL_DOWN_MASK),
+        ).shouldBeFalse()
+        HelixGlobalSearchPopup.isListNavigationKeyPressed(keyPressed(KeyEvent.VK_A)).shouldBeFalse()
+
+        HelixGlobalSearchPopup.isListNavigationTypedChar(keyTyped('j')).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationTypedChar(keyTyped('k')).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationTypedChar(keyTyped('g')).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationTypedChar(keyTyped('G', InputEvent.SHIFT_DOWN_MASK)).shouldBeTrue()
+        HelixGlobalSearchPopup.isListNavigationTypedChar(keyTyped('j', InputEvent.CTRL_DOWN_MASK)).shouldBeFalse()
+        HelixGlobalSearchPopup.isListNavigationTypedChar(keyTyped('a')).shouldBeFalse()
+
+        val footer = HelixBundle.message("popup.globalSearch.footer")
+        footer.contains("glob/list").shouldBeTrue()
+        footer.contains("j/k").shouldBeTrue()
+    }
+
+    fun testGlobalSearchPreviewHighlightRanges() {
+        val file = myFixture.configureByText("Preview.kt", "val a = 1\nval target = 2\nval c = 3\n").virtualFile
+        val match = GlobalSearchMatch(
+            file = file,
+            fileName = "Preview.kt",
+            relativePath = "Preview.kt",
+            lineNumber = 10,
+            column = 5,
+            matchStartInLine = 4,
+            matchEndInLine = 10,
+            lineText = "val target = 2",
+        )
+        val snippet = GlobalSearchContextSnippet(
+            lines = listOf("val a = 1", "val target = 2", "val c = 3"),
+            startLine = 9,
+            matchLineIndex = 1,
+        )
+        val (formatted, ranges) = HelixGlobalSearchPopup.buildFormattedPreview(snippet, match)
+        ranges shouldNotBe null
+        val r = ranges!!
+        formatted.substring(r.lineStartOffset, r.lineEndOffset) shouldBe "> 10 | val target = 2"
+        formatted.substring(r.matchStartOffset!!, r.matchEndOffset!!) shouldBe "target"
+
+        // Empty / invalid span yields null inline match offsets while keeping line highlight
+        val emptySpanMatch = match.copy(matchStartInLine = 4, matchEndInLine = 4)
+        val (_, emptyRanges) = HelixGlobalSearchPopup.buildFormattedPreview(snippet, emptySpanMatch)
+        emptyRanges shouldNotBe null
+        emptyRanges!!.matchStartOffset shouldBe null
+        emptyRanges.matchEndOffset shouldBe null
+
+        // Out-of-bounds span is clamped safely within the line
+        val longSpanMatch = match.copy(matchStartInLine = 4, matchEndInLine = 999)
+        val (_, clampedRanges) = HelixGlobalSearchPopup.buildFormattedPreview(snippet, longSpanMatch)
+        formatted.substring(clampedRanges!!.matchStartOffset!!, clampedRanges.matchEndOffset!!) shouldBe "target = 2"
+
+        // Fallback when snippet.lines is empty
+        val emptySnippet = GlobalSearchContextSnippet(emptyList(), startLine = 1, matchLineIndex = 0)
+        val (fallbackText, fallbackRanges) = HelixGlobalSearchPopup.buildFormattedPreview(emptySnippet, match)
+        fallbackText shouldBe "val target = 2"
+        fallbackRanges!!.lineStartOffset shouldBe 0
+        fallbackRanges.lineEndOffset shouldBe fallbackText.length
+        fallbackText.substring(fallbackRanges.matchStartOffset!!, fallbackRanges.matchEndOffset!!) shouldBe "target"
     }
 }
