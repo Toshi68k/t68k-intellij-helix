@@ -25,6 +25,7 @@ import jp.titze.intellij.helix.action.HelixActionDelegate
 import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
 import jp.titze.intellij.helix.search.GlobalSearchBatch
+import jp.titze.intellij.helix.search.GlobalSearchContextSnippet
 import jp.titze.intellij.helix.search.GlobalSearchMatch
 import jp.titze.intellij.helix.search.GlobalSearchOptions
 import jp.titze.intellij.helix.search.HelixProjectSearchService
@@ -38,6 +39,7 @@ import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import java.awt.Shape
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
 import java.awt.event.KeyAdapter
@@ -56,6 +58,10 @@ import javax.swing.SwingUtilities
 import javax.swing.Timer
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
+import javax.swing.text.BadLocationException
+import javax.swing.text.DefaultHighlighter
+import javax.swing.text.Highlighter
+import javax.swing.text.JTextComponent
 
 private enum class SearchOpenTarget {
     CURRENT,
@@ -79,6 +85,8 @@ object HelixGlobalSearchPopup {
     private val ITEM_SNIPPET_COLOR get() = HelixTheme.ITEM_SNIPPET_COLOR
     private val HOVER_BG get() = HelixTheme.HOVER_BG
     private val INPUT_BG get() = HelixTheme.INPUT_BG
+    private val INPUT_BORDER get() = HelixTheme.INPUT_BORDER
+    private val INPUT_FOCUS_BORDER get() = HelixTheme.INPUT_FOCUS_BORDER
 
     private const val POPUP_WIDTH = 760
     private const val VISIBLE_ROWS = 10
@@ -115,6 +123,14 @@ object HelixGlobalSearchPopup {
     }
 
     private class InputBoxPanel(layout: java.awt.LayoutManager) : JPanel(layout) {
+        var isFocusedInput: Boolean = false
+            set(value) {
+                if (field != value) {
+                    field = value
+                    repaint()
+                }
+            }
+
         init {
             isOpaque = false
         }
@@ -124,6 +140,8 @@ object HelixGlobalSearchPopup {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2.color = INPUT_BG
             g2.fillRoundRect(0, 0, width, height, JBUI.scale(6), JBUI.scale(6))
+            g2.color = if (isFocusedInput) INPUT_FOCUS_BORDER else INPUT_BORDER
+            g2.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(6), JBUI.scale(6))
             g2.dispose()
         }
     }
@@ -251,6 +269,8 @@ object HelixGlobalSearchPopup {
         registerHelper: HelixPromptRegisterHelper,
     ): JBTextField = object : JBTextField(initialText), KeyboardAwareFocusOwner {
         override fun skipKeyEventDispatcher(event: KeyEvent): Boolean = registerHelper.shouldSkipIdeKeyDispatcher(event)
+    }.apply {
+        focusTraversalKeysEnabled = false
     }
 
     private fun createControls(initial: GlobalSearchOptions, state: SearchState): SearchControls {
@@ -276,6 +296,7 @@ object HelixGlobalSearchPopup {
         }
         val listModel = CollectionListModel<GlobalSearchMatch>()
         val list = HelixPopupList(listModel).apply {
+            focusTraversalKeysEnabled = false
             cellRenderer = createMatchRenderer()
             emptyText.text = HelixBundle.message("popup.globalSearch.empty")
         }
@@ -371,6 +392,8 @@ object HelixGlobalSearchPopup {
         val globBox = InputBoxPanel(BorderLayout()).apply {
             add(c.globField, BorderLayout.CENTER)
         }
+        installFocusBorderSync(c.queryField, queryBox)
+        installFocusBorderSync(c.globField, globBox)
         return JPanel().apply {
             isOpaque = false
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -378,6 +401,18 @@ object HelixGlobalSearchPopup {
             add(Box.createVerticalStrut(JBUI.scale(4)))
             add(globBox)
         }
+    }
+
+    private fun installFocusBorderSync(field: JComponent, box: InputBoxPanel) {
+        field.addFocusListener(object : FocusAdapter() {
+            override fun focusGained(e: FocusEvent?) {
+                box.isFocusedInput = true
+            }
+
+            override fun focusLost(e: FocusEvent?) {
+                box.isFocusedInput = false
+            }
+        })
     }
 
     private fun createPreviewContainer(previewArea: JBTextArea, previewMetaLabel: JBLabel): JPanel {
@@ -604,31 +639,117 @@ object HelixGlobalSearchPopup {
         }
     }
 
+    internal data class PreviewHighlightRanges(
+        val lineStartOffset: Int,
+        val lineEndOffset: Int,
+        val matchStartOffset: Int?,
+        val matchEndOffset: Int?,
+    )
+
+    private class FullLineHighlightPainter(private val colorProvider: () -> java.awt.Color) :
+        Highlighter.HighlightPainter {
+        override fun paint(g: Graphics, p0: Int, p1: Int, bounds: Shape, c: JTextComponent) {
+            try {
+                val rect = c.modelToView2D(p0) ?: return
+                val g2 = g.create() as Graphics2D
+                g2.color = colorProvider()
+                g2.fillRect(0, rect.y.toInt(), c.width, rect.height.toInt().coerceAtLeast(1))
+                g2.dispose()
+            } catch (_: BadLocationException) {
+                // Ignore transient highlight offsets during document updates.
+            }
+        }
+    }
+
+    internal fun buildFormattedPreview(
+        snippet: GlobalSearchContextSnippet,
+        match: GlobalSearchMatch,
+    ): Pair<String, PreviewHighlightRanges?> {
+        if (snippet.lines.isEmpty()) {
+            val text = match.lineText
+            val span = clampMatchSpan(
+                lineStart = 0,
+                contentLength = text.length,
+                prefixLength = 0,
+                matchStartInLine = match.matchStartInLine,
+                matchEndInLine = match.matchEndInLine,
+            )
+            return text to PreviewHighlightRanges(0, text.length, span?.first, span?.second)
+        }
+        val lastLineNum = snippet.startLine + snippet.lines.size - 1
+        val gutterWidth = lastLineNum.toString().length
+        var ranges: PreviewHighlightRanges? = null
+        val formatted = buildString {
+            snippet.lines.forEachIndexed { idx, line ->
+                val lineStart = length
+                val lineNum = (snippet.startLine + idx).toString().padStart(gutterWidth, ' ')
+                val marker = if (idx == snippet.matchLineIndex) ">" else " "
+                val prefix = "$marker $lineNum | "
+                append(prefix).append(line)
+                if (idx == snippet.matchLineIndex) {
+                    val span = clampMatchSpan(
+                        lineStart = lineStart,
+                        contentLength = line.length,
+                        prefixLength = prefix.length,
+                        matchStartInLine = match.matchStartInLine,
+                        matchEndInLine = match.matchEndInLine,
+                    )
+                    ranges = PreviewHighlightRanges(lineStart, length, span?.first, span?.second)
+                }
+                if (idx < snippet.lines.lastIndex) append('\n')
+            }
+        }
+        return formatted to ranges
+    }
+
+    private fun clampMatchSpan(
+        lineStart: Int,
+        contentLength: Int,
+        prefixLength: Int,
+        matchStartInLine: Int,
+        matchEndInLine: Int,
+    ): Pair<Int, Int>? {
+        val start = matchStartInLine.coerceIn(0, contentLength)
+        val end = matchEndInLine.coerceIn(0, contentLength)
+        if (end <= start) return null
+        return (lineStart + prefixLength + start) to (lineStart + prefixLength + end)
+    }
+
     private fun updatePreview(match: GlobalSearchMatch?, c: SearchControls) {
+        val highlighter = c.previewArea.highlighter
+        highlighter.removeAllHighlights()
         if (match == null) {
             c.previewArea.text = ""
             c.previewMetaLabel.text = ""
             return
         }
         val snippet = HelixProjectSearchService.loadContextSnippet(match.file, match.lineNumber)
-        if (snippet.lines.isEmpty()) {
-            c.previewArea.text = match.lineText
-            c.previewMetaLabel.text = "${match.relativePath}:${match.lineNumber}:${match.column}"
-            return
-        }
-        val lastLineNum = snippet.startLine + snippet.lines.size - 1
-        val gutterWidth = lastLineNum.toString().length
-        val formatted = buildString {
-            snippet.lines.forEachIndexed { idx, line ->
-                val lineNum = (snippet.startLine + idx).toString().padStart(gutterWidth, ' ')
-                val marker = if (idx == snippet.matchLineIndex) ">" else " "
-                append(marker).append(' ').append(lineNum).append(" | ").append(line)
-                if (idx < snippet.lines.lastIndex) append('\n')
-            }
-        }
+        val (formatted, ranges) = buildFormattedPreview(snippet, match)
         c.previewArea.text = formatted
         c.previewArea.caretPosition = 0
         c.previewMetaLabel.text = "${match.relativePath}:${match.lineNumber}:${match.column}"
+        if (ranges != null) {
+            applyPreviewHighlights(highlighter, ranges, formatted.length)
+        }
+    }
+
+    private fun applyPreviewHighlights(highlighter: Highlighter, ranges: PreviewHighlightRanges, docLength: Int) {
+        try {
+            val lineStart = ranges.lineStartOffset.coerceIn(0, docLength)
+            val lineEnd = ranges.lineEndOffset.coerceIn(lineStart, docLength)
+            highlighter.addHighlight(lineStart, lineEnd, FullLineHighlightPainter { HOVER_BG })
+            val mStart = ranges.matchStartOffset ?: return
+            val mEnd = ranges.matchEndOffset ?: return
+            if (mEnd in (mStart + 1)..docLength) {
+                highlighter.addHighlight(
+                    mStart,
+                    mEnd,
+                    DefaultHighlighter.DefaultHighlightPainter(KEYCAP_CURRENT_BG),
+                )
+            }
+        } catch (_: BadLocationException) {
+            // Ignore transient highlight offsets during document updates.
+        }
     }
 
     private fun wireListeners(
@@ -695,9 +816,20 @@ object HelixGlobalSearchPopup {
             override fun keyPressed(e: KeyEvent) {
                 handleKeyPress(e, c, state, popup, openSelected, exportToFindWindow, runSearchNow)
             }
+
+            override fun keyTyped(e: KeyEvent) {
+                if (e.source === c.list && isListNavigationTypedChar(e)) {
+                    e.consume()
+                }
+            }
         }
         c.queryField.addKeyListener(keyListener)
         c.globField.addKeyListener(keyListener)
+        c.list.addKeyListener(keyListener)
+        c.list.addFocusListener(object : FocusAdapter() {
+            override fun focusGained(e: FocusEvent?) = c.list.repaint()
+            override fun focusLost(e: FocusEvent?) = c.list.repaint()
+        })
 
         c.list.addListSelectionListener {
             if (!it.valueIsAdjusting) {
@@ -766,9 +898,8 @@ object HelixGlobalSearchPopup {
         openSelected: (SearchOpenTarget) -> Unit,
         exportToFindWindow: () -> Unit,
     ): Boolean = when {
-        e.keyCode == KeyEvent.VK_TAB -> {
-            val next = if (e.source === c.queryField) c.globField else c.queryField
-            next.requestFocusInWindow()
+        e.keyCode == KeyEvent.VK_TAB && !hasNonShiftModifier(e) -> {
+            cycleFocus(e.source, c, reverse = e.isShiftDown)
             e.consume()
             true
         }
@@ -806,7 +937,44 @@ object HelixGlobalSearchPopup {
         else -> false
     }
 
+    internal fun resolveNextFocusIndex(currentIndex: Int, count: Int, reverse: Boolean): Int {
+        if (count <= 0) return 0
+        val step = if (reverse) -1 else 1
+        return (currentIndex + step + count) % count
+    }
+
+    internal fun isListNavigationTypedChar(e: KeyEvent): Boolean {
+        if (hasNonShiftModifier(e)) return false
+        return e.keyChar == 'j' || e.keyChar == 'k' || e.keyChar == 'g' || e.keyChar == 'G'
+    }
+
+    internal fun isListNavigationKeyPressed(e: KeyEvent): Boolean {
+        if (hasNonShiftModifier(e)) return false
+        return when (e.keyCode) {
+            KeyEvent.VK_J, KeyEvent.VK_K -> !e.isShiftDown
+            KeyEvent.VK_G -> true
+            else -> false
+        }
+    }
+
+    private fun hasNonShiftModifier(e: KeyEvent): Boolean = e.isControlDown || e.isAltDown || e.isMetaDown
+
+    private fun cycleFocus(source: Any?, c: SearchControls, reverse: Boolean) {
+        val ring = if (c.listModel.size > 0) {
+            listOf(c.queryField, c.globField, c.list)
+        } else {
+            listOf(c.queryField, c.globField)
+        }
+        val currentIdx = ring.indexOfFirst { it === source }.coerceAtLeast(0)
+        val next = ring[resolveNextFocusIndex(currentIdx, ring.size, reverse)]
+        next.requestFocusInWindow()
+        if (next === c.list && c.list.selectedIndex < 0 && c.listModel.size > 0) {
+            setSelection(c, 0)
+        }
+    }
+
     private fun handleNavigationKey(e: KeyEvent, c: SearchControls): Boolean {
+        if (e.source === c.list && handleListVimKey(e, c)) return true
         val isDown = e.keyCode == KeyEvent.VK_DOWN ||
             (e.isControlDown && (e.keyCode == KeyEvent.VK_N || e.keyCode == KeyEvent.VK_J))
         val isUp = e.keyCode == KeyEvent.VK_UP ||
@@ -850,6 +1018,18 @@ object HelixGlobalSearchPopup {
 
             else -> false
         }
+    }
+
+    private fun handleListVimKey(e: KeyEvent, c: SearchControls): Boolean {
+        if (!isListNavigationKeyPressed(e)) return false
+        when (e.keyCode) {
+            KeyEvent.VK_J -> moveSelection(c, 1)
+            KeyEvent.VK_K -> moveSelection(c, -1)
+            KeyEvent.VK_G -> if (e.isShiftDown) setSelection(c, c.listModel.size - 1) else setSelection(c, 0)
+            else -> return false
+        }
+        e.consume()
+        return true
     }
 
     private fun moveSelection(c: SearchControls, delta: Int) {
