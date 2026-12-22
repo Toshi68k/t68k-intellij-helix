@@ -47,6 +47,7 @@ object HelixUpgradeNotices {
     private val SPACE_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("space") }
     private val LOWER_B_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("b") }
     private val LOWER_D_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("d") }
+    private val SLASH_STROKE: HelixKeyStroke by lazy { HelixKeyStroke.fromString("/") }
 
     internal var notificationDisplayer: ((Project, HelixUpgradeNotice) -> Boolean)? = null
 
@@ -91,6 +92,14 @@ object HelixUpgradeNotices {
             shouldShow = { HelixSettings.instance.alignBlockCursorOnSelection },
             createActions = ::createBlockCursorAlignActions,
         ),
+        HelixUpgradeNotice(
+            id = "global-search-helix-native-0.14.0",
+            showIfLowerThan = VIM_COMPAT_014_VERSION,
+            title = { HelixBundle.message("notification.upgrade.globalSearch.title") },
+            content = { HelixBundle.message("notification.upgrade.globalSearch.content") },
+            shouldShow = ::shouldShowGlobalSearchNotice,
+            createActions = ::createGlobalSearchActions,
+        ),
     )
 
     private fun shouldShowEscapeModeNotice(project: Project): Boolean {
@@ -125,6 +134,12 @@ object HelixUpgradeNotices {
 
     private fun shouldShowPickersNotice(project: Project): Boolean =
         isBufferPickerEligible(project) || isDiagnosticsPickerEligible(project)
+
+    private fun shouldShowGlobalSearchNotice(project: Project): Boolean {
+        if (HelixSettings.instance.globalSearchPickerMode != HelixGlobalSearchPickerMode.HELIX_NATIVE) return false
+        val leaf = HelixKeymapManager.resolve(HelixMode.NORMAL, listOf(SPACE_STROKE, SLASH_STROKE), project)
+        return leaf is HelixKeymapResult.Leaf && leaf.command == "global_search"
+    }
 
     private fun createEscapeModeActions(project: Project, notification: Notification): List<AnAction> = listOf(
         NotificationAction.createSimpleExpiring(
@@ -217,6 +232,24 @@ object HelixUpgradeNotices {
         },
         createOpenAppearanceSettingsAction(
             HelixBundle.message("notification.upgrade.blockCursorAlign.action.settings"),
+            project,
+            notification,
+        ),
+    )
+
+    private fun createGlobalSearchActions(project: Project, notification: Notification): List<AnAction> = listOf(
+        NotificationAction.createSimpleExpiring(
+            HelixBundle.message("notification.upgrade.globalSearch.action.ide"),
+        ) {
+            HelixSettings.instance.globalSearchPickerMode = HelixGlobalSearchPickerMode.IDE_FIND_IN_PATH
+            notification.expire()
+            if (!project.isDisposed) {
+                WindowManager.getInstance().getStatusBar(project)?.info =
+                    HelixBundle.message("notification.upgrade.globalSearch.switched")
+            }
+        },
+        createOpenBehaviorSettingsAction(
+            HelixBundle.message("notification.upgrade.globalSearch.action.settings"),
             project,
             notification,
         ),
