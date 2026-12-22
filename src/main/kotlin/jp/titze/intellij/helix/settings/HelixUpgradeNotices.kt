@@ -13,6 +13,7 @@ import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.WindowManager
 import jp.titze.intellij.helix.HelixBundle
+import jp.titze.intellij.helix.editor.HelixEditorEligibility
 import jp.titze.intellij.helix.keymap.HelixKeyStroke
 import jp.titze.intellij.helix.keymap.HelixKeymapManager
 import jp.titze.intellij.helix.keymap.HelixKeymapResult
@@ -81,6 +82,14 @@ object HelixUpgradeNotices {
             content = { HelixBundle.message("notification.upgrade.vimCompat.content") },
             shouldShow = { !HelixSettings.instance.vimCompatCommands },
             createActions = ::createVimCompatActions,
+        ),
+        HelixUpgradeNotice(
+            id = "block-cursor-alignment-helix-0.14.0",
+            showIfLowerThan = VIM_COMPAT_014_VERSION,
+            title = { HelixBundle.message("notification.upgrade.blockCursorAlign.title") },
+            content = { HelixBundle.message("notification.upgrade.blockCursorAlign.content") },
+            shouldShow = { HelixSettings.instance.alignBlockCursorOnSelection },
+            createActions = ::createBlockCursorAlignActions,
         ),
     )
 
@@ -193,6 +202,41 @@ object HelixUpgradeNotices {
             notification,
         ),
     )
+
+    private fun createBlockCursorAlignActions(project: Project, notification: Notification): List<AnAction> = listOf(
+        NotificationAction.createSimpleExpiring(
+            HelixBundle.message("notification.upgrade.blockCursorAlign.action.intellij"),
+        ) {
+            HelixSettings.instance.alignBlockCursorOnSelection = false
+            HelixEditorEligibility.refreshAllEditors()
+            notification.expire()
+            if (!project.isDisposed) {
+                WindowManager.getInstance().getStatusBar(project)?.info =
+                    HelixBundle.message("notification.upgrade.blockCursorAlign.switched")
+            }
+        },
+        createOpenAppearanceSettingsAction(
+            HelixBundle.message("notification.upgrade.blockCursorAlign.action.settings"),
+            project,
+            notification,
+        ),
+    )
+
+    private fun createOpenAppearanceSettingsAction(
+        label: String,
+        project: Project,
+        notification: Notification,
+    ): AnAction = NotificationAction.createSimpleExpiring(label) {
+        notification.expire()
+        if (!project.isDisposed) {
+            ShowSettingsUtil.getInstance().showSettingsDialog(
+                project,
+                HelixConfigurable::class.java,
+            ) { configurable ->
+                configurable.selectAppearanceTab()
+            }
+        }
+    }
 
     private fun createOpenBehaviorSettingsAction(
         label: String,

@@ -136,6 +136,7 @@ class HelixSettingsState {
     var cursorShapeNormal: String = HelixCursorShape.BLOCK.name
     var cursorShapeInsert: String = HelixCursorShape.BAR.name
     var cursorShapeSelect: String = HelixCursorShape.BLOCK.name
+    var alignBlockCursorOnSelection: Boolean = true
     var searchSmartCase: Boolean = true
     var searchWrapAround: Boolean = true
     var jumpLabelAlphabet: String = "jfkdlsaurieowpqnvmcxz"
@@ -377,6 +378,12 @@ class HelixSettings : PersistentStateComponent<HelixSettingsState> {
         }
         set(value) {
             myState.cursorShapeSelect = value.name
+        }
+
+    var alignBlockCursorOnSelection: Boolean
+        get() = myState.alignBlockCursorOnSelection
+        set(value) {
+            myState.alignBlockCursorOnSelection = value
         }
 
     var searchSmartCase: Boolean

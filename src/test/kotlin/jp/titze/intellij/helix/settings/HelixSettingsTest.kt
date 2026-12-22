@@ -1288,6 +1288,44 @@ class HelixSettingsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testBlockCursorAlignUpgradeNoticeAndAction() {
+        val settings = HelixSettings.instance
+        val previousAlign = settings.alignBlockCursorOnSelection
+        val project = myFixture.project
+        try {
+            settings.alignBlockCursorOnSelection = true
+            val notice = HelixUpgradeNotices.notices.first { it.id == "block-cursor-alignment-helix-0.14.0" }
+            HelixUpgradeNotices.collectApplicable("0.13.0", "0.14.0").any { it.id == notice.id }.shouldBeTrue()
+            HelixUpgradeNotices.collectApplicable("0.14.0", "0.15.0").any { it.id == notice.id }.shouldBeFalse()
+
+            notice.shouldShow(project).shouldBeTrue()
+            settings.alignBlockCursorOnSelection = false
+            notice.shouldShow(project).shouldBeFalse()
+            settings.alignBlockCursorOnSelection = true
+
+            val notification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                notice.title(),
+                notice.content(),
+                NotificationType.INFORMATION,
+            )
+            val actions = notice.createActions(project, notification)
+            actions.map { it.templatePresentation.text } shouldBe listOf(
+                HelixBundle.message("notification.upgrade.blockCursorAlign.action.intellij"),
+                HelixBundle.message("notification.upgrade.blockCursorAlign.action.settings"),
+            )
+            val event = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) notification else null
+            }
+            actions.first().actionPerformed(event)
+            settings.alignBlockCursorOnSelection.shouldBeFalse()
+            notification.isExpired.shouldBeTrue()
+        } finally {
+            settings.alignBlockCursorOnSelection = previousAlign
+            HelixUpgradeNotices.notificationDisplayer = null
+        }
+    }
+
     fun testSelectBehaviorTabBeforeAndAfterCreateComponent() {
         val configurable = HelixConfigurable()
         try {

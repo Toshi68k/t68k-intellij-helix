@@ -1001,8 +1001,10 @@ Organized into 3 dedicated tabs for core editor preferences:
     if you want to keep the previous dark overlay colors), or **Light** for all Helix overlays.
     Independently toggle mode-colored status pills (`color-modes = true`) and mode cursor tinting (`cursor-tint = true`).
   - **Per-Mode Cursor Shapes (`cursor-shape`)**: Configure caret shapes individually for Normal, Insert, and Select modes
-    (**Block**, **Bar**, **Underline**, **Hidden**). Mode changes dynamically update caret visual attributes across 
-    single and multi-caret selections.
+    (**Block**, **Bar**, **Underline**, **Hidden**). Mode changes dynamically update caret visual attributes across
+    single and multi-caret selections. Includes **Align block cursor on last selected character (Helix style)** (enabled
+    by default) so `block` and `underline` cursors sit on the last character inside forward selections (matching Helix,
+    with IDE blink sync); uncheck to restore IntelliJ's default placement.
   - **Gutter Line Numbers (`line-number`)**: Choose between **Use IDE Default**, **Absolute**, **Relative** (Helix default:
     actual line number on cursor line, relative distance on others), **Hybrid**, **Pure Relative** (0 on cursor line),
     and **Smart** (relative in Normal/Select mode, automatic absolute fallback in Insert mode). Also toggled via

@@ -45,13 +45,21 @@ class HelixConfigurable :
         return tabs
     }
 
+    fun selectAppearanceTab() {
+        selectTab(APPEARANCE_TAB_INDEX)
+    }
+
     fun selectBehaviorTab() {
+        selectTab(BEHAVIOR_TAB_INDEX)
+    }
+
+    private fun selectTab(index: Int) {
         val tabs = tabbedPane
-        if (tabs != null && tabs.tabCount > BEHAVIOR_TAB_INDEX) {
-            tabs.selectedIndex = BEHAVIOR_TAB_INDEX
+        if (tabs != null && tabs.tabCount > index) {
+            tabs.selectedIndex = index
             pendingTabIndex = null
         } else {
-            pendingTabIndex = BEHAVIOR_TAB_INDEX
+            pendingTabIndex = index
         }
     }
 
@@ -92,6 +100,7 @@ class HelixConfigurable :
     }
 
     companion object {
+        private const val APPEARANCE_TAB_INDEX = 1
         private const val BEHAVIOR_TAB_INDEX = 2
     }
 }
