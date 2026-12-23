@@ -138,6 +138,14 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
                 }
             }
             if (isInsideActivePromptBar(e, editor)) return false
+            if (isPromptCommitKey(e)) {
+                return HelixReadAction.runWriteIntent {
+                    markEnterKeyTypedConsumed()
+                    HelixPromptBar.commitActivePrompt(editor)
+                    e.consume()
+                    true
+                }
+            }
         }
 
         return HelixReadAction.runWriteIntent {
@@ -381,6 +389,11 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         val isCtrlC = isCtrl && isCtrlCKey(e)
         val isCtrlBracket = isCtrl && e.keyCode == KeyEvent.VK_OPEN_BRACKET
         return isEscape || isCtrlC || isCtrlBracket
+    }
+
+    private fun isPromptCommitKey(e: KeyEvent): Boolean {
+        val isNoModifiers = !e.isControlDown && !e.isMetaDown && !e.isAltDown && !e.isShiftDown
+        return isNoModifiers && e.keyCode == KeyEvent.VK_ENTER
     }
 
     private fun isInsideActivePromptBar(e: KeyEvent, editor: Editor): Boolean {
@@ -965,10 +978,23 @@ class HelixEventDispatcher : IdeEventQueue.EventDispatcher {
         @Volatile
         private var lastConsumedMacroChar: Char? = null
 
+        @Volatile
+        private var lastConsumedEnterKeyTyped = false
+
         fun consumeMacroKeyTyped(charTyped: Char): Boolean {
             val consumed = lastConsumedMacroChar != null && lastConsumedMacroChar == charTyped
             lastConsumedMacroChar = null
             return consumed
+        }
+
+        fun markEnterKeyTypedConsumed() {
+            lastConsumedEnterKeyTyped = true
+        }
+
+        fun consumeEnterKeyTyped(charTyped: Char): Boolean {
+            val shouldConsume = lastConsumedEnterKeyTyped && (charTyped == '\n' || charTyped == '\r')
+            lastConsumedEnterKeyTyped = false
+            return shouldConsume
         }
 
         @Synchronized

@@ -27,11 +27,16 @@ import jp.titze.intellij.helix.action.HelixRegexPreviewKind
 import jp.titze.intellij.helix.action.HelixRegexSubstitutionEngine
 import jp.titze.intellij.helix.action.HelixSearchActions
 import jp.titze.intellij.helix.command.HelixCommands
+import jp.titze.intellij.helix.config.HelixConfigLoader
 import jp.titze.intellij.helix.editor.HelixEscapeHandler
 import jp.titze.intellij.helix.editor.HelixEventDispatcher
+import jp.titze.intellij.helix.editor.HelixTypedActionHandler
 import jp.titze.intellij.helix.keymap.HelixKeyHandler
+import jp.titze.intellij.helix.keymap.HelixKeymapManager
+import jp.titze.intellij.helix.motion.HelixJumpToWord
 import jp.titze.intellij.helix.register.HelixRegisterEntry
 import jp.titze.intellij.helix.register.HelixRegisterManager
+import jp.titze.intellij.helix.settings.HelixEffectiveSettings
 import jp.titze.intellij.helix.settings.HelixEscapeMode
 import jp.titze.intellij.helix.settings.HelixSettings
 import jp.titze.intellij.helix.state.HelixMode
@@ -45,6 +50,7 @@ import jp.titze.intellij.helix.ui.HelixRegexPreviewHighlighter
 import java.awt.BorderLayout
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
+import java.io.File
 import java.lang.reflect.Proxy
 import javax.swing.JPanel
 
@@ -692,6 +698,98 @@ class HelixSearchAndRegexTest : BasePlatformTestCase() {
             executedAction.shouldBeNull()
         } finally {
             HelixActionDelegate.actionExecutor = null
+        }
+    }
+
+    fun testPromptBarEnterWithEditorFocusCommitsSearchInsteadOfCustomRetBinding() {
+        val tempFile = File.createTempFile("helix-test-ret-search", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                ret = ["goto_word"]
+                """.trimIndent(),
+            )
+            myFixture.configureByText("test.txt", "alpha beta gamma")
+            val editor = myFixture.editor
+            HelixKeymapManager.resetToDefaults()
+            HelixConfigLoader.loadConfig(tempFile).errors shouldBe emptyList()
+            val bar = HelixPromptBar.getOrCreate(editor)
+            bar.show(HelixPromptType.SEARCH)
+            bar.inputField.text = "beta"
+            HelixPromptBar.isPromptActive(editor).shouldBeTrue()
+
+            val dispatcher = HelixEventDispatcher()
+            val enterEvent = KeyEvent(
+                editor.contentComponent,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ENTER,
+                '\n',
+            )
+
+            val handled = dispatcher.dispatch(enterEvent)
+            handled.shouldBeTrue()
+            enterEvent.isConsumed.shouldBeTrue()
+            HelixPromptBar.isPromptActive(editor).shouldBeFalse()
+            HelixActions.lastSearchPattern shouldBe "beta"
+            HelixJumpToWord.isActive(editor).shouldBeFalse()
+            HelixEventDispatcher.consumeEnterKeyTyped('\n').shouldBeTrue()
+        } finally {
+            myFixture.editor?.let { HelixJumpToWord.cancel(it) }
+            HelixKeymapManager.resetToDefaults()
+            HelixEffectiveSettings.clearAllOverrides()
+            tempFile.delete()
+        }
+    }
+
+    fun testPromptBarEnterInsideInputFieldDoesNotTriggerCustomRetBinding() {
+        val tempFile = File.createTempFile("helix-test-ret-search-field", ".toml")
+        try {
+            tempFile.writeText(
+                """
+                [keys.normal]
+                ret = ["goto_word"]
+                """.trimIndent(),
+            )
+            myFixture.configureByText("test.txt", "alpha beta gamma")
+            val editor = myFixture.editor
+            HelixKeymapManager.resetToDefaults()
+            HelixConfigLoader.loadConfig(tempFile).errors shouldBe emptyList()
+            val bar = HelixPromptBar.getOrCreate(editor)
+            bar.show(HelixPromptType.SEARCH)
+            bar.inputField.text = "gamma"
+            HelixPromptBar.isPromptActive(editor).shouldBeTrue()
+
+            val dispatcher = HelixEventDispatcher()
+            val enterEvent = KeyEvent(
+                bar.inputField,
+                KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(),
+                0,
+                KeyEvent.VK_ENTER,
+                '\n',
+            )
+
+            // Input field key events pass through dispatcher to the field's KeyListener
+            dispatcher.dispatch(enterEvent).shouldBeFalse()
+            bar.inputField.keyListeners.forEach { it.keyPressed(enterEvent) }
+
+            enterEvent.isConsumed.shouldBeTrue()
+            HelixPromptBar.isPromptActive(editor).shouldBeFalse()
+            HelixActions.lastSearchPattern shouldBe "gamma"
+            HelixJumpToWord.isActive(editor).shouldBeFalse()
+
+            // A trailing KEY_TYPED '\n' after refocusing the editor must not trigger ret = ["goto_word"]
+            val typedHandler = HelixTypedActionHandler(null)
+            typedHandler.execute(editor, '\n', DataManager.getInstance().getDataContext(editor.contentComponent))
+            HelixJumpToWord.isActive(editor).shouldBeFalse()
+        } finally {
+            myFixture.editor?.let { HelixJumpToWord.cancel(it) }
+            HelixKeymapManager.resetToDefaults()
+            HelixEffectiveSettings.clearAllOverrides()
+            tempFile.delete()
         }
     }
 

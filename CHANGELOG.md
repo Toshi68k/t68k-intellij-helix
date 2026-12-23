@@ -36,6 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Custom `ret` Keybindings During Inline Prompts**:
+  - Fixed custom `[keys.normal]` `ret` bindings (such as `ret = ["goto_word"]`) firing instead of committing the inline search or prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, and shell prompts) when pressing <kbd>Enter</kbd>.
 - **Custom `Alt`, `Alt+Shift`, and Navigation Keymap Overrides**:
   - Fixed custom `[keys.normal]`, `[keys.select]`, and `[keys.insert]` bindings in `intellij.toml` for `Alt` / `Alt+Shift` chords (such as `A-S-down` and `A-S-up`), arrow keys, `Home`/`End`, and `PageUp`/`PageDown` being bypassed in favor of hardcoded defaults or falling through to IntelliJ shortcuts.
   - Fixed custom `Alt+letter` bindings on macOS when Option remaps the typed character (for example, `Alt+o` producing `ø`).

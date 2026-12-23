@@ -30,6 +30,9 @@ class HelixTypedActionHandler(private val originalHandler: TypedActionHandler?) 
         }
 
         if (!state.mode.isInsertable) {
+            if (HelixEventDispatcher.consumeEnterKeyTyped(charTyped)) {
+                return
+            }
             if (HelixEventDispatcher.consumeMacroKeyTyped(charTyped)) {
                 return
             }
