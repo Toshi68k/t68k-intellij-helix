@@ -62,7 +62,15 @@ object HelixMotions {
             if (!hasSelection) {
                 val line = doc.getLineNumber(caret.offset)
                 val lineStart = doc.getLineStartOffset(line)
-                val targetLine = (line + steps - 1).coerceAtMost(lineCount - 1)
+                val isEmptyLineWithNewline = doc.getLineEndOffset(line) == lineStart && line + 1 < lineCount
+                // In Helix, a collapsed cursor is implicitly a 1-char selection [offset, offset + 1).
+                // On an empty line with only a newline, the full line bounds are already selected,
+                // so 'x' immediately extends to the next line.
+                val targetLine = if (isEmptyLineWithNewline) {
+                    (line + steps).coerceAtMost(lineCount - 1)
+                } else {
+                    (line + steps - 1).coerceAtMost(lineCount - 1)
+                }
                 val lineEnd = HelixMotionUtils.getLineEndWithNewline(doc, targetLine)
 
                 if (lineStart == lineEnd) {

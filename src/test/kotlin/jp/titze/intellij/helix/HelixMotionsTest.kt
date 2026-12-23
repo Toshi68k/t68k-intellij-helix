@@ -450,14 +450,62 @@ class HelixMotionsTest : BasePlatformTestCase() {
         val caret = editor.caretModel.primaryCaret
         caret.moveToOffset(doc.getLineStartOffset(1))
 
+        // On an empty line containing only '\n', Helix's 1-char cursor already spans the full line bounds,
+        // so 'x' immediately extends to include the next line.
         HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "\nb\n"
+        caret.offset shouldBe doc.getLineEndOffset(2)
+
+        // Reset to line 1; 'X' (extend_to_line_bounds) selects only '\n' without advancing.
+        // Entering Select mode and pressing 'j' must extend from the empty line start, not drop it.
+        HelixActions.enterNormalMode(editor)
+        caret.removeSelection()
+        caret.moveToOffset(doc.getLineStartOffset(1))
+        HelixKeyHandler.handleKey('X', editor)
         caret.selectedText shouldBe "\n"
         caret.offset shouldBe doc.getLineEndOffset(1)
 
-        // Entering Select mode and pressing 'j' must extend from the empty line start, not drop it
         HelixKeyHandler.handleKey('v', editor)
         HelixKeyHandler.handleKey('j', editor)
         caret.selectedText shouldBe "\nb"
+    }
+
+    fun testLineSelectionOnEmptyLineMatchesHelix() {
+        myFixture.configureByText("test.txt", "line 1\n\nline 2")
+        val editor = myFixture.editor
+        val doc = editor.document
+        val caret = editor.caretModel.primaryCaret
+
+        // From line 1, consecutive 'x' presses grow line 1 -> lines 1..2 -> lines 1..3
+        caret.moveToOffset(0)
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "line 1\n"
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "line 1\n\n"
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "line 1\n\nline 2"
+
+        // From empty line 2, a single 'x' selects both the empty line and line 3
+        caret.removeSelection()
+        caret.moveToOffset(doc.getLineStartOffset(1))
+        HelixKeyHandler.handleKey('x', editor)
+        caret.selectedText shouldBe "\nline 2"
+
+        // Consecutive empty lines: 'x' on the first empty line extends into the second empty line
+        myFixture.configureByText("consec.txt", "a\n\n\nb\n")
+        val consecEditor = myFixture.editor
+        val consecCaret = consecEditor.caretModel.primaryCaret
+        consecCaret.moveToOffset(consecEditor.document.getLineStartOffset(1))
+        HelixKeyHandler.handleKey('x', consecEditor)
+        consecCaret.selectedText shouldBe "\n\n"
+
+        // Single-character non-empty line still selects only itself on first 'x'
+        myFixture.configureByText("single.txt", "a\nb\n")
+        val singleEditor = myFixture.editor
+        val singleCaret = singleEditor.caretModel.primaryCaret
+        singleCaret.moveToOffset(0)
+        HelixKeyHandler.handleKey('x', singleEditor)
+        singleCaret.selectedText shouldBe "a\n"
     }
 
     fun testFollowUpActionsAfterXOperateOnSelectedLine() {
