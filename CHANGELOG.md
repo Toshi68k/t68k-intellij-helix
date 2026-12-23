@@ -23,6 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Line Selection (`x`) on Empty Lines**:
+  - Pressing `x` on an empty line now selects that empty line and immediately extends to include the next line, matching upstream Helix behavior. Use `X` to select only the empty line's newline without extending.
 - **Custom `ret` Keybindings During Inline Prompts**:
   - Fixed custom `[keys.normal]` `ret` bindings (such as `ret = ["goto_word"]`) firing instead of committing the inline search or prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, and shell prompts) when pressing <kbd>Enter</kbd>.
     
