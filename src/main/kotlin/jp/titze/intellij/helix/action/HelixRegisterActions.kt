@@ -415,7 +415,7 @@ object HelixRegisterActions {
                             cycleCharToLine(doc, session.after, pairedDescending)
 
                         shouldRelocateLineToChar(session, newLinewise) ->
-                            cycleLineToChar(doc, pairedDescending)
+                            cycleLineToChar(doc, session.after, pairedDescending)
 
                         else ->
                             cycleInPlace(doc, session, newLinewise, pairedDescending)
@@ -465,6 +465,7 @@ object HelixRegisterActions {
 
     private fun cycleLineToChar(
         doc: Document,
+        after: Boolean,
         pairedDescending: List<Triple<Caret, HelixPasteSpan, String>>,
     ): List<HelixPasteSpan> {
         val anchorsDescending = pairedDescending.map { (caret, oldSpan, piece) ->
@@ -480,8 +481,7 @@ object HelixRegisterActions {
             anchor?.takeIf { it.isValid }?.dispose()
             doc.insertString(offset, piece)
             val newEnd = offset + piece.length
-            caret.removeSelection()
-            caret.moveToOffset(newEnd.coerceIn(0, doc.textLength))
+            applyPasteSelection(caret, offset, newEnd, cursorAtEnd = after, isLinewise = false)
             newSpansReversed.add(HelixPasteSpan(createSpanMarker(doc, offset, newEnd)))
         }
         return newSpansReversed.reversed()
@@ -497,22 +497,25 @@ object HelixRegisterActions {
         for ((caret, oldSpan, piece) in pairedDescending) {
             val start = oldSpan.marker.startOffset
             val end = oldSpan.marker.endOffset
-            val (replacement, caretOffset, selectSpan) = resolveCycleReplacement(
+            val replacement = resolveCycleReplacement(
                 session = session,
                 span = oldSpan,
                 piece = piece,
                 newLinewise = newLinewise,
                 start = start,
             )
-            doc.replaceString(start, end, replacement)
-            val newEnd = start + replacement.length
-            if (selectSpan) {
-                caret.setSelection(start, newEnd)
-                caret.moveToOffset(start)
-            } else {
-                caret.removeSelection()
-                caret.moveToOffset(caretOffset.coerceIn(0, doc.textLength))
-            }
+            doc.replaceString(start, end, replacement.text)
+            val newEnd = start + replacement.text.length
+            val selStart = replacement.selStart.coerceIn(0, doc.textLength)
+            val selEnd = replacement.selEnd.coerceIn(selStart, doc.textLength)
+            applyPasteSelection(
+                caret,
+                selStart,
+                selEnd,
+                cursorAtEnd = replacement.cursorAtEnd,
+                isLinewise = replacement.isLinewise,
+                forceSelect = replacement.forceSelect,
+            )
             if (oldSpan.marker.isValid) oldSpan.marker.dispose()
             newSpansReversed.add(
                 HelixPasteSpan(
@@ -526,25 +529,72 @@ object HelixRegisterActions {
         return newSpansReversed.reversed()
     }
 
+    private data class CycleReplacement(
+        val text: String,
+        val selStart: Int,
+        val selEnd: Int,
+        val cursorAtEnd: Boolean,
+        val isLinewise: Boolean = false,
+        val forceSelect: Boolean = false,
+    )
+
     private fun resolveCycleReplacement(
         session: HelixPasteSession,
         span: HelixPasteSpan,
         piece: String,
         newLinewise: Boolean,
         start: Int,
-    ): Triple<String, Int, Boolean> {
+    ): CycleReplacement {
         if (session.isReplace) {
-            return Triple(piece, start, true)
+            return CycleReplacement(piece, start, start + piece.length, cursorAtEnd = false, forceSelect = true)
         }
         if (span.leadingNewline && newLinewise) {
             val content = "\n" + piece.removeSuffix("\n")
-            return Triple(content, start + 1, false)
+            return CycleReplacement(
+                content,
+                start + 1,
+                start + content.length,
+                cursorAtEnd = session.after,
+                isLinewise = true,
+            )
         }
         if (span.trailingNewline) {
             val content = if (piece.endsWith("\n")) piece else "$piece\n"
-            return Triple(content, start, false)
+            return CycleReplacement(
+                content,
+                start,
+                start + content.length,
+                cursorAtEnd = session.after,
+                isLinewise = true,
+            )
         }
-        return Triple(piece, start + piece.length, false)
+        return CycleReplacement(piece, start, start + piece.length, cursorAtEnd = session.after)
+    }
+
+    private fun applyPasteSelection(
+        caret: Caret,
+        start: Int,
+        end: Int,
+        cursorAtEnd: Boolean,
+        isLinewise: Boolean = false,
+        forceSelect: Boolean = false,
+    ) {
+        if (start >= end) {
+            caret.removeSelection()
+            caret.moveToOffset(start)
+            return
+        }
+        if (!forceSelect && !HelixSettings.instance.selectAfterPaste) {
+            // Legacy (pre-0.14) behavior: clear selection; linewise pastes stay at start, charwise at end.
+            val legacyOffset = if (isLinewise) start else end
+            caret.removeSelection()
+            caret.moveToOffset(legacyOffset)
+            return
+        }
+        val anchor = if (cursorAtEnd) start else end
+        val head = if (cursorAtEnd) end else start
+        caret.setSelection(null, anchor, null, head)
+        caret.moveToOffset(head)
     }
 
     private fun sortedCaretsAscending(editor: Editor): List<Caret> =
@@ -637,8 +687,7 @@ object HelixRegisterActions {
         val insertOffset = doc.getLineStartOffset(curLine)
         val content = if (textToPaste.endsWith("\n")) textToPaste else "$textToPaste\n"
         doc.insertString(insertOffset, content)
-        caret.removeSelection()
-        caret.moveToOffset(insertOffset)
+        applyPasteSelection(caret, insertOffset, insertOffset + content.length, cursorAtEnd = false, isLinewise = true)
         return HelixPasteSpan(
             createSpanMarker(doc, insertOffset, insertOffset + content.length),
             leadingNewline = false,
@@ -650,8 +699,7 @@ object HelixRegisterActions {
         if (doc.textLength == 0) {
             val content = if (textToPaste.endsWith("\n")) textToPaste else "$textToPaste\n"
             doc.insertString(0, content)
-            caret.removeSelection()
-            caret.moveToOffset(0)
+            applyPasteSelection(caret, 0, content.length, cursorAtEnd = true, isLinewise = true)
             return HelixPasteSpan(
                 createSpanMarker(doc, 0, content.length),
                 leadingNewline = false,
@@ -662,8 +710,13 @@ object HelixRegisterActions {
             val insertOffset = doc.getLineStartOffset(curLine + 1)
             val content = if (textToPaste.endsWith("\n")) textToPaste else "$textToPaste\n"
             doc.insertString(insertOffset, content)
-            caret.removeSelection()
-            caret.moveToOffset(insertOffset)
+            applyPasteSelection(
+                caret,
+                insertOffset,
+                insertOffset + content.length,
+                cursorAtEnd = true,
+                isLinewise = true,
+            )
             return HelixPasteSpan(
                 createSpanMarker(doc, insertOffset, insertOffset + content.length),
                 leadingNewline = false,
@@ -674,8 +727,13 @@ object HelixRegisterActions {
         val cleanText = textToPaste.removeSuffix("\n")
         val content = "\n$cleanText"
         doc.insertString(lineEndOffset, content)
-        caret.removeSelection()
-        caret.moveToOffset(lineEndOffset + 1)
+        applyPasteSelection(
+            caret,
+            lineEndOffset + 1,
+            lineEndOffset + content.length,
+            cursorAtEnd = true,
+            isLinewise = true,
+        )
         return HelixPasteSpan(
             createSpanMarker(doc, lineEndOffset, lineEndOffset + content.length),
             leadingNewline = true,
@@ -695,8 +753,7 @@ object HelixRegisterActions {
         }
         doc.insertString(offset, textToPaste)
         val newOffset = offset + textToPaste.length
-        caret.removeSelection()
-        caret.moveToOffset(newOffset)
+        applyPasteSelection(caret, offset, newOffset, cursorAtEnd = after)
         return HelixPasteSpan(createSpanMarker(doc, offset, newOffset), leadingNewline = false)
     }
 

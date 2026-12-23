@@ -61,6 +61,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.yankHistoryPersistToDisk = false
         settings.yankHistorySkipSecrets = true
         settings.pasteCycleEnabled = true
+        settings.selectAfterPaste = true
         settings.cliConfigFallbackMode = HelixCliConfigFallbackMode.KEYMAPS_ONLY
         settings.lastSeenVersion = ""
         settings.drainPendingUpgradeNotices()
@@ -106,6 +107,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
         settings.yankHistoryPersistToDisk.shouldBeFalse()
         settings.yankHistorySkipSecrets.shouldBeTrue()
         settings.pasteCycleEnabled.shouldBeTrue()
+        settings.selectAfterPaste.shouldBeTrue()
         settings.cliConfigFallbackMode shouldBe HelixCliConfigFallbackMode.KEYMAPS_ONLY
     }
 
@@ -1375,6 +1377,44 @@ class HelixSettingsTest : BasePlatformTestCase() {
         }
     }
 
+    fun testSelectAfterPasteUpgradeNoticeRevertsToLegacyAndExpires() {
+        val settings = HelixSettings.instance
+        val previous = settings.selectAfterPaste
+        val project = myFixture.project
+        try {
+            settings.selectAfterPaste = true
+            val notice = HelixUpgradeNotices.notices.first { it.id == "select-after-paste-helix-0.14.0" }
+            HelixUpgradeNotices.collectApplicable("0.13.0", "0.14.0").any { it.id == notice.id }.shouldBeTrue()
+            HelixUpgradeNotices.collectApplicable("0.14.0", "0.15.0").any { it.id == notice.id }.shouldBeFalse()
+
+            notice.shouldShow(project).shouldBeTrue()
+            settings.selectAfterPaste = false
+            notice.shouldShow(project).shouldBeFalse()
+            settings.selectAfterPaste = true
+
+            val notification = Notification(
+                HelixUpgradeNotices.NOTIFICATION_GROUP_ID,
+                notice.title(),
+                notice.content(),
+                NotificationType.INFORMATION,
+            )
+            val actions = notice.createActions(project, notification)
+            actions.map { it.templatePresentation.text } shouldBe listOf(
+                HelixBundle.message("notification.upgrade.selectAfterPaste.action.legacy"),
+                HelixBundle.message("notification.upgrade.selectAfterPaste.action.settings"),
+            )
+            val event = TestActionEvent.createTestEvent { dataId ->
+                if (Notification.KEY.`is`(dataId)) notification else null
+            }
+            actions.first().actionPerformed(event)
+            settings.selectAfterPaste.shouldBeFalse()
+            notification.isExpired.shouldBeTrue()
+        } finally {
+            settings.selectAfterPaste = previous
+            HelixUpgradeNotices.notificationDisplayer = null
+        }
+    }
+
     fun testSelectBehaviorTabBeforeAndAfterCreateComponent() {
         val configurable = HelixConfigurable()
         try {
@@ -1413,12 +1453,14 @@ class HelixSettingsTest : BasePlatformTestCase() {
             panel.yankHistorySkipSecretsCheckBox?.isSelected shouldBe true
             panel.yankHistoryPersistToDiskCheckBox?.isSelected shouldBe false
             panel.pasteCycleEnabledCheckBox?.isSelected shouldBe true
+            panel.selectAfterPasteCheckBox?.isSelected shouldBe true
 
             panel.yankHistorySpinner?.number = 12
             panel.yankHistoryIncludeDeletesCheckBox?.isSelected = true
             panel.yankHistorySkipSecretsCheckBox?.isSelected = false
             panel.yankHistoryPersistToDiskCheckBox?.isSelected = true
             panel.pasteCycleEnabledCheckBox?.isSelected = false
+            panel.selectAfterPasteCheckBox?.isSelected = false
             panel.isModified(settings).shouldBeTrue()
 
             panel.apply(settings)
@@ -1427,6 +1469,7 @@ class HelixSettingsTest : BasePlatformTestCase() {
             settings.yankHistorySkipSecrets.shouldBeFalse()
             settings.yankHistoryPersistToDisk.shouldBeTrue()
             settings.pasteCycleEnabled.shouldBeFalse()
+            settings.selectAfterPaste.shouldBeFalse()
             service.size() shouldBe 12
             panel.isModified(settings).shouldBeFalse()
             panel.clearYankHistoryButton?.isEnabled shouldBe true
