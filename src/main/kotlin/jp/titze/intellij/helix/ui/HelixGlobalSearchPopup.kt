@@ -90,8 +90,8 @@ object HelixGlobalSearchPopup {
 
     private const val POPUP_WIDTH = 760
     private const val VISIBLE_ROWS = 10
-    private const val PREVIEW_ROWS = 7
-    private const val PREVIEW_HEIGHT = 118
+    private const val PREVIEW_ROWS = 10
+    private const val PREVIEW_HEIGHT = 168
     private const val DEBOUNCE_MS = 120
     private const val PAGE_STEP = 5
     private const val SNIPPET_MAX_CHARS = 70
@@ -146,12 +146,16 @@ object HelixGlobalSearchPopup {
         }
     }
 
-    private class ToggleChip(text: String, tooltip: String, private val onClick: () -> Unit) : JPanel(BorderLayout()) {
-        private var active = false
+    internal class ToggleChip(text: String, tooltip: String, private val onClick: () -> Unit) :
+        JPanel(BorderLayout()) {
+        internal var isActive: Boolean = false
+            private set
         private val label = JBLabel(text).apply {
             font = Font(Font.MONOSPACED, Font.BOLD, JBUI.scaleFontSize(11f))
             border = JBUI.Borders.empty(2, 6)
         }
+        internal val displayText: String
+            get() = label.text
 
         init {
             isOpaque = false
@@ -168,15 +172,15 @@ object HelixGlobalSearchPopup {
         fun update(text: String? = null, isActive: Boolean, tooltip: String? = null) {
             if (text != null) label.text = text
             if (tooltip != null) toolTipText = tooltip
-            active = isActive
-            label.foreground = if (active) KEYCAP_CURRENT_FG else KEYCAP_FG
+            this.isActive = isActive
+            label.foreground = if (this.isActive) KEYCAP_CURRENT_FG else KEYCAP_FG
             repaint()
         }
 
         override fun paintComponent(g: Graphics) {
             val g2 = g.create() as Graphics2D
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g2.color = if (active) KEYCAP_CURRENT_BG else KEYCAP_BG
+            g2.color = if (isActive) KEYCAP_CURRENT_BG else KEYCAP_BG
             g2.fillRoundRect(0, 0, width, height, JBUI.scale(4), JBUI.scale(4))
             g2.color = KEYCAP_BORDER
             g2.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(4), JBUI.scale(4))
@@ -184,7 +188,7 @@ object HelixGlobalSearchPopup {
         }
     }
 
-    private class SearchControls(
+    internal class SearchControls(
         val queryField: JBTextField,
         val globField: JBTextField,
         val statusLabel: JBLabel,
@@ -194,10 +198,11 @@ object HelixGlobalSearchPopup {
         val list: JBList<GlobalSearchMatch>,
         val listModel: CollectionListModel<GlobalSearchMatch>,
         val previewArea: JBTextArea,
+        val previewScroll: JBScrollPane,
         val previewMetaLabel: JBLabel,
     )
 
-    private class SearchState(initial: GlobalSearchOptions) {
+    internal class SearchState(initial: GlobalSearchOptions) {
         var caseMode: SearchCaseMode = initial.caseMode
         var isRegex: Boolean = initial.isRegex
         var wholeWord: Boolean = initial.wholeWord
@@ -207,58 +212,41 @@ object HelixGlobalSearchPopup {
         val registerHelper: HelixPromptRegisterHelper = HelixPromptRegisterHelper()
     }
 
+    internal fun buildInteractiveControls(
+        initial: GlobalSearchOptions,
+        onSearchRequested: () -> Unit,
+    ): Pair<SearchControls, SearchState> {
+        val state = SearchState(initial)
+        lateinit var controls: SearchControls
+        val triggerToggle = {
+            updateChips(controls, state)
+            onSearchRequested()
+        }
+        controls = createControls(initial, state, triggerToggle)
+        updateChips(controls, state)
+        return controls to state
+    }
+
     fun show(editor: Editor) {
         val project = editor.project ?: return
         if (project.isDisposed || editor.isDisposed) return
 
         val initial = HelixProjectSearchService.lastOptions
-        val state = SearchState(initial)
-        val controls = createControls(initial, state)
-
         lateinit var runSearchNow: () -> Unit
-        val triggerToggle = {
-            updateChips(controls, state)
-            runSearchNow()
-        }
+        val (controls, state) = buildInteractiveControls(initial) { runSearchNow() }
 
-        val caseChip = ToggleChip(state.caseMode.chipLabel, state.caseMode.tooltip) {
-            state.caseMode = state.caseMode.next()
-            triggerToggle()
-        }
-        val regexChip = ToggleChip(".*", "Toggle regex (Alt+r)") {
-            state.isRegex = !state.isRegex
-            triggerToggle()
-        }
-        val wordChip = ToggleChip("W", "Toggle whole word (Alt+w)") {
-            state.wholeWord = !state.wholeWord
-            triggerToggle()
-        }
-        val fullControls = SearchControls(
-            queryField = controls.queryField,
-            globField = controls.globField,
-            statusLabel = controls.statusLabel,
-            caseChip = caseChip,
-            regexChip = regexChip,
-            wordChip = wordChip,
-            list = controls.list,
-            listModel = controls.listModel,
-            previewArea = controls.previewArea,
-            previewMetaLabel = controls.previewMetaLabel,
-        )
-        updateChips(fullControls, state)
+        val panel = buildCardPanel(controls)
+        val popup = createPopup(panel, controls.queryField, state)
 
-        val panel = buildCardPanel(fullControls)
-        val popup = createPopup(panel, fullControls.queryField, state)
-
-        runSearchNow = { executeSearch(project, fullControls, state) }
-        wireListeners(project, editor, fullControls, state, popup, runSearchNow)
+        runSearchNow = { executeSearch(project, controls, state) }
+        wireListeners(project, editor, controls, state, popup, runSearchNow)
 
         isShowing = true
         popup.showCenteredInCurrentWindow(project)
         SwingUtilities.invokeLater {
-            fullControls.queryField.requestFocusInWindow()
+            controls.queryField.requestFocusInWindow()
             if (initial.query.isNotEmpty()) {
-                fullControls.queryField.selectAll()
+                controls.queryField.selectAll()
                 runSearchNow()
             }
         }
@@ -273,7 +261,11 @@ object HelixGlobalSearchPopup {
         focusTraversalKeysEnabled = false
     }
 
-    private fun createControls(initial: GlobalSearchOptions, state: SearchState): SearchControls {
+    private fun createControls(
+        initial: GlobalSearchOptions,
+        state: SearchState,
+        onToggle: () -> Unit,
+    ): SearchControls {
         val queryField = createRegisterAwareField(initial.query, state.registerHelper).apply {
             isOpaque = false
             border = JBUI.Borders.empty(6, 8)
@@ -310,21 +302,40 @@ object HelixGlobalSearchPopup {
             background = HelixTheme.TRANSPARENT
             border = JBUI.Borders.empty(4, 6)
         }
+        val previewScroll = JBScrollPane(previewArea).apply {
+            border = JBUI.Borders.empty()
+            verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED
+            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
+            preferredSize = Dimension(JBUI.scale(POPUP_WIDTH - 32), JBUI.scale(PREVIEW_HEIGHT))
+        }
+        HelixScrollBarUI.apply(previewScroll)
         val previewMetaLabel = JBLabel("").apply {
             font = JBUI.Fonts.smallFont()
             foreground = CANCEL_COLOR
         }
-        val placeholder = ToggleChip(state.caseMode.chipLabel, state.caseMode.tooltip) {}
+        val caseChip = ToggleChip(state.caseMode.chipLabel, state.caseMode.tooltip) {
+            state.caseMode = state.caseMode.next()
+            onToggle()
+        }
+        val regexChip = ToggleChip(".*", "Toggle regex (Alt+r)") {
+            state.isRegex = !state.isRegex
+            onToggle()
+        }
+        val wordChip = ToggleChip("W", "Toggle whole word (Alt+w)") {
+            state.wholeWord = !state.wholeWord
+            onToggle()
+        }
         return SearchControls(
             queryField = queryField,
             globField = globField,
             statusLabel = statusLabel,
-            caseChip = placeholder,
-            regexChip = placeholder,
-            wordChip = placeholder,
+            caseChip = caseChip,
+            regexChip = regexChip,
+            wordChip = wordChip,
             list = list,
             listModel = listModel,
             previewArea = previewArea,
+            previewScroll = previewScroll,
             previewMetaLabel = previewMetaLabel,
         )
     }
@@ -345,7 +356,7 @@ object HelixGlobalSearchPopup {
             visibleRows = VISIBLE_ROWS,
             rowHeight = rowHeight,
         )
-        val previewPanel = createPreviewContainer(c.previewArea, c.previewMetaLabel)
+        val previewPanel = createPreviewContainer(c.previewScroll, c.previewMetaLabel)
         val footer = createFooterPanel()
 
         val bottom = JPanel(BorderLayout(0, 4)).apply {
@@ -415,7 +426,7 @@ object HelixGlobalSearchPopup {
         })
     }
 
-    private fun createPreviewContainer(previewArea: JBTextArea, previewMetaLabel: JBLabel): JPanel {
+    private fun createPreviewContainer(previewScroll: JBScrollPane, previewMetaLabel: JBLabel): JPanel {
         val header = JPanel(BorderLayout()).apply {
             isOpaque = false
             border = JBUI.Borders.empty(0, 2, 4, 2)
@@ -426,12 +437,6 @@ object HelixGlobalSearchPopup {
             add(label, BorderLayout.WEST)
             add(previewMetaLabel, BorderLayout.EAST)
         }
-        val previewScroll = JBScrollPane(previewArea).apply {
-            border = JBUI.Borders.empty()
-            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
-            preferredSize = Dimension(JBUI.scale(POPUP_WIDTH - 32), JBUI.scale(PREVIEW_HEIGHT))
-        }
-        HelixScrollBarUI.apply(previewScroll)
 
         val box = InputBoxPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(2, 4)
@@ -715,6 +720,51 @@ object HelixGlobalSearchPopup {
         return (lineStart + prefixLength + start) to (lineStart + prefixLength + end)
     }
 
+    internal fun resolveCenteredScrollY(lineY: Int, lineHeight: Int, viewportHeight: Int, contentHeight: Int): Int {
+        val maxY = (contentHeight - viewportHeight).coerceAtLeast(0)
+        val idealY = lineY + (lineHeight / 2) - (viewportHeight / 2)
+        return idealY.coerceIn(0, maxY)
+    }
+
+    internal fun resolvePreviewScrollY(currentY: Int, viewportHeight: Int, contentHeight: Int, down: Boolean): Int {
+        val maxY = (contentHeight - viewportHeight).coerceAtLeast(0)
+        val step = (viewportHeight / 2).coerceAtLeast(1)
+        val target = if (down) currentY + step else currentY - step
+        return target.coerceIn(0, maxY)
+    }
+
+    private fun scrollPreviewToMatchLine(previewArea: JBTextArea, previewScroll: JBScrollPane, lineStartOffset: Int) {
+        SwingUtilities.invokeLater {
+            try {
+                val rect = previewArea.modelToView2D(
+                    lineStartOffset.coerceIn(0, previewArea.document.length),
+                ) ?: return@invokeLater
+                val viewport = previewScroll.viewport
+                val targetY = resolveCenteredScrollY(
+                    lineY = rect.y.toInt(),
+                    lineHeight = rect.height.toInt().coerceAtLeast(1),
+                    viewportHeight = viewport.extentSize.height,
+                    contentHeight = previewArea.height,
+                )
+                viewport.viewPosition = java.awt.Point(0, targetY)
+            } catch (_: BadLocationException) {
+                // Ignore transient layout offsets during document updates.
+            }
+        }
+    }
+
+    private fun scrollPreviewByHalfPage(previewScroll: JBScrollPane, down: Boolean) {
+        val viewport = previewScroll.viewport
+        val view = viewport.view ?: return
+        val nextY = resolvePreviewScrollY(
+            currentY = viewport.viewPosition.y,
+            viewportHeight = viewport.extentSize.height,
+            contentHeight = view.height,
+            down = down,
+        )
+        viewport.viewPosition = java.awt.Point(viewport.viewPosition.x, nextY)
+    }
+
     private fun updatePreview(match: GlobalSearchMatch?, c: SearchControls) {
         val highlighter = c.previewArea.highlighter
         highlighter.removeAllHighlights()
@@ -726,10 +776,12 @@ object HelixGlobalSearchPopup {
         val snippet = HelixProjectSearchService.loadContextSnippet(match.file, match.lineNumber)
         val (formatted, ranges) = buildFormattedPreview(snippet, match)
         c.previewArea.text = formatted
-        c.previewArea.caretPosition = 0
         c.previewMetaLabel.text = "${match.relativePath}:${match.lineNumber}:${match.column}"
         if (ranges != null) {
             applyPreviewHighlights(highlighter, ranges, formatted.length)
+            scrollPreviewToMatchLine(c.previewArea, c.previewScroll, ranges.lineStartOffset)
+        } else {
+            c.previewArea.caretPosition = 0
         }
     }
 
@@ -975,6 +1027,16 @@ object HelixGlobalSearchPopup {
 
     private fun handleNavigationKey(e: KeyEvent, c: SearchControls): Boolean {
         if (e.source === c.list && handleListVimKey(e, c)) return true
+        if (e.isControlDown && e.keyCode == KeyEvent.VK_D) {
+            scrollPreviewByHalfPage(c.previewScroll, down = true)
+            e.consume()
+            return true
+        }
+        if (e.isControlDown && e.keyCode == KeyEvent.VK_U) {
+            scrollPreviewByHalfPage(c.previewScroll, down = false)
+            e.consume()
+            return true
+        }
         val isDown = e.keyCode == KeyEvent.VK_DOWN ||
             (e.isControlDown && (e.keyCode == KeyEvent.VK_N || e.keyCode == KeyEvent.VK_J))
         val isUp = e.keyCode == KeyEvent.VK_UP ||
