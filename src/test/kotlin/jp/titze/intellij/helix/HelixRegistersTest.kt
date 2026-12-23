@@ -1113,6 +1113,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
 
         // Paste via C-r @ in Insert mode
         HelixStateManager.getOrCreate(editor).setMode(HelixMode.INSERT)
+        caret.removeSelection()
         caret.moveToOffset(editor.document.textLength)
         HelixKeyHandler.handleKey('\u0012', editor).shouldBeTrue()
         HelixKeyHandler.handleKey('@', editor).shouldBeTrue()
@@ -1258,6 +1259,7 @@ class HelixRegistersTest : BasePlatformTestCase() {
 
         // Paste before at index 0 with older entry #1 ("old")
         editor.caretModel.removeSecondaryCarets()
+        editor.caretModel.primaryCaret.removeSelection()
         editor.caretModel.primaryCaret.moveToOffset(0)
         HelixActions.pasteFromHistory(editor, historyIndex = 1, after = false, isReplace = false).shouldBeTrue()
         editor.document.text shouldBe "oldoldX BY"
@@ -1280,13 +1282,19 @@ class HelixRegistersTest : BasePlatformTestCase() {
         caret.moveToOffset(17)
         HelixKeyHandler.handleKey('p', editor)
         editor.document.text shouldBe "alpha beta gamma\ntgammaarget"
+        caret.selectedText shouldBe "gamma"
+        caret.offset shouldBe 23
 
         // Ctrl-p cycles older: "gamma" -> "beta" -> "alpha" -> wraps to "gamma"
         dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
         editor.document.text shouldBe "alpha beta gamma\ntbetaarget"
+        caret.selectedText shouldBe "beta"
+        caret.offset shouldBe 22
 
         dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
         editor.document.text shouldBe "alpha beta gamma\ntalphaarget"
+        caret.selectedText shouldBe "alpha"
+        caret.offset shouldBe 23
 
         dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
         editor.document.text shouldBe "alpha beta gamma\ntgammaarget"
@@ -1324,12 +1332,18 @@ class HelixRegistersTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('0', editor)
         HelixKeyHandler.handleKey('p', editor)
         editor.document.text shouldBe "line1\nline2\nLINE_TWO"
+        caretModel.primaryCaret.selectedText shouldBe "LINE_TWO"
+        caretModel.primaryCaret.offset shouldBe editor.document.textLength
 
         // Cycle to charwise "mid" and back to linewise "LINE_TWO" cleanly round-trips EOF newline
         dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue()
         editor.document.text shouldBe "line1\nline2mid"
+        caretModel.primaryCaret.selectedText shouldBe "mid"
+        caretModel.primaryCaret.offset shouldBe editor.document.textLength
         dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue()
         editor.document.text shouldBe "line1\nline2\nLINE_TWO"
+        caretModel.primaryCaret.selectedText shouldBe "LINE_TWO"
+        caretModel.primaryCaret.offset shouldBe editor.document.textLength
 
         // Multi-caret paste before & cycle across pieces
         com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) {
@@ -1595,12 +1609,18 @@ class HelixRegistersTest : BasePlatformTestCase() {
         HelixKeyHandler.handleKey('0', editor)
         HelixKeyHandler.handleKey('p', editor)
         editor.document.text shouldBe "line1\nLINE_A\nline2"
+        caretModel.primaryCaret.selectedText shouldBe "LINE_A\n"
+        caretModel.primaryCaret.offset shouldBe editor.document.getLineStartOffset(2)
 
         dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // -> "mid"
         editor.document.text shouldBe "line1\nmid\nline2"
+        caretModel.primaryCaret.selectedText shouldBe "mid\n"
+        caretModel.primaryCaret.offset shouldBe editor.document.getLineStartOffset(2)
 
         dispatchCtrlKey(editor, KeyEvent.VK_P).shouldBeTrue() // -> "LINE_B"
         editor.document.text shouldBe "line1\nLINE_B\nline2"
+        caretModel.primaryCaret.selectedText shouldBe "LINE_B\n"
+        caretModel.primaryCaret.offset shouldBe editor.document.getLineStartOffset(2)
 
         dispatchCtrlKey(editor, KeyEvent.VK_N).shouldBeTrue() // -> "mid"
         editor.document.text shouldBe "line1\nmid\nline2"

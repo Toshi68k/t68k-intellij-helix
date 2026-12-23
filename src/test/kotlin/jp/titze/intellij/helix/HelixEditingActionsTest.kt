@@ -219,9 +219,9 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
 
         val expectedText = "line 1\nline 2\nline 3\nline 4\nline 5\nline 2\nline 3"
         editor.document.text shouldBe expectedText
-        // Caret should be at the start of the first pasted line (column 0)
-        val pastedLineStart = editor.document.getLineStartOffset(5)
-        caret.offset shouldBe pastedLineStart
+        // Pasted block should be selected (excluding inserted leading newline separator) with caret at the end
+        caret.selectedText shouldBe "line 2\nline 3"
+        caret.offset shouldBe editor.document.textLength
     }
 
     fun testPasteMultipleLinesCopiedWithXPastesBelowMiddleOfFile() {
@@ -247,7 +247,8 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
 
         val expected = "alpha\nbeta\ngamma\nalpha\nbeta\ndelta"
         editor.document.text shouldBe expected
-        caret.offset shouldBe editor.document.getLineStartOffset(3)
+        caret.selectedText shouldBe "alpha\nbeta\n"
+        caret.offset shouldBe editor.document.getLineStartOffset(5)
     }
 
     fun testPasteMultipleLinesBeforeWithP() {
@@ -272,6 +273,7 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
 
         val expected = "line 1\nline 2\nline 1\nline 2\nline 3"
         editor.document.text shouldBe expected
+        caret.selectedText shouldBe "line 1\nline 2\n"
         caret.offset shouldBe line3Start
     }
 
@@ -294,7 +296,60 @@ class HelixEditingActionsTest : BasePlatformTestCase() {
 
         val expected = "first\nsecond\nfirst\nthird"
         editor.document.text shouldBe expected
-        caret.offset shouldBe editor.document.getLineStartOffset(2)
+        caret.selectedText shouldBe "first\n"
+        caret.offset shouldBe editor.document.getLineStartOffset(3)
+    }
+
+    fun testPasteLinewiseIntoEmptyDocumentSelectsPastedBlockWithCaretAtEnd() {
+        myFixture.configureByText("empty.txt", "")
+        val editor = myFixture.editor
+        val caret = editor.caretModel.primaryCaret
+
+        HelixRegisterManager.recordYank(
+            text = "one\ntwo\n",
+            isLinewise = true,
+            pieces = listOf("one\ntwo\n"),
+        )
+
+        HelixKeyHandler.handleKey('p', editor)
+
+        editor.document.text shouldBe "one\ntwo\n"
+        caret.selectedText shouldBe "one\ntwo\n"
+        caret.offset shouldBe editor.document.textLength
+    }
+
+    fun testSelectAfterPasteDisabledRestoresLegacyBehavior() {
+        val settings = HelixSettings.instance
+        val previous = settings.selectAfterPaste
+        try {
+            settings.selectAfterPaste = false
+            myFixture.configureByText("legacy.txt", "alpha\nbeta\ngamma")
+            val editor = myFixture.editor
+            val caret = editor.caretModel.primaryCaret
+
+            // Linewise p in middle of file clears selection and stays at start of first pasted line
+            caret.moveToOffset(0)
+            HelixKeyHandler.handleKey('x', editor)
+            HelixKeyHandler.handleKey('y', editor)
+            caret.removeSelection()
+            caret.moveToOffset(editor.document.getLineStartOffset(1) + 2)
+            HelixKeyHandler.handleKey('p', editor)
+            editor.document.text shouldBe "alpha\nbeta\nalpha\ngamma"
+            caret.hasSelection() shouldBe false
+            caret.offset shouldBe editor.document.getLineStartOffset(2)
+
+            // Characterwise p clears selection and lands at end of pasted text
+            caret.setSelection(0, 2) // "al"
+            HelixKeyHandler.handleKey('y', editor)
+            caret.removeSelection()
+            caret.moveToOffset(0)
+            HelixKeyHandler.handleKey('p', editor)
+            editor.document.text shouldBe "aallpha\nbeta\nalpha\ngamma"
+            caret.hasSelection() shouldBe false
+            caret.offset shouldBe 3
+        } finally {
+            settings.selectAfterPaste = previous
+        }
     }
 
     fun testJoinTwoLinesNormalMode() {

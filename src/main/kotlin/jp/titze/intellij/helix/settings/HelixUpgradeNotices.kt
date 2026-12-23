@@ -100,6 +100,14 @@ object HelixUpgradeNotices {
             shouldShow = ::shouldShowGlobalSearchNotice,
             createActions = ::createGlobalSearchActions,
         ),
+        HelixUpgradeNotice(
+            id = "select-after-paste-helix-0.14.0",
+            showIfLowerThan = VIM_COMPAT_014_VERSION,
+            title = { HelixBundle.message("notification.upgrade.selectAfterPaste.title") },
+            content = { HelixBundle.message("notification.upgrade.selectAfterPaste.content") },
+            shouldShow = { HelixSettings.instance.selectAfterPaste },
+            createActions = ::createSelectAfterPasteActions,
+        ),
     )
 
     private fun shouldShowEscapeModeNotice(project: Project): Boolean {
@@ -250,6 +258,24 @@ object HelixUpgradeNotices {
         },
         createOpenBehaviorSettingsAction(
             HelixBundle.message("notification.upgrade.globalSearch.action.settings"),
+            project,
+            notification,
+        ),
+    )
+
+    private fun createSelectAfterPasteActions(project: Project, notification: Notification): List<AnAction> = listOf(
+        NotificationAction.createSimpleExpiring(
+            HelixBundle.message("notification.upgrade.selectAfterPaste.action.legacy"),
+        ) {
+            HelixSettings.instance.selectAfterPaste = false
+            notification.expire()
+            if (!project.isDisposed) {
+                WindowManager.getInstance().getStatusBar(project)?.info =
+                    HelixBundle.message("notification.upgrade.selectAfterPaste.switched")
+            }
+        },
+        createOpenBehaviorSettingsAction(
+            HelixBundle.message("notification.upgrade.selectAfterPaste.action.settings"),
             project,
             notification,
         ),

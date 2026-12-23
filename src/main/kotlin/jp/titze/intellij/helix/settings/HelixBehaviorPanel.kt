@@ -70,6 +70,7 @@ class HelixBehaviorPanel {
     internal var yankHistorySkipSecretsCheckBox: JBCheckBox? = null
     internal var yankHistoryPersistToDiskCheckBox: JBCheckBox? = null
     internal var pasteCycleEnabledCheckBox: JBCheckBox? = null
+    internal var selectAfterPasteCheckBox: JBCheckBox? = null
     internal var clearYankHistoryButton: JButton? = null
     internal var yankHistoryStatusLabel: JBLabel? = null
 
@@ -490,10 +491,12 @@ class HelixBehaviorPanel {
         val skipSecretsCb = JBCheckBox(HelixBundle.message("settings.yankHistory.skipSecrets"))
         val persistToDiskCb = JBCheckBox(HelixBundle.message("settings.yankHistory.persistToDisk"))
         val pasteCycleCb = JBCheckBox(HelixBundle.message("settings.yankHistory.pasteCycleEnabled"))
+        val selectAfterPasteCb = JBCheckBox(HelixBundle.message("settings.yankHistory.selectAfterPaste"))
         yankHistoryIncludeDeletesCheckBox = includeDeletesCb
         yankHistorySkipSecretsCheckBox = skipSecretsCb
         yankHistoryPersistToDiskCheckBox = persistToDiskCb
         pasteCycleEnabledCheckBox = pasteCycleCb
+        selectAfterPasteCheckBox = selectAfterPasteCb
 
         val statusLabel = JBLabel("").apply {
             font = JBUI.Fonts.smallFont()
@@ -537,6 +540,8 @@ class HelixBehaviorPanel {
             gbc.gridy = 4
             add(pasteCycleCb, gbc)
             gbc.gridy = 5
+            add(selectAfterPasteCb, gbc)
+            gbc.gridy = 6
             gbc.insets = JBUI.insets(6, 0, 2, 0)
             add(clearPanel, gbc)
         }
@@ -659,6 +664,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.isSelected != settings.yankHistorySkipSecrets,
         yankHistoryPersistToDiskCheckBox?.isSelected != settings.yankHistoryPersistToDisk,
         pasteCycleEnabledCheckBox?.isSelected != settings.pasteCycleEnabled,
+        selectAfterPasteCheckBox?.isSelected != settings.selectAfterPaste,
     ).any { it }
 
     private fun isSearchModified(settings: HelixSettings): Boolean {
@@ -699,6 +705,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.let { settings.yankHistorySkipSecrets = it.isSelected }
         yankHistoryPersistToDiskCheckBox?.let { settings.yankHistoryPersistToDisk = it.isSelected }
         pasteCycleEnabledCheckBox?.let { settings.pasteCycleEnabled = it.isSelected }
+        selectAfterPasteCheckBox?.let { settings.selectAfterPaste = it.isSelected }
         vimCompatCommandsCheckBox?.let { settings.vimCompatCommands = it.isSelected }
         HelixYankHistoryService.instanceOrNull()?.apply {
             if (settings.yankHistorySkipSecrets) {
@@ -762,6 +769,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox?.isSelected = settings.yankHistorySkipSecrets
         yankHistoryPersistToDiskCheckBox?.isSelected = settings.yankHistoryPersistToDisk
         pasteCycleEnabledCheckBox?.isSelected = settings.pasteCycleEnabled
+        selectAfterPasteCheckBox?.isSelected = settings.selectAfterPaste
         vimCompatCommandsCheckBox?.isSelected = settings.vimCompatCommands
         updateYankHistoryStatus()
     }
@@ -806,6 +814,7 @@ class HelixBehaviorPanel {
         yankHistorySkipSecretsCheckBox = null
         yankHistoryPersistToDiskCheckBox = null
         pasteCycleEnabledCheckBox = null
+        selectAfterPasteCheckBox = null
         clearYankHistoryButton = null
         yankHistoryStatusLabel = null
         vimCompatCommandsCheckBox = null

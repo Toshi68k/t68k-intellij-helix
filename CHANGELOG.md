@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     
 ### Changed
 
+- **Helix-Style Paste Selection (`p` / `P`) (Default On)**:
+  - `p` (`paste_after`) and `P` (`paste_before`) now leave the newly pasted text selected across characterwise, linewise, and EOF pastes — with the cursor at the **end** for `p` and at the **start** for `P` — matching upstream Helix and preserving selection/orientation during `Ctrl+p` / `Ctrl+n` post-paste cycling.
+  - Added a toggle (**Select pasted text after p / P (Helix style; off restores legacy cursor placement)**) under **Settings → Tools → Helix Keymap → Behavior & Navigation → Yank History** and a one-time `0.14.0` upgrade notification with a one-click **Restore Previous Paste Behavior** action.
 - **Helix-Style Cursor Alignment on Forward Selections (Default On)**:
   - In Normal and Select modes, cell-based cursors (`block` and `underline`) now render on the last character *inside* forward selections (e.g., on the trailing space after `w`, `W`, `f`, `t`, and `v -> w`) instead of after the selection, matching upstream Helix while preserving caret behavior and respecting your IDE blink settings.
   - Added a toggle (**Align block cursor on last selected character (Helix style)**) under **Settings → Tools → Helix Keymap → Appearance** and a one-time `0.14.0` upgrade notification to switch back to IntelliJ-style placement with one click.
