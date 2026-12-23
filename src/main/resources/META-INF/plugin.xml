@@ -32,7 +32,7 @@
   </li>
   <li>
     <b>Helix-Native Global Search Picker (<code>Space + /</code>, <code>:grep</code>):</b>
-    Floating live project search card with a <code>&plusmn;3</code>-line context preview and inline match highlights, toggles for case mode (<code>Alt+c</code>), regex (<code>Alt+r</code>), and whole word (<code>Alt+w</code>), <code>Tab</code> focus cycling across query, file-glob filter, and results (<code>j</code>/<code>k</code>/<code>g</code>/<code>G</code>), split opens (<kbd>Ctrl+v</kbd>/<kbd>Ctrl+s</kbd>), Find Results export (<kbd>Ctrl+g</kbd>), <code>Ctrl+r &lt;reg&gt;</code> insertion, and <code>Space + '</code> replay. Opt out to IntelliJ's native <code>FindInPath</code> in Behavior settings.
+    Floating live project search card with a scrollable, auto-centered context preview (<code>Ctrl+d</code>/<code>Ctrl+u</code>) and inline match highlights, toggles for case mode (<code>Alt+c</code>), regex (<code>Alt+r</code>), and whole word (<code>Alt+w</code>), <code>Tab</code> focus cycling across query, file-glob filter, and results (<code>j</code>/<code>k</code>/<code>g</code>/<code>G</code>), split opens (<kbd>Ctrl+v</kbd>/<kbd>Ctrl+s</kbd>), Find Results export (<kbd>Ctrl+g</kbd>), <code>Ctrl+r &lt;reg&gt;</code> insertion, and <code>Space + '</code> replay. Opt out to IntelliJ's native <code>FindInPath</code> in Behavior settings.
   </li>
   <li>
     <b>Harpoon-Style Quick Slots &amp; Bookmarks Integration:</b> 

@@ -10,37 +10,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Helix-Native Global Search Picker (`Space + /`, `:grep`)**:
-  - Added a floating, Helix-themed live project search card on `Space + /` and `:grep` (aliases `:global-search`, `:rg`), completing the picker suite alongside `Space + b` (Buffer) and `Space + d` (Diagnostics).
-  - Streams project-wide matches with a `±3`-line context preview pane, clickable and hotkey-bound toggles for **case mode** (`Alt+c`: smart / sensitive / insensitive), **regex** (`Alt+r`), and **whole word** (`Alt+w`), plus a `Tab`-focused file-glob and path filter (e.g. `*.kt`, `!*Test.kt`, `src/`).
-  - Supports <kbd>Enter</kbd> to jump, <kbd>Ctrl+v</kbd> / <kbd>Ctrl+s</kbd> to open in a vertical or horizontal split, <kbd>Ctrl+g</kbd> to send all results to IntelliJ's **Find Results** tool window, `Ctrl+r <reg>` register insertion in both the query and glob fields, and automatic `Space + '` last-picker replay (restoring your previous query and toggles).
-  - Includes an opt-out **Global Search Picker** setting under **Settings → Tools → Helix Keymap → Behavior & Navigation** (plus `:toggle-global-search-picker`, `:set-global-search-picker-helix`, and `:set-global-search-picker-ide`) to fall back to IntelliJ's native `FindInPath` dialog.
-- **Opt-In Vim-Compatibility Ex Commands & Gated `:s` / `:%s` Substitution**:
-  - Added a **Compatibility (Opt-in Vim Ex Commands)** toggle under **Settings → Tools → Helix Keymap → Behavior & Navigation** (also controllable via `:set-option vim-compat-commands=true|false` and `:toggle-option vim-compat-commands`), defaulting to **off** to keep command mode strictly Helix-first.
-  - Added a one-click upgrade notification (targeting `0.14.0`) that lets existing users re-enable Vim-compatibility Ex commands or jump straight to Behavior settings.
-  - When enabled, adds capture-group regex substitution (`:s/pattern/replacement/[gi]` for active selections/current lines and `:%s/pattern/replacement/[gi]` for the whole buffer) with delimiter flexibility, escaped delimiters (`\/`), `$1`/`${name}`/`$0` (and `\1`/`&`) backreferences, multi-caret scoping, and non-destructive live preview in the command popup.
+  - Floating live project search card with a scrollable, auto-centered context preview, inline match highlights, and half-page scrolling (`Ctrl+d` / `Ctrl+u`).
+  - Toggle **case mode** (`Alt+c`: smart / sensitive / insensitive), **regex** (`Alt+r`), and **whole word** (`Alt+w`); press `Tab`/`Shift+Tab` to cycle between the query, file-glob/path filter (`*.kt`, `!*Test.kt`, `src/`), and results (`j`/`k`/`g`/`G`).
+  - Open in place (<kbd>Enter</kbd>) or in a split (<kbd>Ctrl+v</kbd> / <kbd>Ctrl+s</kbd>), export results to **Find Results** (<kbd>Ctrl+g</kbd>), insert registers (`Ctrl+r <reg>`), and replay the last search with `Space + '`.
+  - Switch back to IntelliJ's native `FindInPath` dialog anytime via **Settings → Tools → Helix Keymap → Behavior & Navigation**, `:toggle-global-search-picker`, or the one-time upgrade notice.
+- **Opt-In Vim-Compatibility Ex Commands & `:s` / `:%s` Substitution**:
+  - Added a **Vim-Compatibility Ex Commands** toggle in **Behavior & Navigation** settings (also `:set-option vim-compat-commands=true|false` / `:toggle-option vim-compat-commands`), defaulting to **off** with a one-time upgrade notice to re-enable.
+  - When enabled, supports capture-group regex substitution (`:s/pattern/replacement/[gi]` and `:%s/pattern/replacement/[gi]`) with custom delimiters, backreferences (`$1`/`${name}`/`$0`, `\1`/`&`), multi-caret scoping, and live preview.
 - **Prompt & Command-Palette Register Insertion (`Ctrl+r <reg>`)**:
-  - Added `Ctrl+r <reg>` support inside the inline prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, `|`, `!`, `Alt+|`, `$`) and the `:` Command Palette to insert any register's contents (`"/`, `"%`, `""`, `"0`–`"9`, `"a`–`"z`, `"+`, etc.) directly at the prompt caret, showing a `reg?` indicator while waiting for the register key, flattening multi-line text for single-line input, and disarming on <kbd>Esc</kbd> / <kbd>Ctrl+c</kbd> / <kbd>Ctrl+[</kbd> without discarding already-typed input.
+  - Press `Ctrl+r <reg>` in the inline prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, `|`, `!`, `Alt+|`, `$`) or `:` Command Palette to insert any register's contents (with a `reg?` indicator, flattened multi-line text, and safe cancel via <kbd>Esc</kbd> / <kbd>Ctrl+c</kbd> / <kbd>Ctrl+[</kbd>).
 
 ### Fixed
 
 - **Line Selection (`x`) on Empty Lines**:
-  - Pressing `x` on an empty line now selects that empty line and immediately extends to include the next line, matching upstream Helix behavior. Use `X` to select only the empty line's newline without extending.
+  - `x` on an empty line now selects it and extends to the next line, matching Helix. Use `X` to select only the empty line's newline.
 - **Custom `ret` Keybindings During Inline Prompts**:
-  - Fixed custom `[keys.normal]` `ret` bindings (such as `ret = ["goto_word"]`) firing instead of committing the inline search or prompt bar (`/`, `?`, `s`, `S`, `Alt+k`, `Alt+K`, and shell prompts) when pressing <kbd>Enter</kbd>.
-    
+  - Pressing <kbd>Enter</kbd> in inline search/prompt bars now commits the prompt instead of triggering custom `[keys.normal]` `ret` bindings.
+
 ### Changed
 
 - **Helix-Style Paste Selection (`p` / `P`) (Default On)**:
-  - `p` (`paste_after`) and `P` (`paste_before`) now leave the newly pasted text selected across characterwise, linewise, and EOF pastes — with the cursor at the **end** for `p` and at the **start** for `P` — matching upstream Helix and preserving selection/orientation during `Ctrl+p` / `Ctrl+n` post-paste cycling.
-  - Added a toggle (**Select pasted text after p / P (Helix style; off restores legacy cursor placement)**) under **Settings → Tools → Helix Keymap → Behavior & Navigation → Yank History** and a one-time `0.14.0` upgrade notification with a one-click **Restore Previous Paste Behavior** action.
+  - `p` and `P` now leave pasted text selected—with the cursor at the **end** for `p` and the **start** for `P`—matching Helix and preserving selection during `Ctrl+p` / `Ctrl+n` paste cycling. Toggle off in **Behavior & Navigation → Yank History** (or via the upgrade notice) to restore legacy placement.
 - **Helix-Style Cursor Alignment on Forward Selections (Default On)**:
-  - In Normal and Select modes, cell-based cursors (`block` and `underline`) now render on the last character *inside* forward selections (e.g., on the trailing space after `w`, `W`, `f`, `t`, and `v -> w`) instead of after the selection, matching upstream Helix while preserving caret behavior and respecting your IDE blink settings.
-  - Added a toggle (**Align block cursor on last selected character (Helix style)**) under **Settings → Tools → Helix Keymap → Appearance** and a one-time `0.14.0` upgrade notification to switch back to IntelliJ-style placement with one click.
-  - Entering Select mode (`v`) from a collapsed caret now selects the character under the caret immediately, matching Helix's single-character selection model.
+  - Block and underline cursors now sit on the last character *inside* forward selections (`w`, `W`, `f`, `t`, `v -> w`) to match Helix, and `v` from a collapsed caret immediately selects the character under the cursor. Toggle off in **Appearance** settings (or via the upgrade notice) to restore IntelliJ-style placement.
 - **Vim-Only Ex Aliases Now Opt-In**:
-  - Gated Vim-only Ex command aliases (`:u`, `:update`, `:xit`, `:exit`, `:only`, `:clo`, `:wmaximize`, `:diffget`, `:diffg`) behind the new opt-in **Vim-Compatibility Ex Commands** setting (default `off`). Standard Helix commands (`:w`, `:q`, `:wq`, `:b`, `:bn`, `:bp`, `:sp`, `:vsp`, `:unsplit`, `:close-split`, `:maximize`, `:reset-diff-change`, etc.) remain always enabled.
+  - `:u`, `:update`, `:xit`, `:exit`, `:only`, `:clo`, `:wmaximize`, `:diffget`, and `:diffg` are now gated behind **Vim-Compatibility Ex Commands** (default **off**). Standard Helix commands remain always enabled.
 - **Strict Helix Buffer Reload (`:reload` / `:rl`, `:reload-all` / `:rla`)**:
-  - Updated `:reload` (with new Helix alias `:rl`) and `:reload-all` (`:rla`) to discard unsaved edits and reload buffers directly from disk, matching upstream Helix behavior instead of only running an IDE file-system synchronize.
+  - Discards unsaved edits and reloads buffers directly from disk, matching Helix behavior instead of only synchronizing with the IDE file system.
 
 ## [0.13.1] - 2026-12-21
 
@@ -850,7 +846,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Incompatible with IdeaVim; both plugins replace the editor's typed-key handler.
 
-[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.14.0...HEAD 
+[Unreleased]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.14.0...HEAD
 [0.14.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/Toshi68k/t68k-intellij-helix/compare/v0.12.1...v0.13.0
