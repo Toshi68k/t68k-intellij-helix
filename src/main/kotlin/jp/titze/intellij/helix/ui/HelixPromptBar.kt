@@ -20,6 +20,7 @@ import jp.titze.intellij.helix.action.HelixReadAction
 import jp.titze.intellij.helix.action.HelixRegexActions
 import jp.titze.intellij.helix.action.HelixRegexPreviewKind
 import jp.titze.intellij.helix.action.HelixShellActions
+import jp.titze.intellij.helix.editor.HelixEventDispatcher
 import jp.titze.intellij.helix.state.HelixStateManager
 import java.awt.BorderLayout
 import java.awt.Component
@@ -155,6 +156,7 @@ class HelixPromptBar(private val editor: Editor) :
                 if (e.isConsumed) return
                 when {
                     e.keyCode == KeyEvent.VK_ENTER -> {
+                        HelixEventDispatcher.markEnterKeyTypedConsumed()
                         commitAndClose()
                         e.consume()
                     }
@@ -550,6 +552,17 @@ class HelixPromptBar(private val editor: Editor) :
             if (!bar.isVisible || !bar.isRegisterPromptPending) return false
             bar.registerHelper.reset(bar.statusLabel) { bar.restoreStatusAfterRegisterPrompt() }
             return true
+        }
+
+        fun commitActivePrompt(editor: Editor): Boolean {
+            val hostEditor = HelixStateManager.resolveHostEditor(editor)
+            if (hostEditor.isDisposed) return false
+            val bar = hostEditor.getUserData(PROMPT_BAR_KEY)
+            if (bar != null && bar.isVisible) {
+                bar.commitAndClose()
+                return true
+            }
+            return false
         }
 
         fun cancelActivePrompt(editor: Editor): Boolean {
