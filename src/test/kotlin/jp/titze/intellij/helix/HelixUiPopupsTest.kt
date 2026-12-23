@@ -4733,8 +4733,8 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
             GlobalSearchOptions(query = "[unclosed", isRegex = true),
         ) { batch -> capturedBatch = batch }
         capturedBatch.shouldNotBeNull()
-        capturedBatch?.errorMessage.shouldNotBeNull()
-        capturedBatch?.isDone shouldBe true
+        capturedBatch.errorMessage.shouldNotBeNull()
+        capturedBatch.isDone shouldBe true
 
         val dummyMatch = GlobalSearchMatch(
             file = file,
@@ -4907,5 +4907,151 @@ class HelixUiPopupsTest : BasePlatformTestCase() {
         fallbackRanges!!.lineStartOffset shouldBe 0
         fallbackRanges.lineEndOffset shouldBe fallbackText.length
         fallbackText.substring(fallbackRanges.matchStartOffset!!, fallbackRanges.matchEndOffset!!) shouldBe "target"
+    }
+
+    fun testGlobalSearchPopupToggleChipsUpdateUiOnClick() {
+        var searchCount = 0
+        val initial = GlobalSearchOptions(
+            query = "foo",
+            caseMode = SearchCaseMode.SMART,
+            isRegex = false,
+            wholeWord = false,
+        )
+        val (controls, state) = HelixGlobalSearchPopup.buildInteractiveControls(initial) {
+            searchCount++
+        }
+
+        fun clickChip(component: java.awt.Component) {
+            val event = MouseEvent(
+                component,
+                MouseEvent.MOUSE_CLICKED,
+                System.currentTimeMillis(),
+                0,
+                1,
+                1,
+                1,
+                false,
+            )
+            component.mouseListeners.forEach { it.mouseClicked(event) }
+        }
+
+        // Initial visual state matches initial options
+        controls.caseChip.displayText shouldBe SearchCaseMode.SMART.chipLabel
+        controls.caseChip.isActive.shouldBeTrue()
+        controls.caseChip.toolTipText shouldBe SearchCaseMode.SMART.tooltip
+        controls.regexChip.isActive.shouldBeFalse()
+        controls.wordChip.isActive.shouldBeFalse()
+
+        // Clicking caseChip cycles state and updates label, tooltip, and active highlight
+        val nextCase = SearchCaseMode.SMART.next()
+        clickChip(controls.caseChip)
+        state.caseMode shouldBe nextCase
+        controls.caseChip.displayText shouldBe nextCase.chipLabel
+        controls.caseChip.toolTipText shouldBe nextCase.tooltip
+        controls.caseChip.isActive shouldBe (nextCase != SearchCaseMode.INSENSITIVE)
+        searchCount shouldBe 1
+
+        // Clicking regexChip toggles state and active highlight
+        clickChip(controls.regexChip)
+        state.isRegex.shouldBeTrue()
+        controls.regexChip.isActive.shouldBeTrue()
+        searchCount shouldBe 2
+
+        clickChip(controls.regexChip)
+        state.isRegex.shouldBeFalse()
+        controls.regexChip.isActive.shouldBeFalse()
+        searchCount shouldBe 3
+
+        // Clicking wordChip toggles state and active highlight
+        clickChip(controls.wordChip)
+        state.wholeWord.shouldBeTrue()
+        controls.wordChip.isActive.shouldBeTrue()
+        searchCount shouldBe 4
+
+        clickChip(controls.wordChip)
+        state.wholeWord.shouldBeFalse()
+        controls.wordChip.isActive.shouldBeFalse()
+        searchCount shouldBe 5
+    }
+
+    fun testGlobalSearchPreviewScrollMathAndContextRadius() {
+        // Center a middle line within a taller scrollable snippet
+        HelixGlobalSearchPopup.resolveCenteredScrollY(
+            lineY = 400,
+            lineHeight = 20,
+            viewportHeight = 160,
+            contentHeight = 900,
+        ) shouldBe 330
+
+        // Near top clamps to 0
+        HelixGlobalSearchPopup.resolveCenteredScrollY(
+            lineY = 20,
+            lineHeight = 20,
+            viewportHeight = 160,
+            contentHeight = 900,
+        ) shouldBe 0
+
+        // Near bottom clamps to contentHeight - viewportHeight
+        HelixGlobalSearchPopup.resolveCenteredScrollY(
+            lineY = 860,
+            lineHeight = 20,
+            viewportHeight = 160,
+            contentHeight = 900,
+        ) shouldBe 740
+
+        // Content shorter than viewport stays at 0
+        HelixGlobalSearchPopup.resolveCenteredScrollY(
+            lineY = 40,
+            lineHeight = 20,
+            viewportHeight = 160,
+            contentHeight = 100,
+        ) shouldBe 0
+
+        // Half-page preview scrolling clamps at bounds
+        HelixGlobalSearchPopup.resolvePreviewScrollY(
+            currentY = 100,
+            viewportHeight = 160,
+            contentHeight = 900,
+            down = true,
+        ) shouldBe 180
+        HelixGlobalSearchPopup.resolvePreviewScrollY(
+            currentY = 100,
+            viewportHeight = 160,
+            contentHeight = 900,
+            down = false,
+        ) shouldBe 20
+        HelixGlobalSearchPopup.resolvePreviewScrollY(
+            currentY = 700,
+            viewportHeight = 160,
+            contentHeight = 900,
+            down = true,
+        ) shouldBe 740
+        HelixGlobalSearchPopup.resolvePreviewScrollY(
+            currentY = 30,
+            viewportHeight = 160,
+            contentHeight = 900,
+            down = false,
+        ) shouldBe 0
+
+        // Default context radius loads 25 lines before and after the match (51 total)
+        HelixProjectSearchService.DEFAULT_CONTEXT_RADIUS shouldBe 25
+        val content = (1..80).joinToString("\n") { "line $it" }
+        val file = myFixture.configureByText("LongContext.kt", content).virtualFile
+        val midSnippet = HelixProjectSearchService.loadContextSnippet(file, lineNumber = 40)
+        midSnippet.lines.size shouldBe 51
+        midSnippet.startLine shouldBe 15
+        midSnippet.matchLineIndex shouldBe 25
+        midSnippet.lines[midSnippet.matchLineIndex] shouldBe "line 40"
+
+        // Clamps cleanly at start of file
+        val topSnippet = HelixProjectSearchService.loadContextSnippet(file, lineNumber = 3)
+        topSnippet.startLine shouldBe 1
+        topSnippet.matchLineIndex shouldBe 2
+        topSnippet.lines.size shouldBe 28
+
+        // Footer advertises Ctrl+d/u preview scrolling and Ctrl+r register insertion
+        val footer = HelixBundle.message("popup.globalSearch.footer")
+        footer.contains("Ctrl+d/u").shouldBeTrue()
+        footer.contains("Ctrl+r").shouldBeTrue()
     }
 }

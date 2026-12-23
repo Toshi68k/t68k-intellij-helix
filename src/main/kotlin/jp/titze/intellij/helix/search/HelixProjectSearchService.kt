@@ -79,7 +79,7 @@ data class ParsedFileFilter(val fileMasks: String?, val pathPrefixes: List<Strin
 object HelixProjectSearchService {
 
     const val MAX_RESULTS: Int = 500
-    const val DEFAULT_CONTEXT_RADIUS: Int = 3
+    const val DEFAULT_CONTEXT_RADIUS: Int = 25
     private const val FLUSH_BATCH_SIZE: Int = 25
 
     var lastOptions: GlobalSearchOptions = GlobalSearchOptions(query = "")
@@ -293,7 +293,7 @@ object HelixProjectSearchService {
                 indicator,
             )
         } catch (_: ProcessCanceledException) {
-            // Cancelled cleanly by a newer keystroke or popup dismissal.
+            // Canceled cleanly by a newer keystroke or popup dismissal.
         } finally {
             activeIndicator.compareAndSet(indicator, null)
             if (generationCounter.get() == generation) {
